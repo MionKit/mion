@@ -8,14 +8,11 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// fixedOrder sorts a union's members by id text: the union's id is the same texts, so equal ids always mean equal orders.
-func (cache *Cache) fixedOrder(members []*reflection.RunType) []string {
-	ids := make([]string, 0, len(members))
-	for _, member := range members {
-		ids = append(ids, member.ID)
-	}
-	slices.SortStableFunc(ids, func(left, right string) int { return compareIDTexts(cache.byID[left], cache.byID[right]) })
-	return slices.Compact(ids)
+// sortMembers sorts a union's members by id text: the union's id is the same texts, so equal ids always mean equal orders.
+func (cache *Cache) sortMembers(members []*reflection.RunType) {
+	slices.SortStableFunc(members, func(left, right *reflection.RunType) int {
+		return compareIDTexts(cache.byID[left.ID], cache.byID[right.ID])
+	})
 }
 
 // compareIDTexts compares bytes, and a run of digits as one number: `2` before `10`, kind 5 before kind 2001.

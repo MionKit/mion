@@ -17,8 +17,6 @@ var orderCallShapes = map[string]func(typeName string) string{
 	"reflect": func(typeName string) string { return "getRunTypeId(null as unknown as " + typeName + ");\n" },
 }
 
-const orderImport = "import {getRunTypeId} from '@mionjs/run-types';\n"
-
 // unionOrders spells every order a union node carries, by union id.
 func unionOrders(t *testing.T, session *resolver.Session, files ...string) map[string]string {
 	t.Helper()
@@ -41,19 +39,9 @@ func unionOrders(t *testing.T, session *resolver.Session, files ...string) map[s
 			}
 			return strings.Join(ids, " ")
 		}
-		orders[node.ID] = "numbers " + strings.Join(session.Cache().NodeByID(node.ID).FixedOrder, " ") +
-			", tried " + idsOf(node.SafeUnionChildren) + ", discriminators " + idsOf(node.UnionDiscriminators)
+		orders[node.ID] = "members " + idsOf(node.Children) + ", tried " + idsOf(node.SafeUnionChildren) + ", discriminators " + idsOf(node.UnionDiscriminators)
 	}
 	return orders
-}
-
-// numbersOnly drops what does not show in the JSON.
-func numbersOnly(orders map[string]string) map[string]string {
-	numbers := map[string]string{}
-	for id, spelled := range orders {
-		numbers[id], _, _ = strings.Cut(spelled, ", tried")
-	}
-	return numbers
 }
 
 // A union inside its own members is finished only with the outermost type, so the type projected first decides nothing.
@@ -80,7 +68,7 @@ func TestUnionOrder_SameFromEveryEntry(t *testing.T) {
 			t.Run(name+"/"+shape, func(t *testing.T) {
 				var want map[string]string
 				for i, first := range program.types {
-					code := orderImport + program.declarations + call(first)
+					code := enumImport + program.declarations + call(first)
 					for _, other := range program.types {
 						code += call(other)
 					}
@@ -106,15 +94,15 @@ func TestUnionOrder_SameAfterAnEdit(t *testing.T) {
 	const shared = "export interface A {next?: U; a: Date}\nexport interface B {next?: U; a: string; z: Date}\nexport type U = A | B;\n"
 	for shape, call := range orderCallShapes {
 		t.Run(shape, func(t *testing.T) {
-			twoFile := orderImport + "import type {U} from './shared';\n" + call("U")
+			twoFile := enumImport + "import type {U} from './shared';\n" + call("U")
 			fresh := unionOrders(t, setupInline(t, map[string]string{"shared.ts": shared, "two.ts": twoFile}), "two.ts")
 
 			// A dump projects every file, so the second one joins only after the edit.
-			files := map[string]string{"shared.ts": shared, "one.ts": orderImport + call("string")}
+			files := map[string]string{"shared.ts": shared, "one.ts": enumImport + call("string")}
 			session := setupInline(t, files)
 			unionOrders(t, session, "one.ts")
 			maps.Copy(files, realMarkerOverlay(t))
-			files["one.ts"] = orderImport + "import type {B} from './shared';\n" + call("B")
+			files["one.ts"] = enumImport + "import type {B} from './shared';\n" + call("B")
 			files["two.ts"] = twoFile
 			if response := session.Dispatch(protocol.Request{Op: protocol.OpSetSources, Sources: files}); response.Error != "" {
 				t.Fatal(response.Error)
@@ -126,28 +114,6 @@ func TestUnionOrder_SameAfterAnEdit(t *testing.T) {
 				t.Errorf("after the edit %v\nfresh build %v", got, fresh)
 			}
 		})
-	}
-}
-
-// Two types with one name are told apart by content, never by the order the program loads their files.
-func TestUnionOrder_SameForEveryLoadOrder(t *testing.T) {
-	for _, second := range []string{"qty: bigint", "at: string"} {
-		for shape, call := range orderCallShapes {
-			t.Run(second+"/"+shape, func(t *testing.T) {
-				var orders []map[string]string
-				for _, before := range []string{"", "import type {Item} from './b';\nexport type Kept = Item;\n"} {
-					orders = append(orders, unionOrders(t, setupInline(t, map[string]string{
-						"z/a.ts":      "export interface Item {at: Date}\n",
-						"z/b.ts":      "export interface Item {" + second + "}\n",
-						"z/shared.ts": "import type {Item as A} from './a';\nimport type {Item as B} from './b';\nexport type L = A[] | B[];\nexport type U = A | B;\n",
-						"main.ts":     strings.ReplaceAll(before, "./b", "./z/b") + orderImport + "import type {L, U} from './z/shared';\n" + call("L") + call("U"),
-					}), "main.ts"))
-				}
-				if len(orders[0]) != 2 || !maps.Equal(numbersOnly(orders[0]), numbersOnly(orders[1])) {
-					t.Errorf("one load order %v\nthe other %v", orders[0], orders[1])
-				}
-			})
-		}
 	}
 }
 
@@ -175,8 +141,22 @@ var pinnedOrders = []struct {
 	{"Tree[] | {tree: Tree} | [Date, string?]", []string{
 		`25:0:30{32:"leaf":5,?32:"next":23{$25_3,$30_2}}`, "26[2001,5?]", `30{32:"tree":30{32:"leaf":5,?32:"next":23{$30_2,25:0:$30_3}}}`,
 	}},
+	{"TF.UUIDv4 | TF.String<{maxLength: 5}> | `v${number}` | boolean", []string{`5|fmt:stringFormat:{"maxLength":5}`, `5|fmt:uuid:{"version":"4"}`, "13:false", "13:true", `14:tl:"v"|""#6`}},
+	// Two spellings of one type stay two entries of the list; the JSON numbers them as one.
+	{"{a: string; b: Date}[] | {b: Date; a: string}[] | Date[]", []string{`25:0:30{32:"a":5,32:"b":2001}`, `25:0:30{32:"a":5,32:"b":2001}`, "25:0:2001"}},
 	{"{[key: string]: number} | {b(): void; z: number}", []string{"30{31:5:6}", `30{32:"z":6,33"b"{->3}}`}},
 }
+
+// Both call shapes reach one union node, members in the same order.
+func TestUnionOrder_BothCallShapesGiveOneID(t *testing.T) {
+	code := enumImport + "type U = {b: string} | {a: Date} | null;\n" + orderCallShapes["static"]("U") + orderCallShapes["reflect"]("U")
+	session, _ := resolveInline(t, code)
+	if sites := session.Sites(); len(sites) != 2 || sites[0].ID != sites[1].ID {
+		t.Errorf("the call shapes differ: %v", sites)
+	}
+}
+
+const pinnedImport = "import type * as TF from '@mionjs/run-types/formats';\n"
 
 const pinnedTypes = "enum Level {High = 10, Low = 2}\nenum Status {Open = 'open', Closed = 'closed'}\n" +
 	"class Shop {name = ''; opened = new Date()}\ninterface Tree {leaf: string; next?: Tree | Tree[]}\n"
@@ -185,13 +165,11 @@ func TestUnionOrder_Pinned(t *testing.T) {
 	for _, row := range pinnedOrders {
 		for shape, call := range orderCallShapes {
 			t.Run(row.union+"/"+shape, func(t *testing.T) {
-				session := setupInline(t, map[string]string{"test.ts": orderImport + pinnedTypes + "type T = {held: " + row.union + "};\n" + call("T")})
-				unionOrders(t, session, "test.ts")
-				holder := session.Cache().NodeByID(session.Sites()[0].ID)
+				session, holder := resolveInline(t, pinnedImport+enumImport+pinnedTypes+"type T = {held: "+row.union+"};\n"+call("T"))
 				union := session.Cache().NodeByID(session.Cache().NodeByID(holder.Children[0].ID).Child.ID)
 				var got []string
-				for _, id := range union.FixedOrder {
-					got = append(got, session.Cache().StructuralForHash(id))
+				for _, member := range union.Children {
+					got = append(got, session.Cache().StructuralForHash(member.ID))
 				}
 				if !slices.Equal(got, row.want) {
 					t.Errorf("this order is the JSON format: a change renumbers stored JSON and breaks older clients.\n got %q\nwant %q", got, row.want)

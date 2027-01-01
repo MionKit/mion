@@ -251,10 +251,10 @@ getRunTypeId<T>();
     }
   );
 
-  // ---- unrelated objects keep declaration order in safe order ------------
+  // ---- unrelated objects keep the union's order in safe order ------------
 
   runTest(
-    'unrelated objects keep declaration order static',
+    'unrelated objects keep the order of the union static',
     {
       'unrel.ts': `import {getRunTypeId} from '@mionjs/run-types';
 type T = {a: string} | {b: number};

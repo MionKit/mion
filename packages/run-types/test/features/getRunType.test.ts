@@ -101,6 +101,19 @@ describe('getRunType — reflected RunType node accessor', () => {
     expect(element).toBe(runType); // the cycle is a real JS reference cycle
   });
 
+  it('lists the members of a union in one order, however it is written (static + reflect)', () => {
+    const value = {at: null} as {at: Date | string | null};
+    const expected = [RunTypeKind.string, RunTypeKind.null, RunTypeKind.class];
+    for (const runType of [
+      getRunType<{at: null | string | Date}>(),
+      getRunType<{at: string | Date | null}>(),
+      getRunType(value),
+    ]) {
+      const union = (runType.children ?? [])[0].child as RunType;
+      expect((union.children ?? []).map((member) => member.kind)).toEqual(expected);
+    }
+  });
+
   it('throws when the transformer is inactive (no id injected)', () => {
     const erased = getRunType as (...args: unknown[]) => unknown;
     expect(() => erased()).toThrow(/no id injected/);

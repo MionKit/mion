@@ -188,7 +188,7 @@ export const enc = createJsonEncoderFn<Pet>(undefined, {strategy: 'mutate'});
     expect(await droppedMembers()).toEqual(cold);
   });
 
-  // A union member travels as its index, so an encoder cached before the swap would disagree with a new decoder.
+  // Both spellings are one type, so the encoder cached for one must fit the decoder built for the other.
   const expectSwappedUnionRoundTrips = (encoder: string, decoder: string) => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'mion-cache-union-'));
     const write = (name: string, content: string) => {

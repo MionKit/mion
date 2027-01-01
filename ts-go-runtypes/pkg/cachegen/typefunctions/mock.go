@@ -992,14 +992,17 @@ func mockReachesLoop(rt *reflection.RunType, ctx *EmitContext) bool {
 	})
 }
 
-// mockSoonestArm is the arm with the shortest way to an end, the first of equals, "-1" for none or no choice.
+// mockSoonestArm is the arm with the shortest way to an end, "-1" for none or no choice. Of equals, `null` or `undefined`
+// wins, as its mock never fails, then the first.
 func mockSoonestArm(rt *reflection.RunType, arms []*reflection.RunType, ctx *EmitContext) string {
 	if len(arms) < 2 {
 		return "-1"
 	}
 	steps, soonest, least := reflection.MockSteps(mockReachable(rt, ctx)), -1, reflection.MockNeverEnds
 	for i, arm := range arms {
-		if of := steps[ctx.ResolveRef(arm).ID]; of < least {
+		node := ctx.ResolveRef(arm)
+		neverFails := node.Kind == reflection.KindNull || node.Kind == reflection.KindUndefined || node.Kind == reflection.KindVoid
+		if of := steps[node.ID]; of < least || of == least && of < reflection.MockNeverEnds && neverFails {
 			soonest, least = i, of
 		}
 	}

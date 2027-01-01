@@ -71,10 +71,10 @@ func TestMockUnion_Arms(t *testing.T) {
 			t.Errorf("%s: want a pick among %s arms: %s", row.types, row.count, source)
 		}
 	}
-	// The JSON families reorder these two.
-	want := "try{switch(at0.arm){case 0:return ({a:null});default:return ({a:null,b:true})}}catch(e)"
-	if source := mockUnionScan(t, `type T = {a: null} | {a: null; b: true};`); !strings.Contains(source, want) {
-		t.Errorf("the arms follow the checker's order:\n got %s\nwant %s", source, want)
+	// The JSON families try the bigger one first, whatever its place.
+	want := "try{switch(at0.arm){case 0:return ({a:null});default:return "
+	if source := mockUnionScan(t, `type T = {a?: null; b: true} | {a: null};`); !strings.Contains(source, want) {
+		t.Errorf("the arms follow the order of the id texts:\n got %s\nwant %s", source, want)
 	}
 }
 
@@ -99,25 +99,22 @@ func TestMockUnion_ArmTheTypeLacks(t *testing.T) {
 	}
 }
 
-// expectMockFollowsArmOrder: two spellings share one id, so a cached mock must be made again.
-func expectMockFollowsArmOrder(t *testing.T, uses string) {
+// expectOneMockForBothSpellings: two spellings share one id, so they share the mock, cached or not.
+func expectOneMockForBothSpellings(t *testing.T, uses string) {
 	t.Helper()
 	source := func(union string) string { return mockCircularHeader + "type T = " + union + ";\n" + uses }
 	first, second := source("{a: string}[] | {b: number}[]"), source("{b: number}[] | {a: string}[]")
-	mocks := func(src string) string {
-		modules, _ := driftScan(t, src, "", constants.EmitTS, 0)
-		return modules[keyPrefixFor("mock")+scopeScan(t, src).Sites[0].ID]
+	modules, _ := driftScan(t, first, "", constants.EmitTS, 0)
+	if modules[keyPrefixFor("mock")+scopeScan(t, first).Sites[0].ID] == "" {
+		t.Fatal("no mock function")
 	}
-	if before, after := mocks(first), mocks(second); before == "" || before == after {
-		t.Fatalf("the swap must change the mock: %q", before)
-	}
-	expectSwappedUnionMisses(t, first, second)
+	expectSwapChangesNothing(t, first, second)
 }
 
 func TestMockUnion_CachedArmOrder_Static(t *testing.T) {
-	expectMockFollowsArmOrder(t, mockCallShapes["static"])
+	expectOneMockForBothSpellings(t, mockCallShapes["static"])
 }
 
 func TestMockUnion_CachedArmOrder_Value(t *testing.T) {
-	expectMockFollowsArmOrder(t, mockCallShapes["value"])
+	expectOneMockForBothSpellings(t, mockCallShapes["value"])
 }

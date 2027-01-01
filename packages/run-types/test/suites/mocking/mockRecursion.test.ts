@@ -89,6 +89,14 @@ describe('maxMockRecursion: 1 ends a looping type at its first level', () => {
     }
   });
 
+  it('ends with null where another member is as short but cannot be mocked', () => {
+    type NoMail = TF.EmailParts<{maxLength: 8; localPart: {minLength: 1; maxLength: 5}}>;
+    interface MockMailLoop {
+      next: MockMailLoop | NoMail | null;
+    }
+    expectSeedsValid(createMockDataFn<MockMailLoop>(), (value) => (value as MockMailLoop).next === null, {maxMockRecursion: 1});
+  });
+
   it('a loop through a tuple or a record', () => {
     expectSeedsValid(createMockDataFn<MockSlotLoop>(), (value) => (value as MockSlotLoop).t.length === 1, {maxMockRecursion: 1});
     expectSeedsValid(createMockDataFn<MockRecordLoop>(), (value) => JSON.stringify(value) === '{"r":{}}', {maxMockRecursion: 1});
@@ -253,6 +261,6 @@ describe('a union takes an arm that ends once the limit is met', () => {
 
   it('a forced arm is never swapped', () => {
     const mock = createMockDataFn<MockExpr>();
-    expect(() => mock({mock: {seed: 1, unionIndex: 1, maxMockRecursion: 2}})).toThrow('maxMockRecursion (2) was reached');
+    expect(() => mock({mock: {seed: 1, unionIndex: 0, maxMockRecursion: 2}})).toThrow('maxMockRecursion (2) was reached');
   });
 });

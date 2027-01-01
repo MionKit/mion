@@ -81,7 +81,7 @@ Read before changing what counts as data or what enters a structural type id.
 
 ## The id text is a JSON format
 
-- A union's members are numbered in the JSON by the order of their id texts (`fixedOrder` in
+- A union's members are numbered in the JSON by the order of their id texts (`sortMembers` in
   [union_order.go](../union_order.go)). Respelling any id, or adding a salt to a digest, can renumber stored JSON and
   breaks older clients. `TestUnionOrder_Pinned` notices. On purpose → a breaking change: `!` commit, release note.
 - Only the short hash made from the text may hold the mion version.

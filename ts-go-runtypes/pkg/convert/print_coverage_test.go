@@ -107,7 +107,6 @@ var printerDispositionByField = map[string]string{
 	"IsSafeName":          "derived: a function of Name, which is printed",
 	"Position":            "derived: the parent slice order carries it",
 	"SafeUnionChildren":   "derived: serialize-time derivation of Children",
-	"FixedOrder":          "derived: serialize-time derivation of Children",
 	"UnionDiscriminators": "derived: serialize-time derivation of Children",
 	"RefusedEnum":         "derived: names the enum in its build error; recomputed by the next resolve",
 

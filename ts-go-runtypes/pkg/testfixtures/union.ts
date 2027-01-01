@@ -3,7 +3,7 @@ import {getRunTypeId} from '@mionjs/run-types';
 export {};
 
 // 1 — Primitive union (no objects, no discriminator, no safe-order
-// reordering — primitives stay in declaration order).
+// reordering — primitives keep the order of `children`).
 type Primitives = string | number | boolean;
 const primitives = getRunTypeId<Primitives>();
 
@@ -20,7 +20,7 @@ const subsetHazard = getRunTypeId<SubsetHazard>();
 type DeepChain = {a: string} | {a: string; b: number} | {a: string; b: number; c: boolean};
 const deepChain = getRunTypeId<DeepChain>();
 
-// 4 — Unrelated objects keep declaration order in safe order.
+// 4 — Unrelated objects keep the order of `children` in safe order.
 type Unrelated = {a: string} | {b: number};
 const unrelated = getRunTypeId<Unrelated>();
 
