@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2027-01-01
 ---
 
@@ -10,7 +11,7 @@ created: 2027-01-01
 
 ## Size
 
-`complex`: these types get another id and other functions, in every family.
+`complex`: these types get another id and other functions, in every family. Final: `complex`.
 
 ## Order
 
@@ -61,13 +62,40 @@ The page on brands: the types that can carry one.
   names the built-in of a join and what is joined to it. The id pass and the node pass both use it.
 - Date, URL, Map, Set, Temporal, a list or a tuple with brands only: the built-in, the brands on `TypeMeta`, its own id.
   Anything else joined to one: a build error, `data-object-joined-with-builtin`.
-- RegExp, Promise and the binary types stay not data, whatever is joined to them, without a join error.
+- RegExp, Promise and the binary types stay not data, whatever object is joined to them, without a join error. Beside a
+  data built-in (`Date & RegExp`) it is the join error.
+- A brand with an optional key (`{__b?: 1}`) is a brand like a required one. A format on a branded date stays and is
+  checked.
 - A literal key the built-in has (`string[] & {length: 3}`, `string[] & {0: 'a'}`) is a brand and not checked, the rule
   text already has.
 - `Error` and `Blob` stay as they are: `Error & {code: 'ENOENT'}` is data.
-- `Map<K, V> & ReadonlyMap<K, W>`: an error when the items differ, if the same helper can tell.
-- `DataOnly` keeps a branded Map, Set, list or tuple as written. The type budgets it costs are a reviewed exception.
-- Builds that are right today and become errors, each with a test row and a release note: `TF.Date<{min: 'now'}> &
-  {name: string}`, `Date & SubDate`, `string[] & number[]`, and with `onlyDataTypes: false` a Map, Set or list joined
-  with members (`Map<K, V> & {go(): void}`, `string[] & {total: number}`).
-- Native: a branded `URL` builds but stops at run time in scriptc 0.5.1, a documented limit.
+- `Map<K, V> & ReadonlyMap<K, W>`: the `Map` when its items fit the readonly one, else an error. A `Set` and a list too.
+- The walks whose answer the members of a brand could change skip it and nothing else (`WalkSkipBrand`).
+- `JSONShape` of a branded list is the list's JSON. Of a branded tuple it is `unknown[]`: TypeScript gives no items there.
+- `DataOnly` keeps a branded Map, Set, list or tuple as written, its items too. The type budgets it costs are a reviewed
+  exception.
+- A branded `URL` works natively with `target: 'scriptc'`, which drops the brand from the code scriptc reads.
+
+## Release notes
+
+A brand on a `Date`, `URL`, `Map`, `Set`, `Temporal` type, list or tuple is now read as on a `string`: the value is checked
+as the built-in, the brand is not. Its type id changes. `DataOnly` and a decoder's return type keep a branded `Map`, `Set`,
+list or tuple as you wrote it, so a method on its items stays in the type though the decoder drops it.
+
+Any other object joined with one of these, and two of these joined, is a build error now
+(`data-object-joined-with-builtin`). By default that stops only joins with a mion format, the others were errors already:
+
+| Before | Write |
+| --- | --- |
+| `TF.Date<{min: 'now'}> & {name: string}` | `{date: TF.Date<{min: 'now'}>; name: string}` |
+| `TF.FormattedMap<Map<string, number>, {minItems: 1}> & {note: string}` | `{map: TF.FormattedMap<…>; note: string}` |
+| `TF.FormattedMap<Map<string, number>, {minItems: 1}> & ReadonlyMap<string, string>` | the one Map you mean |
+
+With `onlyDataTypes: false` these built too:
+
+| Before | Write |
+| --- | --- |
+| `Map<K, V> & {go(): void}` | `Map<K, V>`, and the function outside the type |
+| `string[] & {total: number}` | `{items: string[]; total: number}` |
+| `Date & SubDate`, a type that extends `Date` | `{date: Date; name: string}`, its own members beside the date |
+| `string[] & number[]` | `(string & number)[]`, or the one list you mean |
