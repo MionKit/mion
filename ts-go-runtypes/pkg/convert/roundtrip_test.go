@@ -411,6 +411,10 @@ func TestChain_IndexShapesPrintRecord(t *testing.T) {
 	for _, testCase := range []struct{ source, builder string }{
 		{"export type Numeric = {[key: number]: string};\n", "RT.record(TF.number(), TF.string())"},
 		{"export type Both = {[k: string]: number; [n: number]: number};\n", "RT.record(RT.union([TF.number(), TF.string()]), TF.number())"},
+		{"import type * as TF from '@mionjs/run-types/formats';\n" +
+			"export type Short = Record<TF.String<{maxLength: 6}>, number>;\n", "RT.record(TF.string({maxLength: 6}), TF.number())"},
+		{"import type * as TF from '@mionjs/run-types/formats';\n" +
+			"export type ShortBeside = {id: number; [k: TF.String<{maxLength: 6}>]: number};\n", "RT.record(TF.string({maxLength: 6}), TF.number())"},
 	} {
 		builderForm := convertAndCheckIDs(t, testCase.source, convert.TargetBuilders)
 		if !strings.Contains(builderForm, testCase.builder) {
