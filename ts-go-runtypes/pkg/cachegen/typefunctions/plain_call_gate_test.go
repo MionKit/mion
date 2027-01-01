@@ -77,6 +77,10 @@ func TestEncoderOnlyCheck(t *testing.T) {
 		{"[d: Date, u: Date | string]", []*reflection.RunType{
 			union("u", "dat", "str"), tuple("root", item(0, "dat", false), item(1, "u", false)),
 		}, false},
+		{"string[] & {__b: Date | string | [number, string]}", []*reflection.RunType{
+			union("u", "dat", "str", "pair"), object("brand", "__b", "u"),
+			{ID: "root", Kind: reflection.KindArray, Child: makeRef("str"), TypeMeta: []*reflection.RunType{makeRef("brand")}},
+		}, false},
 		{"object | Date | string", []*reflection.RunType{union("root", "obj", "dat", "str")}, true},
 		{"unknown[] beside Date | string", []*reflection.RunType{
 			{ID: "unkArr", Kind: reflection.KindArray, Child: makeRef("unk")}, union("root", "unkArr", "dat", "str"),
@@ -206,4 +210,17 @@ func TestMayBeNumber_EveryKindHasARow(t *testing.T) {
 		reflection.KindTypeParameter: false, reflection.KindInfer: false,
 	}
 	everyKindRows(t, "it may be a number", rows, mayBeNumber)
+}
+
+// A brand is no value: only what the list holds is reached.
+func TestHasReachableNode_SkipsABrand(t *testing.T) {
+	list := &reflection.RunType{ID: "list", Kind: reflection.KindArray, Child: makeRef("str"), TypeMeta: []*reflection.RunType{makeRef("brand")}}
+	walker := &Walker{RootType: list, RefTable: map[string]*reflection.RunType{
+		"list": list, "str": {ID: "str", Kind: reflection.KindString}, "brand": {ID: "brand", Kind: reflection.KindObjectLiteral},
+	}}
+	for kind, want := range map[reflection.ReflectionKind]bool{reflection.KindString: true, reflection.KindObjectLiteral: false} {
+		if got := walker.hasReachableNode(func(node *reflection.RunType) bool { return node.Kind == kind }); got != want {
+			t.Errorf("kind %d: reached = %v, want %v", kind, got, want)
+		}
+	}
 }

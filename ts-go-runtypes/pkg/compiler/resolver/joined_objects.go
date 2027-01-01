@@ -8,22 +8,26 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// joinedObjects reports each object joined with a primitive that a function of root reads, once per joined type.
+// joinedObjects reports each object joined with a primitive or a built-in that a function of root reads, once per joined type.
 func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string]*reflection.RunType) []diskcache.CachedDiagnostic {
 	recorder := newFormatProblemRecorder(sess, refTable)
 	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }
 	reported := map[string]bool{}
 	report := func(member string, joined ...*reflection.RunType) {
-		var objects, primitives []string
+		var objects, bases []string
 		isNew := false
 		for _, node := range joined {
-			nodeObjects, nodePrimitives := node.FormatAnnotation.Join()
-			objects, primitives = append(objects, nodeObjects...), append(primitives, nodePrimitives...)
+			nodeObjects, nodeBases := node.FormatAnnotation.Join()
+			objects, bases = append(objects, nodeObjects...), append(bases, nodeBases...)
 			isNew = isNew || !reported[node.ID]
 			reported[node.ID] = true
 		}
 		if isNew {
-			recorder.EmitDiagnostic(diagnostics.CodeObjectJoinedWithPrimitive, member+reflection.JoinText(objects, primitives))
+			code := diagnostics.CodeObjectJoinedWithPrimitive
+			if joined[0].FormatAnnotation.Name == reflection.JoinedWithBuiltin {
+				code = diagnostics.CodeObjectJoinedWithBuiltin
+			}
+			recorder.EmitDiagnostic(code, member+reflection.JoinText(objects, bases))
 		}
 	}
 	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
@@ -38,41 +42,42 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 			report(member, node)
 		}
 		recorder.nameParts(node, member)
-		return reflection.WalkContinue
+		return reflection.WalkSkipBrand
 	})
 	return recorder.findings
 }
 
 // spreadJoin returns the union's arms when the user wrote one join, nil when they wrote several.
-// TypeScript spreads `({a: 1n} | {b: 1n}) & string` over the arms, so each object meets each primitive.
+// TypeScript spreads `({a: 1n} | {b: 1n}) & string` over the arms, so each object meets each primitive or built-in.
 func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) []*reflection.RunType {
 	if union.Kind != reflection.KindUnion {
 		return nil
 	}
 	var arms []*reflection.RunType
-	objects, primitives := map[string]bool{}, map[string]bool{}
+	objects, bases := map[string]bool{}, map[string]bool{}
 	for _, ref := range union.Children {
 		arm := resolve(ref)
 		if arm == nil {
 			continue
 		}
-		if armObjects, armPrimitives := arm.FormatAnnotation.Join(); armObjects != nil {
+		if armObjects, armBases := arm.FormatAnnotation.Join(); armObjects != nil {
+			// The two have a message each.
+			if len(arms) > 0 && arms[0].FormatAnnotation.Name != arm.FormatAnnotation.Name {
+				return nil
+			}
 			arms = append(arms, arm)
 			objects[strings.Join(armObjects, " & ")] = true
-			primitives[strings.Join(armPrimitives, " & ")] = true
+			bases[strings.Join(armBases, " & ")] = true
 		}
 	}
-	if len(arms) != len(objects)*len(primitives) {
+	if len(arms) != len(objects)*len(bases) {
 		return nil
 	}
 	return arms
 }
 
-// isUnread: no generated function of root reads what a brand, a method, a symbol key or other non-data holds.
+// isUnread: no generated function of root reads what a method, a symbol key or other non-data holds.
 func isUnread(root, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
-	if len(node.TypeMeta) > 0 {
-		return true
-	}
 	// A function gives the value its Promise holds.
 	isAwaited := root.Return != nil && node.Kind == reflection.KindPromise && node.ID == resolve(root.Return).ID
 	if node == root || isAwaited {

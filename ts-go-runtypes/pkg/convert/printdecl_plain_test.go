@@ -37,6 +37,9 @@ export type Meta = {
   weight: number & {unit?: ['kg']};
   role: ('admin' | 'member') & {__role?: true};
   tags: (string & {__tag?: 1})[];
+  born: Date & {__born?: 1};
+  seen: Map<string, Date> & {__seen?: 1};
+  pair: [string, Date] & {__pair?: 1};
   code: ` + "`id-${string}`" + ` & {__code?: 1};
 };
 `
@@ -54,14 +57,15 @@ func joinModules(modules map[string]string) string {
 func TestTypeModulePrinter_DropsEveryBrandAndMetadata(t *testing.T) {
 	_, modules := typeModules(t, brandedSource, "Formats", "Meta")
 	all := joinModules(modules)
-	for _, brand := range []string{"TF.", "TFT.", "TypeFormat", "Formatted", "&", "__brand", "UserId", "unit?", "__role", "__tag", "__code"} {
+	for _, brand := range []string{"TF.", "TFT.", "TypeFormat", "Formatted", "&", "__brand", "UserId", "unit?", "__role", "__tag", "__code", "__born", "__seen", "__pair"} {
 		if strings.Contains(all, brand) {
 			t.Errorf("a type module holds %q:\n%s", brand, all)
 		}
 	}
 	for _, want := range []string{"email: string", "bigintFormat: bigint", "numberFormat: number", "nativeDate: Date",
 		"plainDate: Temporal.PlainDate", "tupleParam: string", "nominal: string", "id: string", "weight: number",
-		"'admin' | 'member'", "`id-${string}`", "Set<string>", "Map<string, number>", "a: string"} {
+		"'admin' | 'member'", "`id-${string}`", "Set<string>", "Map<string, number>", "a: string",
+		"born: Date", "Map<string, Date>", "[string, Date]"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("type modules miss %q:\n%s", want, all)
 		}

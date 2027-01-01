@@ -180,3 +180,16 @@ func TestMockLoopIDs_SkippedSlots(t *testing.T) {
 		t.Errorf("slots no mock follows:\n got %v\nwant %v", skipped, slotsNoMockFollows)
 	}
 }
+
+// WalkSkipBrand visits what a branded type holds, never its brand.
+func TestWalkGraph_SkipBrand(t *testing.T) {
+	root := &reflection.RunType{ID: "root", Child: &reflection.RunType{ID: "child"}, TypeMeta: []*reflection.RunType{{ID: "brand"}}}
+	var visited []string
+	reflection.WalkGraph(root, nil, func(node *reflection.RunType) reflection.WalkAction {
+		visited = append(visited, node.ID)
+		return reflection.WalkSkipBrand
+	})
+	if got := strings.Join(visited, ","); got != "root,child" || len(root.TypeMeta) != 1 {
+		t.Errorf("visited %q and kept %d brands, want root,child and 1", got, len(root.TypeMeta))
+	}
+}

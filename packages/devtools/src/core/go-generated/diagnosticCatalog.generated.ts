@@ -114,6 +114,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['property'],
   },
+  'data-object-joined-with-builtin': {
+    headline:
+      "{join}: no JSON holds both. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",
+    level: 'devError',
+    family: 'runtype',
+    slots: ['join'],
+  },
   'data-object-joined-with-primitive': {
     headline:
       "{join}: no value is both. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",

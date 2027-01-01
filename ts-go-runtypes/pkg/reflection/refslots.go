@@ -6,8 +6,8 @@ package reflection
 //
 // Slots that look redundant but are not:
 //   - Extends — interface parents; the properties are flattened into Children, the parent refs reach only here.
-//   - TypeMeta — object-literal types surviving a collapsed `primitive & {brand}` intersection, reachable only
-//     from the branded primitive node.
+//   - TypeMeta — object-literal types surviving a collapsed `string & {brand}` or `Date & {brand}` intersection,
+//     reachable only from the branded node.
 //   - SafeUnionChildren / UnionDiscriminators — already reachable through Children in today's passes;
 //     enumerated so a future pass that surfaces extra nodes here is still covered.
 func (runType *RunType) EachRefSlot(visit func(*RunType)) {

@@ -12,9 +12,10 @@ import (
 // literalDepth is how deep a brand's value may nest literals; `0` takes bare literals only, no `Record<string, never>`.
 const literalDepth = 4
 
-// RefusedJoin refuses an object joined with a primitive, nil when every object is a brand. Both collapse passes ask it.
-func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) *reflection.FormatAnnotation {
-	var objects, primitives []string
+// RefusedJoin refuses an object joined with a primitive or a built-in, nil when every object is a brand.
+// base is what the join is read as, nil without one. Both collapse passes ask it.
+func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
+	var objects, primitives []*checker.Type
 	for _, member := range members {
 		flags := member.Flags()
 		switch {
@@ -23,15 +24,79 @@ func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) *reflect
 			if flags&(checker.TypeFlagsBooleanLiteral|checker.TypeFlagsEnumLike) != 0 {
 				member = typeChecker.GetBaseTypeOfLiteralType(member)
 			}
-			primitives = append(primitives, typeChecker.TypeToString(member))
-		case flags&(checker.TypeFlagsObject|checker.TypeFlagsNonPrimitive) != 0 && !isBrand(typeChecker, member):
-			objects = append(objects, typeChecker.TypeToString(member))
+			primitives = append(primitives, member)
+		case flags&(checker.TypeFlagsObject|checker.TypeFlagsNonPrimitive) != 0:
+			objects = append(objects, member)
 		}
 	}
-	if len(objects) == 0 || len(primitives) == 0 {
-		return nil
+	marksOnly := func(object *checker.Type) bool { return isBrand(typeChecker, object) }
+	if len(primitives) > 0 {
+		joined := typeTexts(typeChecker, slices.DeleteFunc(objects, marksOnly))
+		if len(joined) == 0 {
+			return nil, nil
+		}
+		return reflection.RefusedJoin(reflection.JoinedWithPrimitive, joined, typeTexts(typeChecker, primitives)), PrimaryMember(typeChecker, members)
 	}
-	return reflection.RefusedJoin(objects, primitives)
+	builtins, others, _ := SplitBuiltins(typeChecker, objects)
+	if len(builtins) == 0 || !isDataBuiltin(typeChecker, builtins[0]) {
+		return nil, nil
+	}
+	joined := typeTexts(typeChecker, slices.DeleteFunc(others, marksOnly))
+	// One base whatever order they were written in.
+	slices.SortFunc(builtins, func(left, right *checker.Type) int {
+		return strings.Compare(typeChecker.TypeToString(left), typeChecker.TypeToString(right))
+	})
+	if len(builtins) > 1 && !AllTupleOrArrayTypes(typeChecker, builtins) {
+		joined = append(joined, typeTexts(typeChecker, builtins[1:])...)
+	}
+	if len(joined) == 0 {
+		return nil, nil
+	}
+	return reflection.RefusedJoin(reflection.JoinedWithBuiltin, joined, typeTexts(typeChecker, builtins[:1])), builtins[0]
+}
+
+func typeTexts(typeChecker *checker.Checker, types []*checker.Type) []string {
+	texts := make([]string, len(types))
+	for index, tsType := range types {
+		texts[index] = typeChecker.TypeToString(tsType)
+	}
+	return texts
+}
+
+// SplitBuiltins splits an intersection's objects into the built-ins its value is and what is joined to them.
+// Without a built-in every object is its value. Several are left only for a tuple merge or a refused join.
+func SplitBuiltins(typeChecker *checker.Checker, objects []*checker.Type) (values, joined []*checker.Type, isBuiltin bool) {
+	for _, isKind := range []func(*checker.Checker, *checker.Type) bool{isDataBuiltin, isDroppedBuiltin} {
+		for _, object := range objects {
+			switch {
+			case isKind(typeChecker, object):
+				values = append(values, object)
+			// The bare `object` keyword adds nothing to a built-in.
+			case object.Flags()&checker.TypeFlagsObject != 0:
+				joined = append(joined, object)
+			}
+		}
+		if len(values) > 0 {
+			all := slices.Clone(values)
+			values = slices.DeleteFunc(values, func(value *checker.Type) bool {
+				return slices.ContainsFunc(all, func(other *checker.Type) bool { return isReadonlyTwin(typeChecker, value, other) })
+			})
+			return values, joined, true
+		}
+		joined = nil
+	}
+	return objects, nil, false
+}
+
+// isDataBuiltin reports a built-in that is data, a list and a tuple included.
+func isDataBuiltin(typeChecker *checker.Checker, object *checker.Type) bool {
+	return isMetadataBase(typeChecker, object) && !isDroppedBuiltin(typeChecker, object)
+}
+
+// isDroppedBuiltin reports a built-in that is no data, so whatever is joined with it is lost anyway.
+func isDroppedBuiltin(typeChecker *checker.Checker, object *checker.Type) bool {
+	name, _ := NativeClassName(typeChecker, object)
+	return name == "RegExp" || IsNativePromise(typeChecker, object) || IsBinaryBuiltin(typeChecker, object)
 }
 
 // isBrand: every member is named `__…`, keyed by a symbol (as a mion format is), or holds only literal values.

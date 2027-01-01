@@ -85,6 +85,19 @@ func TestChain_BrandMeta(t *testing.T) {
 	}
 }
 
+func TestChain_BrandedBuiltins(t *testing.T) {
+	const brand = " & {readonly __brand: 'Mine'}"
+	for _, base := range []string{"Date", "URL", "Map<string, number>", "Set<string>", "string[]", "[string, number?]"} {
+		t.Run(base, func(t *testing.T) {
+			builderForm := convertAndCheckIDs(t, "export type Mine = "+base+brand+";\n", convert.TargetBuilders)
+			typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType)
+			if !strings.Contains(typeForm, "__brand: 'Mine'") {
+				t.Errorf("the brand is gone:\n%s", typeForm)
+			}
+		})
+	}
+}
+
 func TestChain_BrandedTemplateLiteral(t *testing.T) {
 	source := "export type OrderId = `id-${string}` & {readonly __brand: 'OrderId'};\n" +
 		"export type Orders = {id: OrderId; byId: {[key: OrderId]: number}};\n"

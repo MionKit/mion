@@ -145,11 +145,13 @@ type JSONShapeMemberCompat<M, Seen extends unknown[], Opt extends boolean = fals
               : M extends readonly unknown[]
                 ? number extends M['length']
                   ? JSONShapeCompat<M[number], [...Seen, M], Opt>
-                  : JSONShapeAllTrue<
-                      {
-                        [K in keyof M]-?: JSONShapeNoKeys extends Pick<M, K> ? false : JSONShapeCompat<M[K], [...Seen, M], Opt>;
-                      }[number]
-                    >
+                  : {[K in keyof M]: 0} extends readonly unknown[]
+                    ? JSONShapeAllTrue<
+                        {
+                          [K in keyof M]-?: JSONShapeNoKeys extends Pick<M, K> ? false : JSONShapeCompat<M[K], [...Seen, M], Opt>;
+                        }[number]
+                      >
+                    : JSONShapeCompat<M[number], [...Seen, M], Opt> // branded: no mapped items
                 : JSONShapeAllTrue<
                     {
                       [K in keyof M]-?: K extends symbol
@@ -224,11 +226,13 @@ type JSONShapeTuple<T extends readonly unknown[], Depth extends number, Head ext
 type JSONShapeReadonlyAs<T, W> = T extends unknown[] ? W : Readonly<W>;
 
 /** A tuple with an optional or rest item is either wire: a type can not see `fixedTuples`, and scriptc's typed parse
- *  reads only the fixed one. Any other tuple is its own JSON. **/
+ *  reads only the fixed one. Any other tuple is its own JSON. TypeScript gives no items of a branded tuple: `unknown[]`. **/
 type JSONShapeArrayOrTuple<T extends readonly unknown[], Depth extends number> = T extends readonly (infer E)[]
   ? E[] extends T
     ? JSONShapeReadonlyAs<T, JSONShapeItem<E, Depth>[]>
-    : JSONShapeEitherTuple<JSONShapeShortTuple<T, Depth>, JSONShapeReadonlyAs<T, JSONShapeTuple<T, Depth>>>
+    : {[K in keyof T]: 0} extends readonly unknown[]
+      ? JSONShapeEitherTuple<JSONShapeShortTuple<T, Depth>, JSONShapeReadonlyAs<T, JSONShapeTuple<T, Depth>>>
+      : JSONShapeReadonlyAs<T, '0' extends keyof T ? unknown[] : JSONShapeItem<E, Depth>[]>
   : never;
 
 type JSONShapeEitherTuple<Short, Fixed> = [Short] extends [Fixed]

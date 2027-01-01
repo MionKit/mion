@@ -777,7 +777,7 @@ func (r *docRenderer) writesPairs(node *reflection.RunType) bool {
 		if found {
 			return reflection.WalkStop
 		}
-		return reflection.WalkContinue
+		return reflection.WalkSkipBrand
 	})
 	return found
 }

@@ -66,17 +66,17 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 
 	primary := PrimaryMember(computer.typeChecker, members)
 
-	if refused := RefusedJoin(computer.typeChecker, members); refused != nil {
-		base := strconv.Itoa(int(reflection.KindUnknown))
-		if primary != nil {
-			base = computer.Compute(primary)
+	if refused, base := RefusedJoin(computer.typeChecker, members); refused != nil {
+		baseID := strconv.Itoa(int(reflection.KindUnknown))
+		if base != nil {
+			baseID = computer.Compute(base)
 		}
-		return base + FormatAnnotationStructuralKey(refused)
+		return baseID + FormatAnnotationStructuralKey(refused)
 	}
 
 	if primary != nil && len(objectMembers) > 0 {
 		primaryID := computer.Compute(primary)
-		brandIDs := make([]string, 0, len(objectMembers))
+		var brands []*checker.Type
 		var annotations []*reflection.FormatAnnotation
 		for _, objectMember := range objectMembers {
 			// Same-family brands merge into canonical params: `A & B`, `B & A` and any param key order fold one key.
@@ -90,22 +90,13 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			if IsFormatBrandMember(computer.typeChecker, objectMember) {
 				continue
 			}
-			brandIDs = append(brandIDs, computer.Compute(objectMember))
+			brands = append(brands, objectMember)
 		}
-		result := primaryID
-		if len(brandIDs) > 0 {
-			result += "&{" + computer.sortedJoin(brandIDs) + "}"
-		}
-		return result + computer.rulesKey(liftedRules{annotations: annotations})
+		return primaryID + computer.brandsKey(brands) + computer.rulesKey(liftedRules{annotations: annotations})
 	}
 
 	if primary != nil {
 		return computer.Compute(primary)
-	}
-
-	// Twin of splitBuiltinClassBrand: the node is the class plus a format, not an object literal holding the brand props.
-	if classMember, brandKey, ok := computer.splitBuiltinClassBrandID(objectMembers); ok {
-		return computer.Compute(classMember) + brandKey
 	}
 
 	if len(objectMembers) > 0 {
@@ -130,6 +121,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 			restMembers = append(restMembers, objectMember)
 		}
+		restMembers, brands, isBuiltin := SplitBuiltins(computer.typeChecker, restMembers)
 		if computer.outlining && AllTupleOrArrayTypes(computer.typeChecker, restMembers) {
 			return mergeOutline
 		}
@@ -138,18 +130,18 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		if restCount == 1 {
 			soleRest = restMembers[0]
 		}
-		rulesKey := computer.rulesKey(rules)
+		rulesKey := computer.brandsKey(brands) + computer.rulesKey(rules)
 		if restCount == 1 && carriesRules && rulesKey == "" && !haveTupleLabels {
 			return computer.Compute(soleRest)
 		}
-		if restCount == 1 && (rulesKey != "" || haveTupleLabels) {
+		if restCount == 1 && (rulesKey != "" || haveTupleLabels || isBuiltin) {
 			// The serialize side projects the base node itself here, never a merged objectLiteral, so hash the base as itself.
 			// Labels that do not cover a tuple base are a hand-rolled sentinel, ignored on both sides.
 			if haveTupleLabels && checker.IsTupleType(soleRest) &&
 				len(tupleLabels) == len(computer.typeChecker.GetTypeArguments(soleRest)) {
 				return computer.tupleID(soleRest, tupleLabels) + rulesKey
 			}
-			if soleRest.Flags()&checker.TypeFlagsObject != 0 {
+			if soleRest.Flags()&checker.TypeFlagsObject != 0 && !IsBuiltinClassMember(computer.typeChecker, soleRest) {
 				// Not Compute: rulesKey already holds its own rules, and a recursive type is one level, as when mapped.
 				return computer.objectID(soleRest) + rulesKey
 			}
@@ -247,6 +239,14 @@ func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bo
 	return lifted || CarriesFormat(computer.typeChecker, tsType)
 }
 
+// brandsKey is sorted: the order of the brands does not matter, their content does.
+func (computer *Computer) brandsKey(brands []*checker.Type) string {
+	if len(brands) == 0 {
+		return ""
+	}
+	return "&{" + computer.sortedJoin(computer.childIDs(brands)) + "}"
+}
+
 func (computer *Computer) rulesKey(rules liftedRules) string {
 	key := ""
 	if len(rules.containsIDs) > 0 {
@@ -276,29 +276,6 @@ func (computer *Computer) ownRulesKey(tsType *checker.Type) string {
 		rules.annotations = nil
 	}
 	return computer.rulesKey(rules)
-}
-
-// splitBuiltinClassBrandID mirrors the serialize-side splitBuiltinClassBrand.
-// The returned key makes brands differing only in params hash apart.
-func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type) (*checker.Type, string, bool) {
-	var classMember *checker.Type
-	var rules liftedRules
-	for _, member := range objectMembers {
-		if computer.liftRules(member, &rules) {
-			continue
-		}
-		if IsBuiltinClassMember(computer.typeChecker, member) {
-			if classMember = KeepClassMember(computer.typeChecker, classMember, member); classMember == nil {
-				return nil, "", false
-			}
-		}
-	}
-	hasRules := len(rules.annotations) > 0 || len(rules.containsIDs) > 0
-	// Two brands are not the shape we handle, and the object merge keeps key rules.
-	if classMember == nil || !hasRules || len(rules.annotations) > 1 || len(rules.patternIDs) > 0 || len(rules.propNamesIDs) > 0 {
-		return nil, "", false
-	}
-	return classMember, computer.rulesKey(rules), true
 }
 
 // containsIDKey is one contains check's contribution to an id: the child id

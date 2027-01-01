@@ -10,10 +10,6 @@ import (
 
 const agreementHeader = "import {getRunTypeId} from '@mionjs/run-types';\nimport * as TF from '@mionjs/run-types/formats';\n"
 
-// userMetadataOnObjectBases is where the strip and the collapse differ by design: the collapse merges user metadata
-// on a class or array base into an object literal, the strip writes the base (scriptc cannot build the intersection).
-var userMetadataOnObjectBases = [][2]string{{"Date & {unit?: ['kg']}", "new Date()"}, {"string[] & {x?: 1}", "['a']"}}
-
 func staticKind(t *testing.T, typeText string) reflection.ReflectionKind {
 	t.Helper()
 	_, node := resolveInline(t, agreementHeader+"getRunTypeId<"+typeText+">();\n")
@@ -32,22 +28,12 @@ func TestStripAgreesWithTheCollapse_Static(t *testing.T) {
 			t.Errorf("%s resolves to kind %d, its stripped %s to %d", row.Type, got, row.Stripped, want)
 		}
 	}
-	for _, row := range userMetadataOnObjectBases {
-		if got := staticKind(t, row[0]); got != reflection.KindObjectLiteral {
-			t.Errorf("%s resolves to kind %d, want the object literal merge", row[0], got)
-		}
-	}
 }
 
 func TestStripAgreesWithTheCollapse_Reflect(t *testing.T) {
 	for _, row := range testfixtures.MetadataStripRows {
 		if got, want := reflectKind(t, row.Type, row.Value), reflectKind(t, row.Stripped, row.Value); got != want {
 			t.Errorf("%s resolves to kind %d, its stripped %s to %d", row.Type, got, row.Stripped, want)
-		}
-	}
-	for _, row := range userMetadataOnObjectBases {
-		if got := reflectKind(t, row[0], row[1]); got != reflection.KindObjectLiteral {
-			t.Errorf("%s resolves to kind %d, want the object literal merge", row[0], got)
 		}
 	}
 }
@@ -126,8 +112,7 @@ func TestFlattenedBrandedObjectKeepsItsData_Reflect(t *testing.T) {
 	}
 }
 
-// typeMetaRows: the cache keeps type metadata only on a primitive or literal base; an object, class or array base
-// merges the object into an object literal with none.
+// typeMetaRows: the cache keeps a brand on a primitive, a literal or a built-in; an own object merges with what it joins.
 var typeMetaRows = []struct {
 	typeText, value string
 	hasMeta         bool
@@ -137,11 +122,17 @@ var typeMetaRows = []struct {
 	{"number & {unit?: ['kg']}", "1", true},
 	{"{a: number} & {x?: number}", "{a: 1}", false},
 	{"{a: number} & {b: string}", "{a: 1, b: ''}", false},
+	{"Date & {x?: 1}", "new Date()", true},
+	{"string[] & {x?: 1}", "['a']", true},
+	{"[string] & {x?: 1}", "['a']", true},
+	{"Map<string, number> & {x?: 1}", "new Map()", true},
+	{"URL & {x?: 1}", "new URL('https://a.co')", true},
+	// A refused join is no brand.
 	{"Date & {x?: number}", "new Date()", false},
 	{"string[] & {x?: number}", "['a']", false},
 }
 
-func TestTypeMetaOnlyOnPrimitiveBases_Static(t *testing.T) {
+func TestTypeMetaIsTheBrand_Static(t *testing.T) {
 	for _, row := range typeMetaRows {
 		_, node := resolveInline(t, agreementHeader+"getRunTypeId<"+row.typeText+">();\n")
 		if got := len(node.TypeMeta) > 0; got != row.hasMeta {
@@ -150,7 +141,7 @@ func TestTypeMetaOnlyOnPrimitiveBases_Static(t *testing.T) {
 	}
 }
 
-func TestTypeMetaOnlyOnPrimitiveBases_Reflect(t *testing.T) {
+func TestTypeMetaIsTheBrand_Reflect(t *testing.T) {
 	for _, row := range typeMetaRows {
 		_, node := resolveInline(t, agreementHeader+"const value: "+row.typeText+" = "+row.value+";\ngetRunTypeId(value);\n")
 		if got := len(node.TypeMeta) > 0; got != row.hasMeta {

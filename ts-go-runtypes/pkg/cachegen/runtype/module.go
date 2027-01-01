@@ -219,7 +219,7 @@ func writeFooter(buffer *strings.Builder, runType *reflection.RunType) {
 	if len(runType.UnionDiscriminators) > 0 {
 		buffer.WriteString(fmt.Sprintf("%s.unionDiscriminators = [%s];\n", name, joinRefs(runType.UnionDiscriminators)))
 	}
-	// The object-literal types surviving a collapsed `primitive & {brand}` intersection.
+	// The object-literal types surviving a collapsed `string & {brand}` or `Date & {brand}` intersection.
 	if len(runType.TypeMeta) > 0 {
 		buffer.WriteString(fmt.Sprintf("%s.typeMeta = [%s];\n", name, joinRefs(runType.TypeMeta)))
 	}
