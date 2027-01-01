@@ -90,6 +90,33 @@ func parseFormatCheck(rt *reflection.RunType, ctx *EmitContext, target *codenode
 	return ctx.formatValidateCheck(rt, emitter, target)
 }
 
+// rewritesValue: rt's own format or the user's function gives its value another form.
+func rewritesValue(rt *reflection.RunType, ctx *EmitContext) bool {
+	return overrideHashForTag(rt, "fmt") != "" || textRewrite(rt, ctx, codenode.Argument("v")) != nil
+}
+
+func textRewrite(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	if rt.Kind != reflection.KindString && rt.Kind != reflection.KindTemplateLiteral {
+		return nil
+	}
+	return formatTransformExpr(rt, v.As(ctx.walker.ts().only(typeString), codenode.InParens), ctx)
+}
+
+// rewrittenValue is v in the form rt's own format or the user's function gives it, nil when neither does.
+func rewrittenValue(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	if overrideHashForTag(rt, "fmt") != "" {
+		return codenode.Atom(keyFunction("formatTransform", rt, ctx), ".fn(", v, ")")
+	}
+	return textRewrite(rt, ctx, v)
+}
+
+func assignRewritten(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	if rewritten := rewrittenValue(rt, ctx, v); rewritten != nil {
+		return codenode.Code(v, "=", rewritten.Ungrouped(), ";")
+	}
+	return nil
+}
+
 func resolveParseContainsChild(ctx *EmitContext, containsCheck *reflection.ContainsCheck) *reflection.RunType {
 	resolved := ctx.ResolveRef(containsCheck.Child)
 	if resolved == nil {
@@ -116,6 +143,12 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	after := func(check RTCode) { code = joinedCodes([]RTCode{fullStopCode(code), check}, "") }
 	if refuse := refuseNeverMember(rt, ctx, ctx.Accessor()); refuse != nil {
 		code = statements(refuse, code.Node)
+	}
+	// A template is rewritten before its regex (emitTemplateLiteralParse).
+	if rt.Kind != reflection.KindTemplateLiteral {
+		if rewrite := assignRewritten(rt, ctx, ctx.Accessor()); rewrite != nil {
+			after(statements(rewrite))
+		}
 	}
 	if check := parseFormatCheck(rt, ctx, ctx.Accessor()); check != nil {
 		after(statements("if(", codenode.Not(check), ")", throwInvalidAt(ctx, rt.FormatAnnotation.Name, ctx.Accessor())))
@@ -985,9 +1018,9 @@ func emitEnumParse(ctx *EmitContext, rt *reflection.RunType, v *codenode.Accesso
 func emitTemplateLiteralParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	regex, ok := buildTemplateLiteralRegex(rt)
 	if !ok {
-		return statements(throwUnlessKind(ctx, "string", jsonString, v))
+		return statements(throwUnlessKind(ctx, "string", jsonString, v), assignRewritten(rt, ctx, v))
 	}
-	return statements(throwUnlessKind(ctx, "string", jsonString, v), "if(!", ctx.hoistRegex(regex), ".test(", v, "))", throwInvalidAt(ctx, "templateLiteral", v))
+	return statements(throwUnlessKind(ctx, "string", jsonString, v), assignRewritten(rt, ctx, v), "if(!", ctx.hoistRegex(regex), ".test(", v, "))", throwInvalidAt(ctx, "templateLiteral", v))
 }
 
 // strictWireKeyAssertion skips the key count when JSON may have dropped a required key, leaving the count short.

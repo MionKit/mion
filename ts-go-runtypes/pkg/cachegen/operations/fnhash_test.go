@@ -248,10 +248,10 @@ func TestEveryOperationIsDocumented(t *testing.T) {
 }
 
 // TestEveryPublicOperationNamesItsFactory pins the other half of the catalog row: every
-// operation a user can reach has a createX, so only non-Public plumbing leaves Factory empty.
+// operation a user can reach has a createX, except formatTransform, which has an override only.
 func TestEveryPublicOperationNamesItsFactory(t *testing.T) {
 	for _, op := range All() {
-		if op.Public && op.Factory == "" {
+		if op.Public && op.Factory == "" && op.Name != "formatTransform" {
 			t.Errorf("public operation %q should name the createX factory that compiles it", op.Name)
 		}
 	}

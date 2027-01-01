@@ -6,7 +6,8 @@
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import {transform, email, string} from '@mionjs/run-types/formats';
-import {getRunTypeId, createFormatTransformFn} from '@mionjs/run-types';
+import {getRunTypeId} from '@mionjs/run-types';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 type NestedEmail = TF.Email<{transform: {trim: true; lowercase: true}}>;
 type WrappedEmail = TF.Transform<TF.Email, {trim: true; lowercase: true}>;
@@ -43,7 +44,7 @@ describe('transform spellings converge on one id', () => {
   });
 
   it('the wrapper keeps a nominal brand and still transforms', () => {
-    const lower = createFormatTransformFn<WrappedBranded>();
+    const lower = rewriteFn<WrappedBranded>();
     expect(lower('ADMIN')).toBe('admin');
     // the brand survives: a bare string is not assignable to the wrapped type
     // @ts-expect-error — WrappedBranded is nominal, a plain string does not satisfy it

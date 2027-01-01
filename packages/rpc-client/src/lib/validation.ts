@@ -5,13 +5,13 @@
  * The software is provided "as is", without warranty of any kind.
  * ######## */
 
-import {HandlerType, HeadersSubset, RpcError, trustedHeadersSubset} from '@mionjs/core';
+import {HandlerType, HeadersSubset, RpcError, rewrittenCopy, trustedHeadersSubset} from '@mionjs/core';
 import {headersToRecord} from './headers.ts';
 import {getMethod, useMethodFns} from './methods.ts';
-import {isSanitizedParams} from './sanitize.ts';
 import type {
   AnyRpcError,
   JitCompiledFunctions,
+  MethodWithJitFns,
   RunTypeError,
   UnexpectedParseError,
   ValidationError,
@@ -73,7 +73,7 @@ export function resolveServerParseError(
   const typeErrors: RunTypeError[] = [];
   try {
     const method = useMethodFns(id);
-    const isHeaders = method.type === HandlerType.headersMiddleware && !!method.headersParam;
+    const isHeaders = isHeadersMiddleware(method);
     if (
       isHeaders &&
       method.headersParam?.jitFns.isType &&
@@ -102,24 +102,8 @@ export function resolveServerParseError(
       typeErrors.push(...method.headersParam.jitFns.typeErrors.fn(trustedHeadersSubset(headersMap)));
     }
     if (method.paramsCount && !method.paramsJitFns.isType.isNoop) {
-      const rawBodyParams = isHeaders ? (subRequest?.params?.slice(1) ?? []) : (subRequest?.params ?? []);
-      const formatTransform = method.paramsJitFns.formatTransform;
-      const alreadySanitized = !!subRequest?.params && isSanitizedParams(subRequest.params);
-      let checkedParams = rawBodyParams;
-      if (method.options?.sanitizeParams && !alreadySanitized && formatTransform && !formatTransform.isNoop) {
-        let cloned: any[];
-        try {
-          cloned = structuredClone(rawBodyParams);
-        } catch {
-          cloned = rawBodyParams.slice();
-        }
-        try {
-          checkedParams = formatTransform.fn(cloned) as any[];
-        } catch {
-          checkedParams = rawBodyParams;
-        }
-      }
-      typeErrors.push(...method.paramsJitFns.typeErrors.fn(checkedParams));
+      const rawBodyParams = withoutHeadersSubset(method, subRequest?.params ?? []);
+      typeErrors.push(...method.paramsJitFns.typeErrors.fn(paramsAsParsed(method, rawBodyParams)));
     }
   } catch {
     return unexpected();
@@ -153,11 +137,30 @@ export function getResponseError(id: string, value: unknown) {
   );
 }
 
+function isHeadersMiddleware(method: MethodWithJitFns): boolean {
+  return method.type === HandlerType.headersMiddleware && !!method.headersParam;
+}
+
+/** The body params: a headers middleware takes its HeadersSubset first, which travels as HTTP headers. */
+export function withoutHeadersSubset(method: MethodWithJitFns, params: any[]): any[] {
+  return isHeadersMiddleware(method) ? params.slice(1) : params;
+}
+
+/** The params as the server's parse rewrites them, never the caller's own array; as written when the rewrite throws. */
+export function paramsAsParsed(method: MethodWithJitFns, params: any[]): any[] {
+  try {
+    return rewrittenCopy(params, method.paramsJitFns);
+  } catch {
+    return params;
+  }
+}
+
 function getTypeErrors(id: string, params: any[]) {
   const method = useMethodFns(id);
   if (!method.paramsCount) return;
   // No separate strict pass: the parser strategy's key check is compiled into isType.
-  return checkValue(method.id, method.paramsJitFns, params, 'validation-error', 'unexpected-validation-error', 'params for');
+  const checked = paramsAsParsed(method, withoutHeadersSubset(method, params));
+  return checkValue(method.id, method.paramsJitFns, checked, 'validation-error', 'unexpected-validation-error', 'params for');
 }
 
 /** typeErrors runs only on a miss, and a validator that throws is reported, never raised. */

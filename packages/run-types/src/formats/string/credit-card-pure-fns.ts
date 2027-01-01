@@ -41,8 +41,7 @@ export interface CreditCardParams {
   separators?: string;
   /** Value rewrite (`{stripSeparators: true}` gives bare digits back), OFF by default and deliberately
    *  separate from `separators`: accepting the grouping someone typed and rewriting it are two
-   *  decisions. Applied only by `createFormatTransformFn` and mion's `sanitizeParams`, never inside
-   *  validate or decode. **/
+   *  decisions. Applied by parse, never by validate or decode. **/
   transform?: CreditCardTransformParams;
 }
 // No `mockSamples`, unlike the pattern-backed formats: a regex cannot be reversed, so those need a

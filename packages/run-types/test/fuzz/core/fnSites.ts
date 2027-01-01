@@ -58,6 +58,12 @@ const parseForms = (idPrefix: string, kind: SiteKind, factory: string): FnSite[]
 
 export const VALIDATE_DATA_ONLY: FnSite = {...site('validateDataOnly', 'validate', 'createValidateFn'), dataOnly: true};
 
+const REWRITE_FN = 'rewriteFn';
+/** What the fixture of a `formatTransform` site declares: that function has no factory to import. **/
+export const REWRITE_DECL = `import type {InjectTypeFnArgs} from '@mionjs/run-types';
+import {getRTFunction} from '@mionjs/run-types/runtime';
+const ${REWRITE_FN} = <T>(id?: InjectTypeFnArgs<T, 'formatTransform'>) => getRTFunction<'formatTransform'>(id);`;
+
 /** ⚠️ In call order: `compileType` tells sites apart by position. **/
 export const FIXTURE_SITES: readonly FnSite[] = [
   site('validate', 'validate', 'createValidateFn'),
@@ -72,7 +78,7 @@ export const FIXTURE_SITES: readonly FnSite[] = [
   site('validateUnionKeys', 'validate', 'createValidateFn', 'checkUnionUnknowns: true'),
   site('removeUnknownKeysShare', 'copy', 'createRemoveUnknownKeysFn', "sharedValues: 'share'"),
   site('removeUnknownKeysRefuse', 'copy', 'createRemoveUnknownKeysFn', "sharedValues: 'refuse'"),
-  site('formatTransform', 'copy', 'createFormatTransformFn'),
+  site('formatTransform', 'copy', REWRITE_FN),
 ];
 
 /** Holds every public function family. **/
@@ -104,4 +110,7 @@ export function renderSite({factory, options, dataOnly}: FnSite, dataOnlyName = 
   return `${factory}<${dataOnly ? `${dataOnlyName}<T>` : 'T'}>(${options ? `undefined, ${options}` : ''})`;
 }
 
-export const siteFactories = (sites: readonly FnSite[]): string[] => [...new Set(sites.map(({factory}) => factory))];
+/** The factories to import from run-types. **/
+export const siteFactories = (sites: readonly FnSite[]): string[] => [
+  ...new Set(sites.map(({factory}) => factory).filter((factory) => factory !== REWRITE_FN)),
+];

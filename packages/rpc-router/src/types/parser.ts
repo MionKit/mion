@@ -69,7 +69,7 @@ type LiteralParser<Parser> = Parser extends string ? SingleLiteral<Parser> : {[K
 // The marker parameters every helper carries, written ONCE. types/mionRouter.ts indexes this tuple instead of
 // respelling the markers: an alias wrapped AROUND a marker hides it from the mion scanner, a tuple ELEMENT does not.
 // Fn keys are MION_FN_KEYS in @mionjs/core; the payload is projected by family tag, so order does not matter.
-// 'formatTransform' is PARAMS-only: a RETURN is written by the handler, never a caller.
+// 'parse' and 'formatTransform' are PARAMS-only: a RETURN is written by the handler, never a caller.
 
 /** Only `compact` changes the wire format; every other JSON strategy writes the same JSON. */
 export type WireFormat<Strategy> = Strategy extends 'compact' ? 'compact' : 'json';
@@ -90,8 +90,7 @@ export type MarkerSlots<Params, Return, RouteOpts, RouterOpts> = [
     ReturnFn<RouteOpts, RouterOpts, 'validate'>,
     ReturnFn<RouteOpts, RouterOpts, 'validationErrors'>,
     ReturnFn<RouteOpts, RouterOpts, 'encode'>,
-    ReturnFn<RouteOpts, RouterOpts, 'decode'>,
-    ReturnFn<RouteOpts, RouterOpts, 'parse'>
+    ReturnFn<RouteOpts, RouterOpts, 'decode'>
   >,
   paramsId: InjectRunTypeId<Params>,
   returnId: InjectRunTypeId<Return>,

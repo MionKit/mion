@@ -2,7 +2,6 @@
 import {describe, expect, it} from 'vitest';
 import {
   CircularReferenceError,
-  createFormatTransformFn,
   createGetValidationErrorsFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
@@ -13,6 +12,7 @@ import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import '@mionjs/run-types/formats';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 type OptionalRegExp = {a: number; r?: RegExp};
 
@@ -330,7 +330,7 @@ describe('a middle-rest tuple too short for its head and tail', () => {
 describe('the items after a middle rest in other functions', () => {
   it('a format transform reaches the last item', () => {
     type Trimmed = [boolean, ...string[], TF.Transform<string, {trim: true}>];
-    expect(createFormatTransformFn<Trimmed>()([true, 'a', ' b ', ' x '])).toEqual([true, 'a', ' b ', 'x']);
+    expect(rewriteFn<Trimmed>()([true, 'a', ' b ', ' x '])).toEqual([true, 'a', ' b ', 'x']);
   });
 
   it('the circular reference check finds a loop in the last item', () => {

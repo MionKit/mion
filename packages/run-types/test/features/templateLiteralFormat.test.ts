@@ -1,11 +1,12 @@
 // Not under `suites/`: that tree is run again through `mion convert`, which keeps only the format of such a type.
 import {describe, expect, it} from 'vitest';
-import {createFormatTransformFn, createGetValidationErrorsFn, createParseFn, createValidateFn} from '@mionjs/run-types';
+import {createGetValidationErrorsFn, createParseFn, createValidateFn} from '@mionjs/run-types';
 import type {TypeFormat} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {expectSeedsValid} from '../util/mockSeeds.ts';
 import type * as TF from '@mionjs/run-types/formats';
 import {expectValidationError} from '../suites/parse/oracle.ts';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;
 type ShortHolder = {id: ShortId; state: ShortId | 0};
@@ -139,20 +140,23 @@ describe('the rewrite of a template literal joined to a string format', () => {
 
   it('is applied before the template is checked (static & reflection)', () => {
     const id = 'id-1' as CleanId;
-    for (const clean of [createFormatTransformFn<CleanId>(), createFormatTransformFn(id)]) {
+    for (const clean of [rewriteFn<CleanId>(), rewriteFn(id)]) {
       expect(clean('  id-AB ' as CleanId)).toBe('id-ab');
       expect(clean(' ID-A' as CleanId)).toBe('id-a');
     }
   });
 
-  it('is never done by validate or parse', () => {
+  it('is done by parse, never by validate', () => {
     expect(createValidateFn<CleanId>()(' id-1 ')).toBe(false);
-    expect(() => createParseFn<CleanId>()(' id-1 ')).toThrow();
+    expect(createParseFn<CleanId>()(' id-1 ')).toBe('id-1');
+    expect(() => createParseFn<CleanId>()(' ab-1 ')).toThrow();
   });
 
   it('reaches every place a value can be', () => {
     const raw = {id: ' id-A', list: ['id-B '], either: ' id-C ', byKey: {' K ': ' id-D'}} as unknown as Holder;
-    expect(createFormatTransformFn<Holder>()(raw)).toEqual({id: 'id-a', list: ['id-b'], either: 'id-c', byKey: {' K ': 'id-d'}});
+    const clean = {id: 'id-a', list: ['id-b'], either: 'id-c', byKey: {' K ': 'id-d'}};
+    expect(createParseFn<Holder>()(raw)).toEqual(clean);
+    expect(rewriteFn<Holder>()(raw)).toEqual(clean);
   });
 
   it('is the form a mock has', () => {
@@ -165,10 +169,10 @@ describe('a template literal and a string format that cannot both hold', () => {
   // Each downgrade proves its error: an unused one prints comment-downgrade-error-unused.
   it('is a build error when a rewrite can change the fixed text (static & reflection)', () => {
     // @mion-downgrade-error format-invalid-params
-    const cleanStatic = createFormatTransformFn<`ID-${string}` & TF.Lowercase>();
+    const cleanStatic = rewriteFn<`ID-${string}` & TF.Lowercase>();
     const id = 'ID-A' as `ID-${string}` & TF.Lowercase;
     // @mion-downgrade-error format-invalid-params
-    const cleanReflected = createFormatTransformFn(id);
+    const cleanReflected = rewriteFn(id);
     expect([cleanStatic(id), cleanReflected(id)]).toEqual(['id-a', 'id-a']);
   });
 

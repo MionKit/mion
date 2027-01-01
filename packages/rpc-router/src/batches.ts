@@ -16,7 +16,7 @@ import {
   isRpcError,
 } from '@mionjs/core';
 import {getInputMapper, hasInputMapper} from '@mionjs/core';
-import type {BatchDefinition, BatchMapping} from '@mionjs/core';
+import type {BatchDefinition, BatchMapping, JitCompiledFunctions} from '@mionjs/core';
 import {getRouteExecutionChain, getPlatformRequestCap, getRouterOptions, startMiddlewares, endMiddlewares} from './router.ts';
 import {getMethodCaller} from './dispatch.ts';
 import {findMionQueryParam} from './lib/urlQuery.ts';
@@ -349,7 +349,7 @@ function createMappingMethod(mapping: BatchMapping, restSlot: number | undefined
   const cached = mappingMethodCache.get(id);
   if (cached) return cached;
 
-  const noopJitFns = getNoopJitFns();
+  const noopJitFns: JitCompiledFunctions = getNoopJitFns();
   const method = {
     type: HandlerType.rawMiddleware,
     id,

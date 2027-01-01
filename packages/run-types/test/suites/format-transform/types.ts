@@ -1,13 +1,8 @@
-import type {FormatTransformFn} from '@mionjs/run-types';
-
-/** One format-transform case: a thunk wrapping `createFormatTransformFn<T>()`
- *  (plugin-rewritten at the call site) plus input → expected-output
- *  pairs the adapter feeds through it. **/
+/** One rewrite case: the function for live values and the parse of the same type, over the same pairs. **/
 export interface FormatTransformCase {
   title: string;
-  // `any` (not `unknown`): cases hold heterogeneous concrete returns
-  // (`FormatTransformFn<FormatInteger>`, `FormatTransformFn<{…}>`, …) and the
-  // fn is invariant in `T`, so only `any` accepts every case's thunk here.
-  formatTransform: () => FormatTransformFn<any>;
-  getCases: () => Array<{input: unknown; expected: unknown}>;
+  formatTransform: () => (value: unknown) => unknown;
+  parse: () => (value: unknown) => unknown;
+  /** `wire` is the JSON form of `input`, when it is another one. */
+  getCases: () => Array<{input: unknown; expected: unknown; wire?: unknown}>;
 }

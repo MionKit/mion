@@ -1,6 +1,6 @@
 import type * as TF from '@mionjs/run-types/formats';
 import {transform, email} from '@mionjs/run-types/formats';
-import {createValidateFn, createFormatTransformFn} from '@mionjs/run-types';
+import {createValidateFn, createParseFn} from '@mionjs/run-types';
 
 // start-sanitize
 type SignUp = {
@@ -9,8 +9,8 @@ type SignUp = {
   tags: TF.Transform<string, {lowercase: true}>[]; // the wrapper works on any string
 };
 
-const sanitize = createFormatTransformFn<SignUp>();
-sanitize({email: ' Ada@Example.COM ', name: ' ada ', tags: ['News']});
+const parseSignUp = createParseFn<SignUp>();
+parseSignUp({email: ' Ada@Example.COM ', name: ' ada ', tags: ['News']});
 // {email: 'ada@example.com', name: 'Ada', tags: ['news']}
 // end-sanitize
 
@@ -26,8 +26,8 @@ const isEmail = createValidateFn<Email>();
 isEmail('John@Example.COM'); // true, and not lowercased
 
 // Email, Domain, IP and StringUrl keep their case unless asked: a URL path and, per the RFC, an email local part are case-sensitive
-const asIs = createFormatTransformFn<TF.StringUrl>();
+const asIs = createParseFn<TF.StringUrl>();
 asIs('https://Example.com/Path'); // 'https://Example.com/Path'
 
-export {isEmail, sanitize, asIs, emailRt};
+export {isEmail, parseSignUp, asIs, emailRt};
 export type {SignUp, SameEmail};

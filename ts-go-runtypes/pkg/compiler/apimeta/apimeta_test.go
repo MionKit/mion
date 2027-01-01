@@ -67,7 +67,7 @@ export type Api = {
   users: {
     getById: {type: 1; handler: (id: number) => Promise<{id: number; name: string}>; options: Opts<false>; types?: {params: [id: number]; return: {id: number; name: string}; headers: never; isAsync: true}};
     audit: {type: 2; handler: (why: string) => Promise<void>; options: MfOpts; types?: {params: [why: string]; return: void; headers: never; isAsync: false}};
-    remove: {type: 1; handler: (id: number) => Promise<boolean>; options: {alwaysRun: false; description: 'drop'; parser: {params: 'compact'; return: 'mutate'}; isMutation: true; sanitizeParams: true; maxBodySize: undefined}; types?: {params: [id: number]; return: boolean; headers: never; isAsync: false}};
+    remove: {type: 1; handler: (id: number) => Promise<boolean>; options: {alwaysRun: false; description: 'drop'; parser: {params: 'compact'; return: 'mutate'}; isMutation: true; maxBodySize: undefined}; types?: {params: [id: number]; return: boolean; headers: never; isAsync: false}};
   };
   after: {type: 2; handler: (n: number) => Promise<number>; options: MfOpts; types?: {params: [n: number]; return: number; headers: never; isAsync: false}};
   sum: {type: 1; handler: (a: number, b: number) => Promise<number>; options: Opts<undefined>; types?: {params: [a: number, b: number]; return: number; headers: never; isAsync: false}};
@@ -353,7 +353,7 @@ func TestWalkApi_ReadsEveryMethodInOrderWithItsChain(t *testing.T) {
 func TestWalkApi_ReadsResolvedOptionsAndDropsUndefinedKeys(t *testing.T) {
 	tree := walkFixture(t)
 	remove := tree.ById["users/remove"].Options
-	if remove["description"] != "drop" || remove["isMutation"] != true || remove["sanitizeParams"] != true || remove["alwaysRun"] != false {
+	if remove["description"] != "drop" || remove["isMutation"] != true || remove["alwaysRun"] != false {
 		t.Errorf("remove options %v", remove)
 	}
 	if _, present := remove["maxBodySize"]; present {
@@ -379,7 +379,7 @@ func TestWalkApi_ReadsResolvedOptionsAndDropsUndefinedKeys(t *testing.T) {
 func TestWalkApi_EnumMemberOptionIsItsValue(t *testing.T) {
 	overlay := setupOverlay(t, map[string]string{"a.ts": `import {initClient} from '@mionjs/client';
 enum Size {Big = 1 << 10}
-type Api = {r: {type: 1; handler: (n: number) => Promise<number>; options: {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: true; maxBodySize: Size.Big}; types?: {params: [n: number]; return: number; headers: never; isAsync: false}}};
+type Api = {r: {type: 1; handler: (n: number) => Promise<number>; options: {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; maxBodySize: Size.Big}; types?: {params: [n: number]; return: number; headers: never; isAsync: false}}};
 const {routes} = initClient<Api>({});
 export const a = routes.r(1).call();
 `})
@@ -395,7 +395,7 @@ export const a = routes.r(1).call();
 
 func TestWalkApi_WidenedOptionIsReportedNotGuessed(t *testing.T) {
 	overlay := setupOverlay(t, map[string]string{"a.ts": `import {initClient} from '@mionjs/client';
-type Api = {r: {type: 1; handler: (n: number) => Promise<number>; options: {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: boolean}; types?: {params: [n: number]; return: number; headers: never; isAsync: false}}};
+type Api = {r: {type: 1; handler: (n: number) => Promise<number>; options: {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: boolean}; types?: {params: [n: number]; return: number; headers: never; isAsync: false}}};
 const {routes} = initClient<Api>({});
 export const a = routes.r(1).call();
 `})
@@ -405,10 +405,10 @@ export const a = routes.r(1).call();
 	if problem != "" {
 		t.Fatalf("WalkApi: %s", problem)
 	}
-	if strings.Join(tree.ById["r"].WidenedOptions, ",") != "sanitizeParams" {
+	if strings.Join(tree.ById["r"].WidenedOptions, ",") != "isMutation" {
 		t.Errorf("widened %v", tree.ById["r"].WidenedOptions)
 	}
-	if _, present := tree.ById["r"].Options["sanitizeParams"]; present {
+	if _, present := tree.ById["r"].Options["isMutation"]; present {
 		t.Errorf("a widened option must stay unset")
 	}
 }

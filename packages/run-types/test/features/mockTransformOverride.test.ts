@@ -1,5 +1,5 @@
 // A mock applies overrideFormatTransform at the same places as the type's own function does.
-// Nothing here may call createFormatTransformFn: it would load the overrides another way.
+// Nothing here may ask for the type's own rewrite function: it would load the overrides another way.
 
 import {describe, expect, it} from 'vitest';
 import {overrideFormatTransform} from '@mionjs/run-types';

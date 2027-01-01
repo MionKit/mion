@@ -22,14 +22,13 @@ export function clientRowView(row: MethodWithOptions) {
     middlewareIds: row.middlewareIds?.length ? row.middlewareIds : undefined,
     parser: typeof parser === 'string' ? {params: parser, return: parser} : (parser ?? undefined),
     isMutation: row.options?.isMutation ?? undefined,
-    sanitizeParams: row.options?.sanitizeParams ?? undefined,
     addedOptions: addedOptionsOf(row.options),
   };
 }
 
 // `satisfies` makes a key mion adds later a compile error here, not a silent "added" option
 const MION_OPTION_KEYS = new Set(
-  Object.keys({alwaysRun: 1, description: 1, parser: 1, isMutation: 1, sanitizeParams: 1, maxBodySize: 1} satisfies Record<
+  Object.keys({alwaysRun: 1, description: 1, parser: 1, isMutation: 1, maxBodySize: 1} satisfies Record<
     keyof RemoteMethodOpts,
     1
   >)

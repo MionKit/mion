@@ -12,18 +12,21 @@ import (
 // reports every dynamic-tier function mion emits.
 func TestGeneratedCode_HasNoScriptcAllow(t *testing.T) {
 	source := `import {
-  createValidateFn, createGetValidationErrorsFn, createRemoveUnknownKeysFn, createFormatTransformFn,
+  createValidateFn, createGetValidationErrorsFn, createRemoveUnknownKeysFn,
   createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn, createPrepareForJsonFn, createRestoreFromJsonFn,
   createParseFn, createJsonSchemaFn, createStandardSchema,
 } from '@mionjs/run-types';
+import type {InjectTypeFnArgs} from '@mionjs/run-types';
+import {getRTFunction} from '@mionjs/run-types/runtime';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
 type Item = {id: number; tags: string[]; at: Date; kind: 'a' | 'b'; extra?: Map<string, Set<number>>};
 type User = {id: bigint; email: TF.Email; items: Item[]; pair: [string, number]; parent?: User};
+const formatTransformFn = <T>(id?: InjectTypeFnArgs<T, 'formatTransform'>) => getRTFunction<'formatTransform'>(id);
 export const all = [
   createValidateFn<User>(), createValidateFn<User>(undefined, {typedInput: true}),
   createValidateFn<User>(undefined, {checkUnknowns: true}), createGetValidationErrorsFn<User>(),
-  createRemoveUnknownKeysFn<User>(), createFormatTransformFn<User>(), createJsonEncoderFn<User>(),
+  createRemoveUnknownKeysFn<User>(), formatTransformFn<User>(), createJsonEncoderFn<User>(),
   createJsonDecoderFn<User>(), createJsonParseFn<User>(), createPrepareForJsonFn<User>(),
   createRestoreFromJsonFn<User>(), createParseFn<User>(),
   createPrepareForJsonFn<User>(undefined, {strategy: 'compact'}), createRestoreFromJsonFn<User>(undefined, {strategy: 'compact'}),

@@ -60,7 +60,7 @@ func chainedModels(count int, step string) string {
 // repeatedTypeCalls is one call of every generated family and of each option that selects another function.
 func repeatedTypeCalls(target constants.Target) []string {
 	calls := []string{"getRunTypeId<Root>()", "getRunTypeId(value)", "createValidateFn<Root>()", "createValidateFn(value)",
-		"createGetValidationErrorsFn<Root>()", "createRemoveUnknownKeysFn<Root>()", "createFormatTransformFn<Root>()", "createJsonSchemaFn<Root>()"}
+		"createGetValidationErrorsFn<Root>()", "createRemoveUnknownKeysFn<Root>()", "formatTransformFn<Root>()", "createJsonSchemaFn<Root>()"}
 	add := func(factory string, options ...string) {
 		calls = append(calls, factory+"<Root>(undefined, {"+strings.Join(options, ", ")+"})")
 	}
@@ -105,10 +105,10 @@ func TestRepeatedTypes_GeneratedModulesStaySmall(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%s/%s", tc.name, mode, target), func(t *testing.T) {
 					t.Parallel()
 					calls := repeatedTypeCalls(target)
-					resp := scanRepeated(t, `import * as rt from '@mionjs/run-types';
+					resp := scanRepeated(t, formatTransformMarker+`import * as rt from '@mionjs/run-types';
 import type {DataOnly} from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
-`+tc.declares+"type Root = "+tc.typeName+";\ndeclare const value: Root;\nexport const built = [\n  rt."+strings.Join(calls, ",\n  rt.")+",\n];\n", target, mode)
+`+tc.declares+"type Root = "+tc.typeName+";\ndeclare const value: Root;\nexport const built = [\n  rt."+strings.ReplaceAll(strings.Join(calls, ",\n  rt."), "rt.formatTransformFn", "formatTransformFn")+",\n];\n", target, mode)
 					if len(resp.Sites) != len(calls) {
 						t.Fatalf("want %d sites, got %d: %v", len(calls), len(resp.Sites), resp.Diagnostics)
 					}

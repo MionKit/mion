@@ -46,7 +46,7 @@ type Operation struct {
 	// Doc is the user-facing one-liner the docs catalog page renders, kept here so no operation ships without one
 	// (TestEveryOperationIsDocumented).
 	Doc string
-	// Factory is the public `createX` export that compiles this operation; only non-Public plumbing may leave it empty.
+	// Factory is the public `createX` export that compiles this operation; empty for plumbing and for formatTransform, which has an override only.
 	Factory string
 	// CircularGuarded marks an operation whose runtime factory can inline the circular-reference guard; arming
 	// `{rejectCircularRefs: true}` folds circularCanonicalSuffix into the fnHash, so an armed and a plain factory for the same T
@@ -113,7 +113,7 @@ var registry = []Operation{
 	// `sharedValues` families, like the fused validators; resolver/scan.go wordOptionOperation swaps them in.
 	{Name: "removeUnknownKeysShared", Doc: "Copies a value keeping only the declared properties, sharing a function or a value it cannot copy with the input, as asked.", Factory: "createRemoveUnknownKeysFn", FamilyTag: "ruks", Axis: AxisNone, Public: true, FnKey: "removeUnknownKeysShared", CallOptions: "{sharedValues: 'share'}"},
 	{Name: "removeUnknownKeysRefuse", Doc: "Copies a value keeping only the declared properties, and refuses a type holding a function or a value it cannot copy.", Factory: "createRemoveUnknownKeysFn", FamilyTag: "rukr", Axis: AxisNone, Public: true, FnKey: "removeUnknownKeysRefuse", CallOptions: "{sharedValues: 'refuse'}"},
-	{Name: "formatTransform", Doc: "Applies the type's format rules to a value, for example trimming a string or clamping a number.", Factory: "createFormatTransformFn", FamilyTag: "fmt", Axis: AxisNone, Public: true, FnKey: "formatTransform"},
+	{Name: "formatTransform", Doc: "Applies the `transform` of each text format to a live value, in place. Parse applies it to what it reads.", FamilyTag: "fmt", Axis: AxisNone, Public: true, FnKey: "formatTransform"},
 	// jsonSchema renders the document at build time (schemadoc.RenderDocument); the entry's fn just returns it.
 	{Name: "jsonSchema", Doc: "Returns the JSON Schema document describing the type.", Factory: "createJsonSchemaFn", FamilyTag: "jsc", Axis: AxisNone, Public: true, FnKey: "jsonSchema"},
 	// classSerializerReg backs registerClassSerializer's trailing marker: the entry is a name card carrying the source class name,

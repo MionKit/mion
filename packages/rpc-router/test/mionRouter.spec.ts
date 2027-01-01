@@ -199,13 +199,13 @@ describe('PublicApi resolved options', () => {
       getPublicRoutesData: true,
     });
     const defs = {
-      q: compact.query((ctx, n: number): string => `${n}`, {sanitizeParams: true, description: 'd'}),
+      q: compact.query((ctx, n: number): string => `${n}`, {description: 'd'}),
       m: compact.mutation((ctx, n: number): string => `${n}`, {
         parser: {return: 'mutate'},
         maxBodySize: 4096,
       }),
       r: compact.route((ctx): number => 1),
-      mf: compact.middleware((ctx, s: string): string => s, {alwaysRun: true, sanitizeParams: true}),
+      mf: compact.middleware((ctx, s: string): string => s, {alwaysRun: true}),
     } satisfies Routes;
     type Api = PublicApi<typeof defs>;
 
@@ -214,7 +214,6 @@ describe('PublicApi resolved options', () => {
       description: 'd';
       parser: {params: 'compact'; return: 'compact'};
       isMutation: false;
-      sanitizeParams: true;
       maxBodySize: undefined;
     }>();
     // a route declaring no limit gets its number only at registration, so the type says undefined
@@ -223,18 +222,14 @@ describe('PublicApi resolved options', () => {
     expectTypeOf<Api['m']['options']['parser']>().toEqualTypeOf<{params: 'compact'; return: 'mutate'}>();
     expectTypeOf<Api['m']['options']['isMutation']>().toEqualTypeOf<true>();
     expectTypeOf<Api['r']['options']['isMutation']>().toEqualTypeOf<undefined>();
-    expectTypeOf<Api['r']['options']['sanitizeParams']>().toEqualTypeOf<undefined>();
     expectTypeOf<Api['mf']['options']>().toEqualTypeOf<{
       alwaysRun: true;
       description: undefined;
       parser: {params: 'compact'; return: 'compact'};
-      sanitizeParams: true;
       maxBodySize: undefined;
     }>();
     // the definition keeps what the author wrote (plus the pinned isMutation); the router options ride by type only
-    expectTypeOf<NonNullable<typeof defs.q.options>>().toEqualTypeOf<
-      {readonly sanitizeParams: true; readonly description: 'd'} & {isMutation: false}
-    >();
+    expectTypeOf<NonNullable<typeof defs.q.options>>().toEqualTypeOf<{readonly description: 'd'} & {isMutation: false}>();
     expect(defs.q).not.toHaveProperty('routerOptions');
 
     // runtime agrees with the type, except a route's settled request limit, which exists only at registration
@@ -246,7 +241,6 @@ describe('PublicApi resolved options', () => {
       description: 'd',
       parser: {params: 'compact', return: 'compact'},
       isMutation: false,
-      sanitizeParams: true,
     });
     expect(api.m.options).toEqual({
       alwaysRun: false,
@@ -257,7 +251,6 @@ describe('PublicApi resolved options', () => {
     expect(api.mf.options).toEqual({
       alwaysRun: true,
       parser: {params: 'compact', return: 'compact'},
-      sanitizeParams: true,
     });
     // the API type also names the exact types the server compiled each method from
     expectTypeOf<NonNullable<Api['q']['types']>>().toEqualTypeOf<{

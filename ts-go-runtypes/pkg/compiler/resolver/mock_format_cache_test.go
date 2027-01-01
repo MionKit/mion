@@ -17,7 +17,7 @@ func mockPoolSource(byValue bool, format, extra string) string {
 	if byValue {
 		mock = "declare const value: T;\nexport const mockT = createMockDataFn(value);\n"
 	}
-	return `import {createValidateFn, createFormatTransformFn, overrideFormatTransform} from '@mionjs/run-types';
+	return `import {createValidateFn, overrideFormatTransform} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
 type Part = ` + format + `;

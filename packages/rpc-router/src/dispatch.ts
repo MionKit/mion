@@ -17,6 +17,8 @@ import {
   HeadersSubset,
   SerializerCode,
   MION_ROUTES,
+  copyData,
+  rewrittenCopy,
   trustedHeadersSubset,
   type AnyRpcError,
   type RunTypeError,
@@ -284,47 +286,54 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
       publicMessage: `Invalid params '${executable.id}', params must be an array.`,
       errorData: {deserializeError: 'params must be an array'},
     });
-  const formatTransform = executable.options.sanitizeParams ? executable.paramsJitFns.formatTransform : undefined;
-  const activeSanitize = !!formatTransform && !formatTransform.isNoop;
+  if (executable.hasMappedParams) return prepareMappedParamsOrThrow(body, rawParams, executable);
   const {strategy, parse} = executable.paramsJitFns.json;
-  // Split decode+validate: formatTransform runs mid-pipeline; mapped params hold live JS values wire-only parse rejects.
-  // Under mutate/mutateStrict with parseFailFast off, parse mutates in place before throwing so fallback is unsafe.
-  const needsSplit =
-    activeSanitize ||
-    executable.hasMappedParams ||
-    (!executable.parseFailFast && (strategy === 'mutate' || strategy === 'mutateStrict'));
-  if (needsSplit) {
-    let prepared = decodeBodyParamsOrThrow(body, rawParams, executable);
-    if (activeSanitize) {
-      // Transforms can throw on wrong-shaped input (e.g. .trim() on a number).
-      try {
-        prepared = formatTransform.fn(prepared) as any[];
-        (body as Mutable<MionRequest['body']>)[executable.id] = prepared;
-      } catch (err: any) {
-        if (isTooDeep(err)) throw nestingTooDeep(executable, err);
-        // validation reports the real error
-      }
-    }
-    validateParametersOrThrow(prepared, executable);
-    return prepared;
-  }
   if (parse.isNoop) return rawParams;
+  // these two write into the JSON before they refuse it, and listing every error reads it again
+  const listsFromCopy = !executable.parseFailFast && (strategy === 'mutate' || strategy === 'mutateStrict');
+  let wireParams = rawParams;
   try {
+    if (listsFromCopy) wireParams = copyData(rawParams);
     const parsed = parse.fn(rawParams);
     (body as Mutable<MionRequest['body']>)[executable.id] = parsed;
     return parsed;
   } catch (err: any) {
     if (isTooDeep(err)) throw nestingTooDeep(executable, err);
-    if (isParseValidationError(err)) {
-      if (executable.parseFailFast) throw buildParseError(executable.id, err);
-      // clone/compact never mutate input, so decode + typeErrors sees untouched wire data.
-      const decoded = decodeBodyParamsOrThrow(body, rawParams, executable);
-      const typeErrors = listTypeErrorsOrThrow(decoded, executable);
-      if (typeErrors.length) throw buildValidationError(executable.id, typeErrors);
-      // Wire-shape mismatch (e.g. keyed object on compact) that decode + typeErrors passes.
-      throw buildSerializationError(executable.id, err);
-    }
+    if (!isParseValidationError(err)) throw buildSerializationError(executable.id, err);
+    if (executable.parseFailFast) throw buildParseError(executable.id, err);
+    const decoded = decodeBodyParamsOrThrow(body, wireParams, executable);
+    const typeErrors = listTypeErrorsOrThrow(rewriteForErrors(decoded, executable), executable);
+    if (typeErrors.length) throw buildValidationError(executable.id, typeErrors);
+    // Wire-shape mismatch (e.g. keyed object on compact) that decode + typeErrors passes.
     throw buildSerializationError(executable.id, err);
+  }
+}
+
+/** Mapped params hold live values of another route, which parse does not read, so each step runs on its own.
+ *  The rewrite goes to a copy: the other route's answer must stay as it was returned. */
+function prepareMappedParamsOrThrow(body: MionRequest['body'], rawParams: any[], executable: RemoteMethod): any[] {
+  const decoded = decodeBodyParamsOrThrow(body, rawParams, executable);
+  let params: any[];
+  try {
+    params = rewrittenCopy(decoded, executable.paramsJitFns);
+  } catch (err: any) {
+    if (isTooDeep(err)) throw nestingTooDeep(executable, err);
+    throw buildSerializationError(executable.id, err);
+  }
+  (body as Mutable<MionRequest['body']>)[executable.id] = params;
+  validateParametersOrThrow(params, executable);
+  return params;
+}
+
+/** The value the rules saw, so the listed errors are those parse refused it for. */
+function rewriteForErrors(params: any[], executable: RemoteMethod): any[] {
+  const {formatTransform} = executable.paramsJitFns;
+  if (!formatTransform) return params;
+  try {
+    return formatTransform.fn(params) as any[];
+  } catch (err: any) {
+    if (isTooDeep(err)) throw nestingTooDeep(executable, err);
+    return params;
   }
 }
 

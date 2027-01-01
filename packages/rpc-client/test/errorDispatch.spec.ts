@@ -20,7 +20,7 @@
  *      does not describe                                        and NO listener fires
  */
 
-import {describe, it, expect, vi} from 'vitest';
+import {describe, it, expect} from 'vitest';
 import {initClient} from './lib/fetchingClient.ts';
 import {batch, inputFrom} from '../src/batch.ts';
 import {
@@ -790,66 +790,30 @@ describe('client error dispatch contract', () => {
       expect(response['@thrownErrors']?.map((err) => err.type)).toEqual(['unexpected-parse-error']);
     });
 
-    it('upgrades sanitizeParams parse-error without mutating caller params or double-sanitizing', async () => {
-      // Server sanitizes even when client sanitizeParams is false, so replay transforms a copy.
-      const noSanitizeClient = initClient<MyApi>({baseURL, sanitizeParams: false, validateParams: false});
-      useAuth(noSanitizeClient.middlewares);
-      const rawReq = noSanitizeClient.routes.sanitizeEmail(' NOT-AN-EMAIL ');
-      const [, noSanitizeErr, noSanitizeResp] = await rawReq.call();
-      expect(noSanitizeResp['@thrownErrors']).toBeUndefined();
-      expect(noSanitizeErr?.type).toBe('validation-error');
-      expect(noSanitizeErr?.errorData?.typeErrors.length).toBeGreaterThan(0);
-      expect(rawReq.params[0]).toBe(' NOT-AN-EMAIL ');
-
-      const sanitizeClient = initClient<MyApi>({baseURL, sanitizeParams: true, validateParams: false});
-      useAuth(sanitizeClient.middlewares);
-      const method = routesCache.getMethodJitFns('sanitizeEmail')!;
-      const transformSpy = vi.spyOn(method.paramsJitFns.formatTransform!, 'fn');
-      try {
-        const [, sanitizeErr, sanitizeResp] = await sanitizeClient.routes.sanitizeEmail(' STILL-BAD ').call();
-        expect(sanitizeResp['@thrownErrors']).toBeUndefined();
-        expect(sanitizeErr?.type).toBe('validation-error');
-        expect(transformSpy).toHaveBeenCalledTimes(1);
-      } finally {
-        transformSpy.mockRestore();
-      }
+    it('lists the errors of the rewritten value, and leaves the params of the caller alone', async () => {
+      const client = initClient<MyApi>({baseURL, validateParams: false});
+      useAuth(client.middlewares);
+      const request = client.routes.sanitizeEmail(' NOT-AN-EMAIL ');
+      const [, error, response] = await request.call();
+      expect(response['@thrownErrors']).toBeUndefined();
+      expect(error?.type).toBe('validation-error');
+      expect(error?.errorData?.typeErrors.length).toBeGreaterThan(0);
+      expect(request.params[0]).toBe(' NOT-AN-EMAIL ');
     });
 
-    it('uses return.parse on validateServerResponses: true for clone and compact, and decode+getResponseError for mutate', async () => {
+    it('checks every decoded answer with validateServerResponses on', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL, validateServerResponses: true});
       useAuth(middlewares);
 
-      await routes.flow.getStamp(1).call();
-      const cloneMethod = routesCache.getMethodJitFns('flow/getStamp')!;
-      const cloneParseSpy = vi.spyOn(cloneMethod.returnJitFns.json.parse, 'fn');
-      const cloneDecodeSpy = vi.spyOn(cloneMethod.returnJitFns.json.decode, 'fn');
-      try {
-        const [stamp, routeError, response] = await routes.flow.getStamp(5).call();
-        expect(routeError).toBeUndefined();
-        expect(response['@thrownErrors']).toBeUndefined();
-        expect(stamp?.when).toBeInstanceOf(Date);
-        expect(cloneParseSpy).toHaveBeenCalledTimes(1);
-        expect(cloneDecodeSpy).not.toHaveBeenCalled();
-      } finally {
-        cloneParseSpy.mockRestore();
-        cloneDecodeSpy.mockRestore();
-      }
+      const [stamp, stampErr, stampResp] = await routes.flow.getStamp(5).call();
+      expect(stampErr).toBeUndefined();
+      expect(stampResp['@thrownErrors']).toBeUndefined();
+      expect(stamp?.when).toBeInstanceOf(Date);
 
-      await routes.compact.getSimpleUser('Ada', 30).call();
-      const compactMethod = routesCache.getMethodJitFns('compact/getSimpleUser')!;
-      const compactParseSpy = vi.spyOn(compactMethod.returnJitFns.json.parse, 'fn');
-      const compactDecodeSpy = vi.spyOn(compactMethod.returnJitFns.json.decode, 'fn');
-      try {
-        const [user, compactErr, compactResp] = await routes.compact.getSimpleUser('Ada', 30).call();
-        expect(compactErr).toBeUndefined();
-        expect(compactResp['@thrownErrors']).toBeUndefined();
-        expect(user).toEqual({name: 'Ada', age: 30});
-        expect(compactParseSpy).toHaveBeenCalledTimes(1);
-        expect(compactDecodeSpy).not.toHaveBeenCalled();
-      } finally {
-        compactParseSpy.mockRestore();
-        compactDecodeSpy.mockRestore();
-      }
+      const [user, compactErr, compactResp] = await routes.compact.getSimpleUser('Ada', 30).call();
+      expect(compactErr).toBeUndefined();
+      expect(compactResp['@thrownErrors']).toBeUndefined();
+      expect(user).toEqual({name: 'Ada', age: 30});
 
       const [, , badCompactResp] = await withServerAnswer({'compact/getSimpleUser': ['Ada', 'not-a-number']}, {}, () =>
         routes.compact.getSimpleUser('Ada', 30).call()
@@ -857,37 +821,16 @@ describe('client error dispatch contract', () => {
       expect(badCompactResp['@thrownErrors']).toHaveLength(1);
       expect(badCompactResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
       expect((badCompactResp['@thrownErrors']?.[0]?.errorData as ValidationErrorData)?.typeErrors.length).toBeGreaterThan(0);
-
-      const [, , keyedCompactResp] = await withServerAnswer({'compact/getSimpleUser': {name: 'Ada', age: 30}}, {}, () =>
-        routes.compact.getSimpleUser('Ada', 30).call()
-      );
-      expect(keyedCompactResp['@thrownErrors']).toHaveLength(1);
-      expect(keyedCompactResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
-      expect(keyedCompactResp['@thrownErrors']?.[0]?.errorData).toBeUndefined();
-
-      await routes.compact.mixed({name: 'Ada', age: 30}).call();
-      const mutateMethod = routesCache.getMethodJitFns('compact/mixed')!;
-      const mutateParseSpy = vi.spyOn(mutateMethod.returnJitFns.json.parse, 'fn');
-      try {
-        const [mixedUser, mixedErr, mixedResp] = await routes.compact.mixed({name: 'Ada', age: 30}).call();
-        expect(mixedErr).toBeUndefined();
-        expect(mixedResp['@thrownErrors']).toBeUndefined();
-        expect(mixedUser).toEqual({name: 'Ada', age: 31});
-        expect(mutateParseSpy).not.toHaveBeenCalled();
-
-        const [, , badMutateResp] = await withServerAnswer({'compact/mixed': {name: 'Ada', age: 'bad'}}, {}, () =>
-          routes.compact.mixed({name: 'Ada', age: 30}).call()
-        );
-        expect(badMutateResp['@thrownErrors']).toHaveLength(1);
-        expect(badMutateResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
-        expect((badMutateResp['@thrownErrors']?.[0]?.errorData as ValidationErrorData)?.typeErrors.length).toBeGreaterThan(0);
-        expect(mutateParseSpy).not.toHaveBeenCalled();
-      } finally {
-        mutateParseSpy.mockRestore();
-      }
     });
 
-    it('still flags a missing route answer when a middleware fails client-side return.parse validation', async () => {
+    it('carries no parse for an answer, which the client only decodes and checks', async () => {
+      await initClient<MyApi>({baseURL}).routes.flow.getStamp(1).typeErrors();
+      const method = routesCache.getMethodJitFns('flow/getStamp')!;
+      expect(method.paramsJitFns.json.parse).toBeDefined();
+      expect(method.returnJitFns.json).not.toHaveProperty('parse');
+    });
+
+    it('still flags a missing route answer when a middleware fails the check of its answer', async () => {
       const {routes, middlewares} = initClient<MyApi>({baseURL, validateServerResponses: true});
       useAuth(middlewares);
       middlewares.wrongAnswers.wrongMiddleware.onRequest((mw) => mw('trigger'));

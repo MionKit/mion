@@ -4,7 +4,6 @@ import {afterEach, describe, expect, it} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import '@mionjs/run-types/formats';
 import {
-  createFormatTransformFn,
   createGetValidationErrorsFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
@@ -16,6 +15,7 @@ import {
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import {registerClassSerializer} from '@mionjs/run-types/runtime';
 import {clearClassSerializers} from '../../src/runtypes/classSerializerRegistry.ts';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 class User {
   name = 'a';
@@ -593,31 +593,31 @@ class Formatted {
 describe('class accessors — format transform', () => {
   it('skips a getter and goes through a setter (static shape)', () => {
     const value = new Formatted();
-    const result = createFormatTransformFn<Formatted>()(value);
+    const result = rewriteFn<Formatted>()(value);
     expect([result.pair, result.only, value.writes]).toEqual(['p', '  o  ', 1]);
   });
 
   it('skips a getter and goes through a setter (value shape)', () => {
     const value = new Formatted();
-    const result = createFormatTransformFn(new Formatted())(value);
+    const result = rewriteFn(new Formatted())(value);
     expect([result.pair, result.only, value.writes]).toEqual(['p', '  o  ', 1]);
   });
 
   it('holds one level deep (static shape)', () => {
     const value = {inner: new Formatted()};
-    const result = createFormatTransformFn<{inner: Formatted}>()(value);
+    const result = rewriteFn<{inner: Formatted}>()(value);
     expect([result.inner.pair, result.inner.only]).toEqual(['p', '  o  ']);
   });
 
   it('holds one level deep (value shape)', () => {
     const sample: {inner: Formatted} = {inner: new Formatted()};
-    const result = createFormatTransformFn(sample)({inner: new Formatted()});
+    const result = rewriteFn(sample)({inner: new Formatted()});
     expect([result.inner.pair, result.inner.only]).toEqual(['p', '  o  ']);
   });
 
   it('a copy of a getter formats a plain value and leaves a class value (static shape)', () => {
     type Copy = Pick<Formatted, 'only'>;
-    const format = createFormatTransformFn<Copy>();
+    const format = rewriteFn<Copy>();
     expect(format({only: '  o  '})).toEqual({only: 'o'});
     expect(format(Object.assign(Object.create(null), {only: '  o  '})).only).toBe('o');
     expect(format(new Formatted()).only).toBe('  o  ');
@@ -625,7 +625,7 @@ describe('class accessors — format transform', () => {
 
   it('a copy of a getter formats a plain value and leaves a class value (value shape)', () => {
     const sample: Pick<Formatted, 'only'> = {only: '  o  '};
-    const format = createFormatTransformFn(sample);
+    const format = rewriteFn(sample);
     expect(format({only: '  o  '})).toEqual({only: 'o'});
     expect(format(Object.assign(Object.create(null), {only: '  o  '})).only).toBe('o');
     expect(format(new Formatted()).only).toBe('  o  ');
@@ -637,7 +637,7 @@ describe('class accessors — a plain type trusts a plain value', () => {
   type PlainAccount = {cents: bigint; name: string};
 
   it('a format and a mutate encode write to the instance (static shape)', () => {
-    expect(() => createFormatTransformFn<PlainFormat>()(new Formatted())).toThrow(TypeError);
+    expect(() => rewriteFn<PlainFormat>()(new Formatted())).toThrow(TypeError);
     const account = new Account();
     createJsonEncoderFn<PlainAccount>(undefined, {strategy: 'mutate'})(account);
     expect(account.writes).toBe(1);
@@ -646,7 +646,7 @@ describe('class accessors — a plain type trusts a plain value', () => {
   it('a format and a mutate encode write to the instance (value shape)', () => {
     const formatSample: PlainFormat = {only: 'o'};
     const accountSample: PlainAccount = {cents: 1n, name: 'a'};
-    expect(() => createFormatTransformFn(formatSample)(new Formatted())).toThrow(TypeError);
+    expect(() => rewriteFn(formatSample)(new Formatted())).toThrow(TypeError);
     const account = new Account();
     createJsonEncoderFn(accountSample, {strategy: 'mutate'})(account);
     expect(account.writes).toBe(1);

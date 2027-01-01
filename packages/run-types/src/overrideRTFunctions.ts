@@ -21,7 +21,6 @@ import type {
   ValidateFn,
   GetValidationErrorsFn,
   RemoveUnknownKeysFn,
-  FormatTransformFn,
   JsonEncoderFn,
   JsonDecoderFn,
   ParseFn,
@@ -64,8 +63,22 @@ export const overrideRemoveUnknownKeys = overrideImpl as unknown as <T>(
   id?: InjectTypeFnArgs<T, 'removeUnknownKeys'>
 ) => void;
 
+/** A format's brand is gone at runtime, so the function takes and returns the plain value. **/
+type Unbranded<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends readonly (infer E)[]
+        ? Unbranded<E>[]
+        : T extends object
+          ? {[K in keyof T]: Unbranded<T[K]>}
+          : T;
+
+/** Replaces the rewrite of `T` in parse, in mocks and in the value a client sends. **/
 export const overrideFormatTransform = overrideImpl as unknown as <T>(
-  fn: PureFunction<FormatTransformFn<T>>,
+  fn: PureFunction<(value: Unbranded<T>) => Unbranded<T>>,
   id?: InjectTypeFnArgs<T, 'formatTransform'>
 ) => void;
 

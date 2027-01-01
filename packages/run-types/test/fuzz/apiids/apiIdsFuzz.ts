@@ -37,7 +37,7 @@ const ROUTE_HANDLERS = {
 /** A package, so the types package resolves it as a client does; its build version mirrors the real router's. **/
 export const ROUTER_DTS = `import type {InjectBuildVersion} from '@mionjs/run-types';
 type Handler = (...args: any[]) => any;
-type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
 declare const apiBuildVersion: unique symbol;
 export type ApiBuildVersion<Version extends string> = {readonly [apiBuildVersion]?: Version};
 export type PublicApi<R> = {

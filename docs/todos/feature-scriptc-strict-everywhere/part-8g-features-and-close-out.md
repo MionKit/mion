@@ -73,7 +73,7 @@ Tiny example, the last plain build and its reason:
 - **Why `inlineFactoryCalls` exists** (the earlier strict tests spec): factory families outside the strict fast path
   suite added findings from their generated code alone (scriptc 0.5.1, measured in `features/scriptcStrictFastPath`
   with a plain user type, both call shapes, inline calls static): `createGetValidationErrorsFn` +2 SC6107;
-  `createPrepareForJsonFn`, `createRestoreFromJsonFn`, `createParseFn`, `createFormatTransformFn` +1 each; all five
+  `createPrepareForJsonFn`, `createRestoreFromJsonFn`, `createParseFn`, the format rewrite +1 each; all five
   together +2; `createJsonParseFn` on a new type (default options) +1. So `inlineFactoryCalls` held these families'
   inline calls under its own strict pin, "until it can join `features/scriptcStrictFastPath` at a clean count". Parts 4
   and 5 should have removed every one of these findings.

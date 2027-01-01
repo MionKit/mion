@@ -11,7 +11,6 @@ import {
   createParseFn,
   createJsonParseFn,
   createRemoveUnknownKeysFn,
-  createFormatTransformFn,
   getRunType,
   type ParseFn,
   type JsonParseFn,
@@ -31,7 +30,8 @@ import {Severity, type Diagnostic, type Site} from '../../../../devtools/src/cor
 import {stripTypeScript} from '../../../../devtools/test/helpers/typedEmit.ts';
 import {mkdirSync, mkdtempSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {FIXTURE_SITES, VALIDATE_DATA_ONLY, renderSite, siteFactories} from '../core/fnSites.ts';
+import {getRTFunction} from '@mionjs/run-types/runtime';
+import {FIXTURE_SITES, REWRITE_DECL, VALIDATE_DATA_ONLY, renderSite, siteFactories} from '../core/fnSites.ts';
 import {renderGenerated, describeType, type GeneratedType} from '../core/typeGen.ts';
 import type {FuzzTarget} from '../value/fuzzOracle.ts';
 import {plantNonData} from '../value/plantNonData.ts';
@@ -148,7 +148,7 @@ const WIRED_BY_TAG: Partial<Record<string, [FnKey, FnFactory]>> = {
   ruks: ['removeUnknownKeysShared', createRemoveUnknownKeysFn as FnFactory],
   rukr: ['removeUnknownKeysRefuse', createRemoveUnknownKeysFn as FnFactory],
   // The option-less families take the tuple second.
-  fmt: ['formatTransform', ((_value, _options, tuple) => createFormatTransformFn(undefined, tuple)) as FnFactory],
+  fmt: ['formatTransform', ((_value, _options, tuple) => getRTFunction(tuple)) as FnFactory],
 };
 
 /** The compiled functions every fixture has a call site for; the second `val` site is the DataOnly one. **/
@@ -222,6 +222,7 @@ export function renderFixture(gen: GeneratedType, dataOnly: {name: string; decl?
   type DataOnly,
 } from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+${REWRITE_DECL}
 ${decls}${dataOnly.decl ? `\n${dataOnly.decl}` : ''}
 type T = ${rootExpr};
 ${FIXTURE_SITES.map((site) => `${renderSite(site)};`).join('\n')}

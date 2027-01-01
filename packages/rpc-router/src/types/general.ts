@@ -35,9 +35,6 @@ export interface RouterOptions<Req = any, SharedData extends Record<string, any>
    *  A BUILD-TIME literal, so a widened value is a type error; a route's own `parser` overrides it.
    *  @default {params: 'clone', return: 'clone'} */
   parser?: ParserOption;
-  /** Applies the rewrites the params types declare under a format's `transform` key, after decode and
-   *  before validation. Params only, never headers or return values. Default off, overridable per-route. */
-  sanitizeParams?: boolean;
   /** Fail fast with `parse-error` instead of collecting full `validation-error` lists (server-only, default true). */
   parseFailFast: boolean;
   /** Used to return public data structure when adding routes */

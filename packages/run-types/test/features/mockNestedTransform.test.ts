@@ -1,4 +1,4 @@
-// Nothing here may call createFormatTransformFn: it would load the transforms another way and hide a lost one.
+// Nothing here may ask for the type's own rewrite function: it would load the transforms another way and hide a lost one.
 
 import {describe, expect, it} from 'vitest';
 import {createMockDataFn} from '@mionjs/run-types/mocking';

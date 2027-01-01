@@ -73,7 +73,8 @@ type baseShapeWalk struct {
 }
 
 func (walk *baseShapeWalk) known(rt *reflection.RunType) (string, bool) {
-	if rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(walk.ctx)) != "" || len(rt.PatternProps) > 0 {
+	// A group shares one parsed value, which a rewrite would change for the other members.
+	if rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(walk.ctx)) != "" || len(rt.PatternProps) > 0 || rewritesValue(rt, walk.ctx) {
 		return "", true
 	}
 	if !walk.repeats.MustRefer(rt.ID) {

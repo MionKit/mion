@@ -958,7 +958,7 @@ describe('return values', () => {
   });
 });
 
-describe('sanitizeParams', () => {
+describe('transforms in params types', () => {
   type CleanEmail = Transform<Email, {trim: true; lowercase: true}>;
   const echoEmail = mion.route((ctx, email: CleanEmail): string => email);
   // the same route on the compact wire: the positional pair is compiled from the route literal
@@ -977,8 +977,8 @@ describe('sanitizeParams', () => {
 
   beforeEach(() => resetRouter());
 
-  it('applies the declared transform after decode and before validation when enabled globally', async () => {
-    createMionRouter({sanitizeParams: true}).initRoutes({echoEmail});
+  it('rewrites the param before its rules are checked', async () => {
+    mion.initRoutes({echoEmail});
     const response = await dispatchJson('echoEmail', [RAW]);
     expect(response.hasErrors).toBeFalsy();
     expect(response.body.echoEmail).toBe(CLEAN);
@@ -987,42 +987,13 @@ describe('sanitizeParams', () => {
   it('rewrites a template joined to a format before its fixed text is checked', async () => {
     type CleanId = `id-${string}` & StringFormat<{maxLength: 6; transform: {trim: true}}>;
     const echoId = mion.route((ctx, id: CleanId): string => id);
-    createMionRouter({sanitizeParams: true}).initRoutes({echoId});
+    mion.initRoutes({echoId});
     expect((await dispatchJson('echoId', [' id-1 '])).body.echoId).toBe('id-1');
     expect((await dispatchJson('echoId', [' zz '])).body[MION_ROUTES.thrownErrors]?.echoId).toMatchObject({type: 'parse-error'});
-
-    resetRouter();
-    createMionRouter({}).initRoutes({echoId});
-    expect((await dispatchJson('echoId', [' id-1 '])).body[MION_ROUTES.thrownErrors]?.echoId).toMatchObject({
-      type: 'parse-error',
-    });
   });
 
-  it('is off by default: the handler receives the value exactly as sent', async () => {
-    createMionRouter({}).initRoutes({echoEmail});
-    // the padded value fails the email pattern, so validation rejects it untouched
-    const padded = await dispatchJson('echoEmail', [RAW]);
-    expect(padded.body[MION_ROUTES.thrownErrors]?.echoEmail).toMatchObject({type: 'parse-error'});
-    const mixed = await dispatchJson('echoEmail', ['John@Example.COM']);
-    expect(mixed.hasErrors).toBeFalsy();
-    expect(mixed.body.echoEmail).toBe('John@Example.COM');
-  });
-
-  it('per-route sanitizeParams overrides the router option both ways', async () => {
-    const rawRoute = mion.route((ctx, email: CleanEmail): string => email, {sanitizeParams: false});
-    createMionRouter({sanitizeParams: true}).initRoutes({rawRoute});
-    const rawResponse = await dispatchJson('rawRoute', ['John@Example.COM']);
-    expect(rawResponse.body.rawRoute).toBe('John@Example.COM');
-
-    resetRouter();
-    const cleanRoute = mion.route((ctx, email: CleanEmail): string => email, {sanitizeParams: true});
-    createMionRouter({}).initRoutes({cleanRoute});
-    const cleanResponse = await dispatchJson('cleanRoute', [RAW]);
-    expect(cleanResponse.body.cleanRoute).toBe(CLEAN);
-  });
-
-  it('sanitizes a compact request body too (the transform runs after decode, whatever the wire)', async () => {
-    createMionRouter({sanitizeParams: true}).initRoutes({echoEmail: echoEmailCompact});
+  it('rewrites a compact request body too', async () => {
+    mion.initRoutes({echoEmail: echoEmailCompact});
     const encode = getRouteExecutable('echoEmail')!.paramsJitFns.json.encode.fn;
     const wire = JSON.parse(JSON.stringify(encode([RAW])));
     const response = await dispatchJson('echoEmail', wire);
@@ -1031,7 +1002,7 @@ describe('sanitizeParams', () => {
   });
 
   it('wrong-shaped input is a parse error by default, never a crash inside the transform', async () => {
-    createMionRouter({sanitizeParams: true}).initRoutes({echoEmail});
+    mion.initRoutes({echoEmail});
     const response = await dispatchJson('echoEmail', [42]);
     expect(response.body[MION_ROUTES.thrownErrors]?.echoEmail).toMatchObject({
       type: 'parse-error',
@@ -1039,13 +1010,12 @@ describe('sanitizeParams', () => {
     });
   });
 
-  it('a headersMiddleware sanitizes its body params and leaves the headers alone', async () => {
+  it('a headersMiddleware rewrites its body params and leaves the headers alone', async () => {
     const withHeader = mion.headersMiddleware(
-      (ctx, h: HeadersSubset<'x-tag'>, email: CleanEmail): string => `${h.headers['x-tag']}|${email}`,
-      {sanitizeParams: true}
+      (ctx, h: HeadersSubset<'x-tag'>, email: CleanEmail): string => `${h.headers['x-tag']}|${email}`
     );
     const target = mion.route((ctx, email: CleanEmail): string => email);
-    createMionRouter({sanitizeParams: true}).initRoutes({withHeader, target});
+    mion.initRoutes({withHeader, target});
     const request = {
       headers: headersFromRecord({'x-tag': 'MiXeD'}),
       body: JSON.stringify({withHeader: [RAW], target: [RAW]}),
@@ -1056,22 +1026,20 @@ describe('sanitizeParams', () => {
     expect(response.body.target).toBe(CLEAN);
   });
 
-  // `mutate` decodes IN PLACE, so params alias request.body[id] and the transform rewrites the body itself.
-  it('sanitizes a mutate request, where the params are the body', async () => {
+  it('rewrites a mutate request', async () => {
     const echoMutate = mion.route((ctx, email: CleanEmail): string => email, {parser: {params: 'mutate'}});
-    createMionRouter({sanitizeParams: true}).initRoutes({echoMutate});
+    mion.initRoutes({echoMutate});
     const response = await dispatchJson('echoMutate', [RAW]);
     expect(response.hasErrors).toBeFalsy();
     expect(response.body.echoMutate).toBe(CLEAN);
   });
 
-  // The transform runs BEFORE the validator, so on mutateStrict it has to survive the strict key check.
-  it('sanitizes a mutateStrict request and still rejects an undeclared key', async () => {
+  it('rewrites a mutateStrict request and still rejects an undeclared key', async () => {
     type Payload = {email: CleanEmail};
     const echoStrict = mion.route((ctx, payload: Payload): string => payload.email, {
       parser: {params: 'mutateStrict'},
     });
-    createMionRouter({sanitizeParams: true}).initRoutes({echoStrict});
+    mion.initRoutes({echoStrict});
     const clean = await dispatchJson('echoStrict', [{email: RAW}]);
     expect(clean.hasErrors).toBeFalsy();
     expect(clean.body.echoStrict).toBe(CLEAN);
@@ -1080,12 +1048,12 @@ describe('sanitizeParams', () => {
     expect(extra.body[MION_ROUTES.thrownErrors]?.echoStrict).toMatchObject({type: 'parse-error'});
   });
 
-  it('sanitizes a nullable field, every value of a record and the param after a union', async () => {
+  it('rewrites a nullable field, every value of a record and the param after a union', async () => {
     const nullable = mion.route((ctx, payload: {email: CleanEmail | null}) => payload.email);
     const record = mion.route((ctx, tags: Record<string, Lowercase>) => tags);
     // `5` keeps the number member, and the formatted param after it is still cleaned.
     const mixed = mion.route((ctx, code: Lowercase | number, email: CleanEmail) => [code, email]);
-    createMionRouter({sanitizeParams: true}).initRoutes({nullable, record, mixed});
+    mion.initRoutes({nullable, record, mixed});
     expect((await dispatchJson('nullable', [{email: RAW}])).body.nullable).toBe(CLEAN);
     expect((await dispatchJson('nullable', [{email: null}])).body.nullable).toBe(null);
     expect((await dispatchJson('record', [{a: 'ABC', b: 'Xy'}])).body.record).toEqual({a: 'abc', b: 'xy'});
@@ -1095,7 +1063,7 @@ describe('sanitizeParams', () => {
 
   it('a Map or Set param with a wrong-shaped item is reported, never emptied', async () => {
     const tags = mion.route((ctx, byKey: Map<string, Lowercase>, items: Set<Lowercase>) => [byKey.size, items.size]);
-    createMionRouter({sanitizeParams: true}).initRoutes({tags});
+    mion.initRoutes({tags});
     const badMap = await dispatchJson('tags', [
       [
         ['a', 5],
@@ -1110,9 +1078,41 @@ describe('sanitizeParams', () => {
 
   it('never touches the return value', async () => {
     const shout = mion.route((ctx, email: CleanEmail): CleanEmail => 'UPPER@CASE.COM' as CleanEmail);
-    createMionRouter({sanitizeParams: true}).initRoutes({shout});
+    mion.initRoutes({shout});
     const response = await dispatchJson('shout', [RAW]);
     expect(response.body.shout).toBe('UPPER@CASE.COM');
+  });
+
+  describe('with parseFailFast off', () => {
+    type Signup = {email: CleanEmail; at: Date; tags: Set<Lowercase>};
+    const options = {parseFailFast: false} as const;
+    const listing = {
+      clone: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: 'clone'}),
+      mutate: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: 'mutate'}),
+      strict: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: {params: 'mutateStrict'}}),
+    };
+    const at = '2027-01-01T00:00:00.000Z';
+
+    it.each(Object.keys(listing))('%s lists the errors of the rewritten value, and only those', async (id) => {
+      mion.initRoutes(listing);
+      expect((await dispatchJson(id, [{email: RAW, at, tags: ['A']}])).body[id]).toBe(CLEAN);
+      // the email fits once rewritten, so only the tag is wrong
+      const wrongTag = await dispatchJson(id, [{email: RAW, at, tags: ['A', 5]}]);
+      const error = wrongTag.body[MION_ROUTES.thrownErrors]?.[id];
+      expect(error?.type).toBe('validation-error');
+      expect((error?.errorData as {typeErrors: {path: unknown[]}[]}).typeErrors.map((item) => item.path.slice(0, 2))).toEqual([
+        [0, 'tags'],
+      ]);
+      const wrongEmail = await dispatchJson(id, [{email: ' NOT AN EMAIL ', at, tags: []}]);
+      expect(wrongEmail.body[MION_ROUTES.thrownErrors]?.[id]?.type).toBe('validation-error');
+    });
+  });
+
+  it('a value of another shape is refused, never read as a list', async () => {
+    const tags = mion.route((ctx, items: (Lowercase | number)[]) => items.length, {parseFailFast: false});
+    mion.initRoutes({tags});
+    const response = await dispatchJson('tags', [{length: 3}]);
+    expect(response.body[MION_ROUTES.thrownErrors]?.tags?.type).toBe('validation-error');
   });
 });
 
@@ -1429,14 +1429,14 @@ describe('parseFailFast', () => {
     }
   });
 
-  it('sanitizeParams respects parseFailFast true and false on invalid input', async () => {
-    const fastRouter = createMionRouter({sanitizeParams: true, parseFailFast: true});
+  it('a transform respects parseFailFast true and false on invalid input', async () => {
+    const fastRouter = createMionRouter({parseFailFast: true});
     fastRouter.initRoutes({echo: fastRouter.route((ctx, email: CleanEmail): string => email)});
     const fastRes = await dispatchJson('/echo', {echo: ['not-an-email']});
     expect(fastRes.body[MION_ROUTES.thrownErrors]?.echo?.type).toBe('parse-error');
 
     resetRouter();
-    const fullRouter = createMionRouter({sanitizeParams: true, parseFailFast: false});
+    const fullRouter = createMionRouter({parseFailFast: false});
     fullRouter.initRoutes({echo: fullRouter.route((ctx, email: CleanEmail): string => email)});
     const fullRes = await dispatchJson('/echo', {echo: ['not-an-email']});
     expect(fullRes.body[MION_ROUTES.thrownErrors]?.echo).toMatchObject({

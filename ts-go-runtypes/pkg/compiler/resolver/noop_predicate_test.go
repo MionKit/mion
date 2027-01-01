@@ -257,11 +257,10 @@ func noopPredicateSound(t *testing.T, fixedTuples bool) {
 
 // The class never takes a format write, so nothing is emitted; a plain copy of the same member holds the key as data.
 func TestFormatNoop_GetterSkippedOnClassOnly(t *testing.T) {
-	modules := scanEntryModules(t, `import {createFormatTransformFn} from '@mionjs/run-types';
-type TypeFormat<Base, Name extends string, Params> = Base & {readonly __rtFormatName?: Name; readonly __rtFormatParams?: Params};
+	modules := scanEntryModules(t, formatTransformMarker+`type TypeFormat<Base, Name extends string, Params> = Base & {readonly __rtFormatName?: Name; readonly __rtFormatParams?: Params};
 class FmtGetter {name = ''; get only(): TypeFormat<string, 'stringFormat', {transform: {trim: true}}> { return ''; }}
-export const onClass = createFormatTransformFn<FmtGetter>();
-export const onCopy = createFormatTransformFn<Pick<FmtGetter, 'only'>>();
+export const onClass = formatTransformFn<FmtGetter>();
+export const onCopy = formatTransformFn<Pick<FmtGetter, 'only'>>();
 `)
 	name, ok := findEntryWith(modules, "'FmtGetter',,true]")
 	if !ok {

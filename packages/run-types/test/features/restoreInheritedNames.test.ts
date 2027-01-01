@@ -10,7 +10,6 @@
 
 import {describe, expect, it} from 'vitest';
 import {
-  createFormatTransformFn,
   createGetValidationErrorsFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
@@ -18,6 +17,7 @@ import {
   createValidateFn,
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 type Raw = {ok: boolean; toString?: string};
 type Moment = {ok: boolean; valueOf?: Date};
@@ -452,7 +452,7 @@ describe('an own undefined counts as absent, as for any other name', () => {
   });
 
   it('the format transform leaves it alone', () => {
-    const lower = createFormatTransformFn<Lower>();
+    const lower = rewriteFn<Lower>();
     expectOwnUndefined(lower({ok: true, toString: undefined}), 'toString', 'transform');
     expect(lower({ok: true, toString: 'AB' as TF.Lowercase})).toEqual({ok: true, toString: 'ab'});
   });

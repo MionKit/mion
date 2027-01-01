@@ -328,7 +328,7 @@ const SUITES = [
   {name: 'features/temporal', noCompile: 16, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
   {name: 'features/temporalBuilderParams', noCompile: 2, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
   {name: 'features/temporalFormat', noCompile: 24, noRun: 0, noCompileReason: 'Temporal (scriptc 0.6.1 SC2020)'},
-  {name: 'features/transformIsolation', noCompile: 0, noRun: 0},
+  {name: 'features/parseRewrites', noCompile: 0, noRun: 0},
   {name: 'features/unionClassTargetParity', noCompile: 0, noRun: 1},
   {name: 'features/uniqueItemsDeepCollections', noCompile: 2, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.6.1 SC1090, typed-set-as-unknown); --target scriptc types it per item'},
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},

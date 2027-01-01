@@ -38,7 +38,7 @@ put whole walks on the loose path:
 - **The format transform** is loose on a mixed object it writes keys of, and under scriptc it rebuilds a record with a
   declared property, several value types or a readonly key as `const r0: any = {}`.
 - **A transform on a pattern's values does not build natively** (added 2026-12-31, also not strict):
-  `createFormatTransformFn<TF.FormattedObject<{a: string}, {patternProperties: {'^a': TF.Uppercase}}>>()` stops with
+  a route with a `TF.FormattedObject<{a: string}, {patternProperties: {'^a': TF.Uppercase}}>` param stops with
   SC0001, "string can't be used to index". It writes `v[key]` on a type with no index. A `Record<string, string>`
   builds.
 

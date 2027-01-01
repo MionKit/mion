@@ -25,8 +25,8 @@ A TypeScript build (`emitMode: 'ts'`) must give modules that pass the user's typ
 Run on `main`, 2026-12-31, with `mion compile --emit-mode ts` and then `tsc`:
 
 ```ts
-createFormatTransformFn<Map<string, {readonly id: number; a: TF.Lowercase}>>();
-createFormatTransformFn<Set<{readonly id: number; a: TF.Lowercase}>>();
+mion.route((ctx, byKey: Map<string, {readonly id: number; a: TF.Lowercase}>): void => {});
+mion.route((ctx, items: Set<{readonly id: number; a: TF.Lowercase}>): void => {});
 ```
 
 ```ts

@@ -3,7 +3,7 @@
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import '@mionjs/run-types/formats';
-import {createFormatTransformFn} from '@mionjs/run-types';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 interface Labelled {
   (): void;
@@ -15,7 +15,7 @@ const makeHolder = (): Holder => ({handler: Object.assign(() => undefined, {labe
 
 describe('formatTransform — a callable-interface property', () => {
   it('formats the data and leaves the callable alone (static shape)', () => {
-    const transform = createFormatTransformFn<Holder>();
+    const transform = rewriteFn<Holder>();
     const result = transform(makeHolder());
     expect(result.name).toBe('name');
     expect(result.handler.label).toBe('  padded  ');
@@ -23,7 +23,7 @@ describe('formatTransform — a callable-interface property', () => {
 
   it('formats the data and leaves the callable alone (value shape)', () => {
     const sample = makeHolder();
-    const transform = createFormatTransformFn(sample);
+    const transform = rewriteFn(sample);
     const result = transform(makeHolder());
     expect(result.name).toBe('name');
     expect(result.handler.label).toBe('  padded  ');

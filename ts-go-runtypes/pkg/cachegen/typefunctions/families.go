@@ -124,7 +124,7 @@ var Families = []FamilySpec{
 	family("removeUnknownKeys", RemoveUnknownKeysEmitter{shared: sharedValuesWarn}),
 	family("removeUnknownKeysShared", RemoveUnknownKeysEmitter{shared: sharedValuesShare}),
 	family("removeUnknownKeysRefuse", RemoveUnknownKeysEmitter{shared: sharedValuesRefuse}),
-	// The value-transform family behind createFormatTransformFn<T>.
+	// The value-transform family: parse, mocks and the router call it.
 	family("formatTransform", FormatTransformEmitter{}),
 	// The per-type JSON Schema document (json_schema_doc.go): renders inline at the root, no cross-entry deps.
 	family("jsonSchema", JsonSchemaDocEmitter{}),

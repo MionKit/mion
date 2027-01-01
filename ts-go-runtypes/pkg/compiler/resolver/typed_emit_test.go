@@ -20,10 +20,15 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
+// formatTransformMarker declares a wrapper naming the formatTransform function, which has no public factory.
+const formatTransformMarker = `import type {InjectTypeFnArgs} from '@mionjs/run-types';
+declare function formatTransformFn<T>(val?: T, id?: InjectTypeFnArgs<T, 'formatTransform'>): (value: unknown) => unknown;
+`
+
 // typedEmitSource reaches every family shape a typed factory can take: a dep-calling validator, the errors family,
 // JSON composites over a Date and a Map, a union, a recursive type, a class with a method and the strip family.
-const typedEmitSource = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn,
-  createRemoveUnknownKeysFn, createPrepareForJsonFn, createRestoreFromJsonFn, createFormatTransformFn, getRunTypeId} from '@mionjs/run-types';
+const typedEmitSource = formatTransformMarker + `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn,
+  createRemoveUnknownKeysFn, createPrepareForJsonFn, createRestoreFromJsonFn, getRunTypeId} from '@mionjs/run-types';
 export interface Address {street: string; zip: number; tags?: string[]}
 export class Account {constructor(public id: number, public opened: Date) {} close(): void {}}
 export enum Role {Admin = 'admin', User = 'user'}
@@ -42,7 +47,7 @@ export const compactUser = createJsonEncoderFn<User>(undefined, {strategy: 'comp
 export const stripUser = createRemoveUnknownKeysFn<User>();
 export const prepareShape = createPrepareForJsonFn<Shape>();
 export const restoreShape = createRestoreFromJsonFn<Shape>();
-export const formatTree = createFormatTransformFn<TreeNode>();
+export const formatTree = formatTransformFn<TreeNode>();
 export const userId = getRunTypeId<User>();
 export const treeStaticId = getRunTypeId<TreeNode>();
 const sample: TreeNode = {value: 'a', children: []};

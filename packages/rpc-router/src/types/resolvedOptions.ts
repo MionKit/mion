@@ -17,7 +17,6 @@ import type {MiddlewareOptions, RouteOptions} from './remoteMethods.ts';
 
 /** The value of option `K` when the options literal names it, `undefined` otherwise. */
 type Named<Opts, K extends PropertyKey> = Opts extends {[P in K]: infer V} ? V : undefined;
-type PickRouteOrRouter<RouteValue, RouterValue> = [RouteValue] extends [undefined] ? RouterValue : RouteValue;
 
 /** The keys a `createMionRouter` `handler` part added that the method wrote: an optional one is a key it did not. */
 type AddedKeys<Opts, Known extends PropertyKey> = {
@@ -39,7 +38,6 @@ type RouteOptionsView<RO, O> = {
   description: Named<RO, 'description'>;
   parser: {params: ParamsStrategy<RO, O>; return: ReturnStrategy<RO, O>};
   isMutation: Named<RO, 'isMutation'>;
-  sanitizeParams: PickRouteOrRouter<Named<RO, 'sanitizeParams'>, Named<O, 'sanitizeParams'>>;
   /** The route's own limit; the one the router settles for a chain declaring none exists only at registration. */
   maxBodySize: Named<RO, 'maxBodySize'>;
 };
@@ -48,7 +46,6 @@ type MiddlewareOptionsView<RO, O> = {
   alwaysRun: [Named<RO, 'alwaysRun'>] extends [true] ? true : false;
   description: Named<RO, 'description'>;
   parser: {params: ParamsStrategy<RO, O>; return: ReturnStrategy<RO, O>};
-  sanitizeParams: PickRouteOrRouter<Named<RO, 'sanitizeParams'>, Named<O, 'sanitizeParams'>>;
   /** The middleware's own contribution to the request limit of the chains it sits in, when declared. */
   maxBodySize: Named<RO, 'maxBodySize'>;
 };

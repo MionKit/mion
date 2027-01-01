@@ -8,7 +8,7 @@
 // ########################################## METHODS METADATA ##########################################
 
 import type {RunType} from '@mionjs/run-types';
-import {FnsDataCache, PureFnsDataCache, JitCompiledFunctions, ResolvedParser} from './general.types.ts';
+import {FnsDataCache, PureFnsDataCache, JitCompiledFunctions, ParamsJitFunctions, ResolvedParser} from './general.types.ts';
 
 /** Shared between client and server, with no dependency on the handler itself. */
 export interface MethodMetadata {
@@ -57,9 +57,6 @@ export interface RemoteMethodOpts {
   parser?: ResolvedParser;
   /** Whether this route mutates data. Only set for route handlers, undefined for middlewares. */
   isMutation?: boolean | undefined;
-  /** Resolved (route ?? router) and sent in the metadata, so a client with its own sanitizeParams on applies it too.
-   *  Rewrites params only, never headers or returns, after decode and BEFORE validation. */
-  sanitizeParams?: boolean;
   /** Largest request body this route accepts, in bytes. On a route the RESOLVED limit of the whole chain
    *  (route option, else every member's params types summed times the router's `maxBodySizeFactor`, else the
    *  adapter's `maxBodySize`): where adapters stop the read and the router checks before parsing. On a middleware
@@ -100,7 +97,7 @@ export interface HeadersMethodWithJitFns extends HeadersMetaData {
 }
 
 export interface MethodWithJitFns extends MethodMetadata {
-  paramsJitFns: JitCompiledFunctions;
+  paramsJitFns: ParamsJitFunctions;
   returnJitFns: JitCompiledFunctions;
   /** Largest compact-JSON size of a valid params tuple, from the build (`jsonMaxBytes` on the
    *  params reflection root); undefined when any param type has no maximum. */

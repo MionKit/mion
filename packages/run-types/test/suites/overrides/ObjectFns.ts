@@ -2,12 +2,8 @@
 // Their distinct signatures do not fit OverrideCase, hence their own registrar (called from overrides.test.ts).
 
 import {it, expect} from 'vitest';
-import {
-  createRemoveUnknownKeysFn,
-  overrideRemoveUnknownKeys,
-  createFormatTransformFn,
-  overrideFormatTransform,
-} from '@mionjs/run-types';
+import {createRemoveUnknownKeysFn, overrideRemoveUnknownKeys, overrideFormatTransform} from '@mionjs/run-types';
+import {rewriteFn} from '../../util/rewriteFn.ts';
 
 type CesTarget = {readonly __brand: 'cesOverride'; a: number};
 // Each override returns a valid value with a marker `a`: a native build checks the types at a static call.
@@ -31,6 +27,6 @@ export function registerObjectFnsCase(): void {
   });
 
   it('ObjectFns — formatTransform', () => {
-    expect(createFormatTransformFn<FmtTarget>()({__brand: 'fmtOverride', a: 1}).a).toBe(42);
+    expect(rewriteFn<FmtTarget>()({__brand: 'fmtOverride', a: 1}).a).toBe(42);
   });
 }

@@ -545,7 +545,6 @@ export function getExecutableFromMiddleware(
         alwaysRun: !!middleware.options?.alwaysRun,
         description: middleware.options?.description,
         parser,
-        sanitizeParams: middleware.options?.sanitizeParams ?? routerOptions.sanitizeParams,
       },
     };
     // Middleware maxBodySize is its own unresolved contribution; omit when unset so client metadata has no undefined key.
@@ -627,7 +626,6 @@ export function getExecutableFromRoute(route: Route, routePointer: string[], nes
         description: route.options?.description,
         parser,
         isMutation: route.options?.isMutation,
-        sanitizeParams: route.options?.sanitizeParams ?? routerOptions.sanitizeParams,
       },
     };
     // the route option as written; the chain resolution overwrites it with the resolved number

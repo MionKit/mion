@@ -52,8 +52,8 @@ const apiClientDTS = `declare module '@mionjs/client' {
 // takes: a headers middleware, a plain middleware, two routes in a group and one
 // at the root.
 const apiTypeTS = `type Headers = {headers: {authorization: string}};
-type MfOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; sanitizeParams: undefined};
-type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+type MfOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}};
+type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
 export type Api = {
   auth: {type: 3; handler: (h: Headers) => Promise<void>; options: MfOpts & {cors: false}; types?: {params: []; return: void; headers: Headers; isAsync: false}};
   users: {
@@ -401,7 +401,7 @@ export const b = routes.sum(1, 2).call();
 // PublicApi shape, for the inline "server build" session of the manifest tests.
 const apiServerRouterDTS = `declare module '@mionjs/router' {
   type Handler = (...args: any[]) => any;
-  type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+  type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
   export type PublicApi<R> = {
     [K in keyof R]: R[K] extends {type: infer T; handler: infer H extends Handler}
       ? {type: T; handler: H; options: Opts; types?: {params: Parameters<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: false}}
@@ -482,8 +482,8 @@ func TestApiGen_ClientManifestListsTheBundledMethods(t *testing.T) {
 	if got := strings.Join(getById.MiddlewareIds, ","); got != "auth,users/audit" {
 		t.Errorf("getById chain: %s", got)
 	}
-	// Both wires are clone (union-scoped); only formatTransform is params-only, and families use marker tokens.
-	if got := strings.Join(getById.Families, ","); got != "validateUnionKeys,validationErrorsUnionKeys,formatTransform,prepareForJsonClone,restoreFromJsonClone,parseCloneUnionKeys,validateUnionKeys,validationErrorsUnionKeys,prepareForJsonClone,restoreFromJsonClone,parseCloneUnionKeys" {
+	// Both wires are clone (union-scoped); only formatTransform and parse are params-only, and families use marker tokens.
+	if got := strings.Join(getById.Families, ","); got != "validateUnionKeys,validationErrorsUnionKeys,formatTransform,prepareForJsonClone,restoreFromJsonClone,parseCloneUnionKeys,validateUnionKeys,validationErrorsUnionKeys,prepareForJsonClone,restoreFromJsonClone" {
 		t.Errorf("getById families: %s", got)
 	}
 	if getById.Options["alwaysRun"] != false || getById.Options["cors"] != false {
@@ -889,7 +889,7 @@ export const a = routes.ping().call();
 
 // metadataRouterDTS declares the metadata middleware the way @mionjs/router does, so the walk recognises it by its declaration.
 const metadataRouterDTS = `declare module '@mionjs/router' {
-  type Opts = {alwaysRun: true; description: undefined; parser: {params: 'clone'; return: 'clone'}; sanitizeParams: undefined};
+  type Opts = {alwaysRun: true; description: undefined; parser: {params: 'clone'; return: 'clone'}};
   export const mionFetchMetadata: {type: 2; handler: (ids?: string[]) => Promise<void>; options: Opts; types?: {params: [ids?: string[]]; return: void; headers: never; isAsync: false}};
 }
 `
@@ -1164,8 +1164,8 @@ const publishedMetadataDTS = `declare module '@mionjs/core' {
   export type FetchMetadataHandler = (ids?: string[]) => Promise<void>;
 }
 declare module '@acme/api' {
-  type Opts = {alwaysRun: true; description: undefined; parser: {params: 'clone'; return: 'clone'}; sanitizeParams: undefined};
-  type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+  type Opts = {alwaysRun: true; description: undefined; parser: {params: 'clone'; return: 'clone'}};
+  type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
   export const api: {
     mionFetchMetadata: {type: 2; handler: (ids?: string[]) => ReturnType<import('@mionjs/core').FetchMetadataHandler>; options: Opts; types?: {params: [ids?: string[]]; return: void; headers: never; isAsync: false}};
     ping: {type: 1; handler: () => Promise<string>; options: RouteOpts; types?: {params: []; return: string; headers: never; isAsync: false; sync: [[], string, 'json', 'json']}};
@@ -1214,7 +1214,7 @@ func TestApiGen_MetadataMiddlewareFromPublishedTypes(t *testing.T) {
 
 // tupleRestNotLastApi is a client calling a route whose params put items after the rest.
 const tupleRestNotLastApi = `import {initClient} from '@mionjs/client';
-type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
 type Api = {
   tail: {type: 1; handler: (...items: [...string[], number]) => Promise<number>; options: RouteOpts; types?: {params: [...string[], number]; return: number; headers: never; isAsync: false}};
 };

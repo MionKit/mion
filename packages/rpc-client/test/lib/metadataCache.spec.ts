@@ -37,7 +37,6 @@ const options: ClientOptions = {
   suffix: '',
   validateParams: true,
   validateServerResponses: false,
-  sanitizeParams: true,
   storageEngine: 'indexeddb',
 };
 

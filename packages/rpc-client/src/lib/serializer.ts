@@ -6,20 +6,11 @@
  * ######## */
 
 import type {ResponseBody} from '@mionjs/router';
-import {
-  type MethodWithJitFns,
-  RpcError,
-  isRpcError,
-  MION_ROUTES,
-  HandlerType,
-  type AnyRpcError,
-  type ValidationErrorData,
-} from '@mionjs/core';
-import {getRTUtils} from '@mionjs/run-types/runtime';
+import {type MethodWithJitFns, RpcError, isRpcError, MION_ROUTES, type AnyRpcError} from '@mionjs/core';
 import type {CallContext, SubRequest} from '../types.ts';
 import {hasMethod, useMethodFns} from './methods.ts';
 import {hasHeadersSubsetParam} from './headers.ts';
-import {ClientOptions} from '../types.ts';
+import {paramsAsParsed, withoutHeadersSubset} from './validation.ts';
 
 export type SerializedBody = string;
 
@@ -49,13 +40,10 @@ function serializeJsonBody(context: CallContext): string {
     const id = subRequestIds[i];
     const subRequest = context.subRequestList[id];
     if (!subRequest) continue;
-    let params = subRequest.params;
     const method = useMethodFns(id);
-    if (method.type === HandlerType.headersMiddleware && method.headersParam) {
-      params = getParamsWithoutHeadersSubset(params);
-    }
+    const params = withoutHeadersSubset(method, subRequest.params);
     try {
-      const jsonValue = stringifyHandlerParams(method, params, needsTypeCheck(context, subRequest));
+      const jsonValue = stringifyHandlerParams(method, params, needsTypeCheck(context, method, subRequest));
       if (!jsonValue) continue;
       props.push(`${JSON.stringify(id)}:${jsonValue}`);
     } catch (e: any) {
@@ -78,21 +66,22 @@ function serializeJSonBodyOptimistic(context: CallContext): string {
   for (const id of Object.keys(context.subRequestList)) {
     const subRequest = context.subRequestList[id];
     if (!subRequest) continue;
-    const params = hasHeadersSubsetParam(id, subRequest.params)
-      ? getParamsWithoutHeadersSubset(subRequest.params)
-      : subRequest.params;
+    const params = hasHeadersSubsetParam(id, subRequest.params) ? subRequest.params.slice(1) : subRequest.params;
     if (!params?.length) continue;
-    const json = hasMethod(id)
-      ? stringifyHandlerParams(useMethodFns(id), params, needsTypeCheck(context, subRequest))
+    const method = hasMethod(id) ? useMethodFns(id) : undefined;
+    const json = method
+      ? stringifyHandlerParams(method, params, needsTypeCheck(context, method, subRequest))
       : JSON.stringify(params, wireFormReplacer);
     if (json) props.push(`${JSON.stringify(id)}:${json}`);
   }
   return `{${props.join(',')}}`;
 }
 
-/** Params local validation did not check; a batch mapping's `null` placeholder fails any type check, so those skip it. */
-function needsTypeCheck(context: CallContext, subRequest: SubRequest<any>): boolean {
-  return !context.options.validateParams && !subRequest?.mappings?.length;
+/** Params local validation did not check, or checked as the server will rewrite them; a batch mapping's `null`
+ *  placeholder fails any type check, so those skip it. */
+function needsTypeCheck(context: CallContext, method: MethodWithJitFns, subRequest: SubRequest<any>): boolean {
+  const mayNotFit = !context.options.validateParams || !!method.paramsJitFns.formatTransform;
+  return mayNotFit && !subRequest?.mappings?.length;
 }
 
 /** Writes the params with the strategy the server compiled. */
@@ -100,10 +89,14 @@ function stringifyHandlerParams(method: MethodWithJitFns, params: any[], typeChe
   if (!method.paramsCount) return '';
   const {json, isType} = method.paramsJitFns;
   if (json.encode.isNoop) return JSON.stringify(params);
-  // with local validation off a wrong-typed value must still reach the server's validation, and the
-  // compiled encoders assume the type, so it rides the plain wire form instead
-  if (typeCheck && !isType.isNoop && !isType.fn(params))
-    return JSON.stringify(toParamsWireLayout(method, params), wireFormReplacer);
+  // the compiled encoders assume the type: a value that fits only once rewritten goes out rewritten, and one
+  // that never fits must still reach the server's validation, so it rides the plain wire form instead
+  if (typeCheck && !isType.isNoop && !isType.fn(params)) {
+    const rewritten = paramsAsParsed(method, params);
+    if (rewritten === params || !isType.fn(rewritten))
+      return JSON.stringify(toParamsWireLayout(method, params), wireFormReplacer);
+    params = rewritten;
+  }
   // a copy: a mutate encoder folds the rest arguments in place, and a resend encodes subRequest.params again
   const write = (): string => JSON.stringify(json.encode.fn(params.slice()));
   // a value the encoder cannot write goes in plain wire form; only fixedTuples lets a batch `null` through a root slot
@@ -142,17 +135,12 @@ export function wireFormReplacer(this: unknown, key: string, value: unknown): un
 
 // ################################## DE-SERIALIZE ##################################
 
-export async function deserializeResponseBody(
-  response: Response,
-  options: ClientOptions,
-  takeRaw?: TakeRaw,
-  validatedIds?: Set<string>
-): Promise<ResponseBody> {
+export async function deserializeResponseBody(response: Response, takeRaw?: TakeRaw): Promise<ResponseBody> {
   let parsedBody: any;
   const contentType = response.headers.get('content-type')?.toLowerCase();
   switch (true) {
     case !!contentType?.includes('application/json'):
-      parsedBody = await deserializeJsonResponseBody(response, options, takeRaw, validatedIds);
+      parsedBody = await deserializeJsonResponseBody(response, takeRaw);
       break;
     default:
       throw new RpcError({
@@ -163,12 +151,7 @@ export async function deserializeResponseBody(
   return parsedBody;
 }
 
-async function deserializeJsonResponseBody(
-  response: Response,
-  options: ClientOptions,
-  takeRaw: TakeRaw | undefined,
-  validatedIds: Set<string> | undefined
-) {
+async function deserializeJsonResponseBody(response: Response, takeRaw: TakeRaw | undefined) {
   try {
     const parsedBody = await response.json();
     const rawEntries = parsedBody && typeof parsedBody === 'object' ? takeRaw?.(parsedBody) : undefined;
@@ -180,32 +163,8 @@ async function deserializeJsonResponseBody(
     Object.entries(parsedBody).forEach(([methodId, returnValue]) => {
       const method = useMethodFns(methodId);
       try {
-        deserializedBody[methodId] = parseHandlerJsonReturnValue(
-          method,
-          returnValue,
-          options.validateServerResponses,
-          validatedIds
-        );
+        deserializedBody[methodId] = decodeReturnValue(method, returnValue);
       } catch (decodeError: any) {
-        if (getRTUtils().isInvalid(decodeError)) {
-          const {decode} = method.returnJitFns.json;
-          let decoded = returnValue;
-          try {
-            if (returnValue && !decode.isNoop) decoded = decode.fn(returnValue as any);
-            const typeErrors = method.returnJitFns.typeErrors.fn(decoded);
-            (thrownErrors ??= {})[methodId] = new RpcError<'response-validation-error', ValidationErrorData>({
-              type: 'response-validation-error',
-              publicMessage: `Invalid response from Route or Middleware '${method.id}', validation failed.`,
-              ...(typeErrors.length ? {errorData: {typeErrors}} : {}),
-            });
-          } catch (err: any) {
-            (thrownErrors ??= {})[methodId] = new RpcError({
-              type: 'response-validation-error',
-              publicMessage: `Could not validate response from Route or Middleware '${method.id}': ${err.message}`,
-            });
-          }
-          return;
-        }
         // an unreadable answer is untyped: thrown, never the method's declared value
         (thrownErrors ??= {})[methodId] = new RpcError({
           type: 'deserialization-error',
@@ -247,28 +206,12 @@ function extractThrownErrors(parsedBody: any): {
   return {thrownErrors};
 }
 
-function getParamsWithoutHeadersSubset(params: any[]): any[] {
-  if (!params || params.length === 0) return [];
-  return params.slice(1);
-}
-
-function parseHandlerJsonReturnValue(
-  method: MethodWithJitFns,
-  returnValue: any,
-  validateServerResponses: boolean,
-  validatedIds: Set<string> | undefined
-): any {
+function decodeReturnValue(method: MethodWithJitFns, returnValue: any): any {
   if (!method.hasReturnData) return returnValue;
   if (returnValue instanceof RpcError) return returnValue;
   if (isRpcError(returnValue)) return new RpcError(returnValue);
 
-  const {strategy, decode, parse} = method.returnJitFns.json;
-  // clone/compact never mutate input, so parse failure can safely fall back to decode + typeErrors.
-  if (validateServerResponses && !method.headersReturn && (strategy === 'clone' || strategy === 'compact') && !parse.isNoop) {
-    const parsed = parse.fn(returnValue);
-    validatedIds?.add(method.id);
-    return parsed;
-  }
+  const {decode} = method.returnJitFns.json;
   if (decode.isNoop || !returnValue) return returnValue;
   return decode.fn(returnValue);
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-const infiniteHeader = `import {createValidateFn, createGetValidationErrorsFn, createParseFn, createRemoveUnknownKeysFn, createFormatTransformFn, createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn, createJsonSchemaFn, createPrepareForJsonFn, createRestoreFromJsonFn, createStandardSchema, overrideJsonEncoder, overrideParse} from '@mionjs/run-types';
+const infiniteHeader = formatTransformMarker + `import {createValidateFn, createGetValidationErrorsFn, createParseFn, createRemoveUnknownKeysFn, createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn, createJsonSchemaFn, createPrepareForJsonFn, createRestoreFromJsonFn, createStandardSchema, overrideJsonEncoder, overrideParse} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 enum Size {Small = 1, Big = 1 / 0, Less = -1 / 0}
 enum Quoted {'a-b' = 1 / 0, c = 'x'}
@@ -85,7 +85,7 @@ func TestInfiniteValues_OnlyJSONFunctions(t *testing.T) {
 		"createJsonEncoderFn": true, "createJsonDecoderFn": true, "createJsonParseFn": true, "createJsonSchemaFn": true,
 		"createPrepareForJsonFn": true, "createRestoreFromJsonFn": true, "createStandardSchema": true,
 		"createValidateFn": false, "createGetValidationErrorsFn": false, "createParseFn": false,
-		"createRemoveUnknownKeysFn": false, "createFormatTransformFn": false, "createMockDataFn": false,
+		"createRemoveUnknownKeysFn": false, "formatTransformFn": false, "createMockDataFn": false,
 	}
 	var names, lines []string
 	for name := range factories {

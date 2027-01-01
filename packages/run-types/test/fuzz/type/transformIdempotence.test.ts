@@ -13,8 +13,9 @@
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import '@mionjs/run-types/formats';
-import {createFormatTransformFn, type TypeFormat} from '@mionjs/run-types';
+import {type TypeFormat} from '@mionjs/run-types';
 import {withSeededRandom} from '../core/seededRng.ts';
+import {rewriteFn} from '../../util/rewriteFn.ts';
 
 type Nested = {
   email: TF.Transform<TF.Email, {trim: true; lowercase: true}>;
@@ -24,16 +25,15 @@ type Nested = {
 };
 
 const IDEMPOTENT = {
-  trim: createFormatTransformFn<TF.String<{transform: {trim: true}}>>(),
-  lowercase: createFormatTransformFn<TF.Lowercase>(),
-  uppercase: createFormatTransformFn<TF.Uppercase>(),
-  capitalize: createFormatTransformFn<TF.Capitalize>(),
-  replaceAllDash: createFormatTransformFn<TF.String<{transform: {replaceAll: {searchValue: '-'; replaceValue: ''}}}>>(),
-  replaceAllSpaceToUnderscore:
-    createFormatTransformFn<TF.String<{transform: {replaceAll: {searchValue: ' '; replaceValue: '_'}}}>>(),
-  trimLowercase: createFormatTransformFn<TF.Transform<TF.Email, {trim: true; lowercase: true}>>(),
+  trim: rewriteFn<TF.String<{transform: {trim: true}}>>(),
+  lowercase: rewriteFn<TF.Lowercase>(),
+  uppercase: rewriteFn<TF.Uppercase>(),
+  capitalize: rewriteFn<TF.Capitalize>(),
+  replaceAllDash: rewriteFn<TF.String<{transform: {replaceAll: {searchValue: '-'; replaceValue: ''}}}>>(),
+  replaceAllSpaceToUnderscore: rewriteFn<TF.String<{transform: {replaceAll: {searchValue: ' '; replaceValue: '_'}}}>>(),
+  trimLowercase: rewriteFn<TF.Transform<TF.Email, {trim: true; lowercase: true}>>(),
   emailParts:
-    createFormatTransformFn<
+    rewriteFn<
       TypeFormat<
         string,
         'email',
@@ -41,15 +41,15 @@ const IDEMPOTENT = {
         never
       >
     >(),
-  trimUppercaseCapitalize: createFormatTransformFn<TF.String<{transform: {trim: true; uppercase: true; capitalize: true}}>>(),
-  stripSeparators: createFormatTransformFn<TF.CreditCard<{transform: {stripSeparators: true}}>>(),
-  stripAndTrim: createFormatTransformFn<TF.Transform<TF.CreditCard, {trim: true; stripSeparators: true}>>(),
-  ipv6: createFormatTransformFn<TF.IPv6<{transform: {lowercase: true}}>>(),
-  url: createFormatTransformFn<TF.StringUrl<{transform: {trim: true; lowercase: true}}>>(),
+  trimUppercaseCapitalize: rewriteFn<TF.String<{transform: {trim: true; uppercase: true; capitalize: true}}>>(),
+  stripSeparators: rewriteFn<TF.CreditCard<{transform: {stripSeparators: true}}>>(),
+  stripAndTrim: rewriteFn<TF.Transform<TF.CreditCard, {trim: true; stripSeparators: true}>>(),
+  ipv6: rewriteFn<TF.IPv6<{transform: {lowercase: true}}>>(),
+  url: rewriteFn<TF.StringUrl<{transform: {trim: true; lowercase: true}}>>(),
 };
-const replaceFirst = createFormatTransformFn<TF.String<{transform: {replace: {searchValue: 'a'; replaceValue: 'X'}}}>>();
-const lowercaseCapitalize = createFormatTransformFn<TF.String<{transform: {lowercase: true; capitalize: true}}>>();
-const nested = createFormatTransformFn<Nested>();
+const replaceFirst = rewriteFn<TF.String<{transform: {replace: {searchValue: 'a'; replaceValue: 'X'}}}>>();
+const lowercaseCapitalize = rewriteFn<TF.String<{transform: {lowercase: true; capitalize: true}}>>();
+const nested = rewriteFn<Nested>();
 
 // Letters in both cases, digits, the separators the transforms act on, and the
 // awkward Unicode: sharp s (upper-cases to TWO letters), dotted capital I, a

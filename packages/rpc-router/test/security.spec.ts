@@ -174,13 +174,13 @@ describe('security: request body', () => {
 
   it('a transform that runs out of stack is the same typed error, not a skipped transform', async () => {
     type Padded = TF.Transform<TF.String<{maxLength: 5}>, {trim: true}>;
-    mion.initRoutes({trimmed: mion.route((ctx, text: Padded): string => text, {sanitizeParams: true})});
+    mion.initRoutes({trimmed: mion.route((ctx, text: Padded): string => text, {parseFailFast: false})});
     const transform = getRouteExecutable('trimmed')!.paramsJitFns.formatTransform!;
     const original = transform.fn;
     const fillStack = (): unknown => [fillStack()];
     transform.fn = fillStack as typeof transform.fn;
     try {
-      const response = await dispatch('/trimmed', '{"trimmed":["a"]}');
+      const response = await dispatch('/trimmed', '{"trimmed":["too long"]}');
       expect(thrownErrors(response)['trimmed'].type).toBe('request-nesting-too-deep');
     } finally {
       transform.fn = original;

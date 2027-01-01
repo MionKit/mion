@@ -4,11 +4,12 @@
 import {expect} from 'vitest';
 import type {FormatTransformCase} from '../suites/format-transform/types.ts';
 
-/** Drives a format-transform case: builds the transform fn and asserts each
- *  input maps to its expected output (identity for non-transforming formats). **/
+/** Runs each pair through the live rewrite and through parse: both must give the same value. **/
 export function assertFormatTransform(c: FormatTransformCase): void {
   const transform = c.formatTransform();
-  c.getCases().forEach(({input, expected}, i) => {
+  const parse = c.parse();
+  c.getCases().forEach(({input, expected, wire}, i) => {
+    expect(parse(wire ?? input), `${c.title}: case[${i}] parse output`).toEqual(expected);
     expect(transform(input), `${c.title}: case[${i}] transform output`).toEqual(expected);
   });
 }

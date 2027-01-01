@@ -72,7 +72,7 @@ change touched, review its report against the code, and commit it as its own com
 5. Client: it checks a rewritten copy and never changes the caller's params. It sends the value as written when that is
    valid, else the rewritten copy, as the encoder cannot place an invalid value in a union.
 6. Returns are never rewritten: with `validateServerResponses` the client decodes and validates them.
-7. Waiting for the owner: remove the public `createFormatTransformFn`. The function stays inside for mocks, listed errors,
+7. The public `createFormatTransformFn` is removed (owner, 2027-01-01). The function stays inside for mocks, listed errors,
    mapped params and the client.
 
 Limits, to document:

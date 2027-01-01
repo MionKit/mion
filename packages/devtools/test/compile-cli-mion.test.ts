@@ -201,7 +201,7 @@ describe('mion compile — a pure fn that imports another pure fn id', () => {
 const API_ROUTER_DTS = `declare module '@mionjs/router' {
   import type {InjectBuildVersion} from '@mionjs/run-types';
   type Handler = (...args: any[]) => any;
-  type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+  type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
   export type PublicApi<R> = {
     [K in keyof R]: R[K] extends {type: infer T; handler: infer H extends Handler}
       ? {type: T; handler: H; options: Opts; types?: {params: Parameters<H>; return: Awaited<ReturnType<H>>; headers: never; isAsync: false}}

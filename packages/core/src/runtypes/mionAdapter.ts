@@ -20,6 +20,7 @@ import type {
   JitCompiledFunctions,
   JitFunctionsHashes,
   JsonEncodeFn,
+  ParamsJitFunctions,
   ParserStrategy,
   PureFnsDataCache,
 } from '../types/general.types.ts';
@@ -107,7 +108,7 @@ export interface RtMethodReflection {
   paramsWireLength?: number;
   /** Per optional param slot, the value a missing one is written as in JSON (see `RunType.absent`). */
   paramsAbsent?: ParamsAbsentMarkers;
-  paramsJitFns: JitCompiledFunctions;
+  paramsJitFns: ParamsJitFunctions;
   returnJitFns: JitCompiledFunctions;
   paramsJitHash: string;
   returnJitHash: string;
@@ -214,8 +215,31 @@ function strategyFromFamilies(fns: Partial<Record<FnHashKey, unknown>>, label: s
   return matched[0];
 }
 
-/** Builds JitCompiledFunctions from one injected marker payload. */
+/** Builds the fn set of a return from its injected marker payload. */
 export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: string): JitCompiledFunctions {
+  return readFnSet(injected, typeId, label).jitFns;
+}
+
+/** Builds the fn set of params: that of a return, plus the parse and the rewrite. */
+export function buildParamsJitFnsFromMarker(injected: unknown, typeId: string, label: string): ParamsJitFunctions {
+  const {jitFns, fns, row, hashes} = readFnSet(injected, typeId, label);
+  if (fns[row.parse] === undefined)
+    throw new Error(
+      `RunTypes: incomplete compiled-fn payload for '${label}' (got ${Object.keys(fns).length} entries; ${jitFns.json.strategy} ` +
+        `needs ${row.parse} beside ${row.decode}). ` +
+        `Rebuild with a matching @mionjs/devtools + RunTypes version.`
+    );
+  const parse = getRTFunction<'parseClone'>(fns[row.parse], identity as never);
+  if (fns.formatTransform !== undefined) getRTFunction<'formatTransform'>(fns.formatTransform);
+  const formatTransform = getRTUtils().getRT(hashes.formatTransform);
+  return {
+    ...jitFns,
+    json: {...jitFns.json, parse: resolveFn(parse as AnyFn, row.parse, label, hashes.parse)},
+    ...(formatTransform && !formatTransform.isNoop ? {formatTransform} : {}),
+  } as ParamsJitFunctions;
+}
+
+function readFnSet(injected: unknown, typeId: string, label: string) {
   if (!isInjectedFnsArray(injected))
     throw new Error(
       `RunTypes: no compiled type functions injected for '${label}'. ` +
@@ -231,33 +255,22 @@ export function buildJitFnsFromMarker(injected: unknown, typeId: string, label: 
         `needs ${row.validationErrors} beside ${row.validate}). ` +
         `Rebuild with a matching @mionjs/devtools + RunTypes version.`
     );
-  if (fns[row.parse] === undefined)
-    throw new Error(
-      `RunTypes: incomplete compiled-fn payload for '${label}' (got ${injected.length} entries; ${strategy} ` +
-        `needs ${row.parse} beside ${row.decode}). ` +
-        `Rebuild with a matching @mionjs/devtools + RunTypes version.`
-    );
   const isType = getRTFunction<'validate'>(fns[row.validate], alwaysTrue);
   const typeErrors = getRTFunction<'validationErrors'>(fns[row.validationErrors], noErrors);
   const encode = getRTFunction<'prepareForJsonMutate'>(fns[row.encode], identity as JsonEncodeFn);
   const decode = getRTFunction<'restoreFromJsonMutate'>(fns[row.decode], identity as never);
-  const parse = getRTFunction<'parseClone'>(fns[row.parse], identity as never);
-  if (fns.formatTransform !== undefined) getRTFunction<'formatTransform'>(fns.formatTransform);
   // getRTFunction above registered the tuples in the RT cache, so getJitFnHashes resolves them.
   const hashes: JitFunctionsHashes = getJitFnHashes(typeId, strategy);
-  const utl = getRTUtils();
-  const formatTransformEntry = hashes.formatTransform ? utl.getRT(hashes.formatTransform) : undefined;
-  return {
+  const jitFns = {
     isType: resolveFn(isType as AnyFn, 'isType', label, hashes.isType),
     typeErrors: resolveFn(typeErrors as AnyFn, 'typeErrors', label, hashes.typeErrors) as JitCompiledFunctions['typeErrors'],
     json: {
       strategy,
       encode: resolveFn(encode as AnyFn, row.encode, label, hashes.encode),
       decode: resolveFn(decode as AnyFn, row.decode, label, hashes.decode),
-      parse: resolveFn(parse as AnyFn, row.parse, label, hashes.parse),
     },
-    ...(formatTransformEntry && !formatTransformEntry.isNoop ? {formatTransform: formatTransformEntry} : {}),
   } as JitCompiledFunctions;
+  return {jitFns, fns, row, hashes};
 }
 
 /** Registers the injected InjectRunTypeId handle and returns its stable type id string. */
@@ -355,7 +368,7 @@ export function getReflectionFromMarkers(
   const paramsRunType = resolveInjectedRunType(rtFns.paramsId);
   const params = getParamsFromRunType(paramsRunType);
   const paramsArity = params.length;
-  const paramsJitFns = buildJitFnsFromMarker(rtFns.paramsFns, paramsTypeId, `${methodId}#params`);
+  const paramsJitFns = buildParamsJitFnsFromMarker(rtFns.paramsFns, paramsTypeId, `${methodId}#params`);
   const returnJitFns = buildJitFnsFromMarker(rtFns.returnFns, returnTypeId, `${methodId}#return`);
   const reflection: RtMethodReflection = {
     paramsCount: paramsArity,

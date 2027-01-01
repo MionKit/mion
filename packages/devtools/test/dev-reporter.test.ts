@@ -150,7 +150,7 @@ const CLIENT_DTS = `declare module '@mionjs/client' {
   export function setApiBundled(): void;
 }
 `;
-const API_TS = `type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+const API_TS = `type RouteOpts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
 export type Api = {
   users: {
     getById: {type: 1; handler: (id: number) => Promise<{id: number}>; options: RouteOpts; types?: {params: [id: number]; return: {id: number}; headers: never; isAsync: true}};

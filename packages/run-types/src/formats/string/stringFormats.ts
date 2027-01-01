@@ -107,13 +107,12 @@ export interface DisallowedValuesParam {
 // ─────────────────────────── Transforms ────────────────────────────
 //
 // A format's value REWRITE lives under ONE `transform` key in its params, so a reader can tell which
-// part checks the value and which part changes it. It is applied only by `createFormatTransformFn<T>`
-// and mion's `sanitizeParams` lane, never by validate / parse / encode / decode. The wrapper type
-// `Transform<T, P>` below is the other spelling of the same key.
+// part checks the value and which part changes it. Parse applies it before it checks the format; validate,
+// encode and decode never do. The wrapper type `Transform<T, P>` below is the other spelling of the same key.
 
 /** The rewrites every string-family format may declare, applied in this order: replace, replaceAll,
- *  trim, lowercase, uppercase, capitalize. The replacements go first so a second pass (mion sanitizes
- *  on the client AND the server) finds nothing left to trim. **/
+ *  trim, lowercase, uppercase, capitalize. The replacements go first so a second pass (a client, then
+ *  the server) finds nothing left to trim. **/
 export interface StringTransformParams {
   trim?: boolean;
   lowercase?: boolean;
@@ -170,7 +169,7 @@ export interface StringParams {
   // keywords, there is no separate content FORMAT.
   contentEncoding?: 'base64' | 'base32' | 'base16';
   contentMediaType?: 'application/json';
-  // Applied only by `createFormatTransformFn<T>` and mion's `sanitizeParams`, NOT by validate.
+  // Applied by parse, NOT by validate.
   transform?: StringTransformParams;
 }
 
@@ -799,8 +798,7 @@ export function jsonContentBase64<const P extends Override<StringParams>>(
 export function jsonContentBase64(formatParamsOrId?: unknown, id?: unknown): unknown {
   return presetFormat('stringFormat', formatParamsOrId, id);
 }
-/** Lowercase string (`Lowercase`). The rewrite is applied only by `createFormatTransformFn` and mion's
- *  `sanitizeParams`; validate accepts any case. **/
+/** Lowercase string (`Lowercase`). Parse applies the rewrite; validate accepts any case. **/
 export function lowercase(
   id?: InjectRunTypeId<PresetFormat<'stringFormat', {transform: {lowercase: true}}>>
 ): RunType<PresetFormat<'stringFormat', {transform: {lowercase: true}}>>;
