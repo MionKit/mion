@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-31
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-31
 ## Size
 
 `complex`: one check, but it runs for every type, and the types it changes get another id. Breaking for them.
+
+Final: `complex`. One function decides; the rest is tests.
 
 ## Order
 
@@ -71,4 +74,5 @@ Decided at approval:
 
 Ids of the real types pinned; own class and interface, generic and not, for every name; two own `Map` classes in one
 union; a module that adds members to the global `Map`; an own `.d.ts` with a module-level `class Map`; own types alone,
-in a list, a record and a union beside the real one, in every family; schema, mock bounds and typed output with an own `Date`.
+in a list, a record and a union beside the real one, in validate, JSON, mocks and the JSON schema, on Node and in a scriptc
+build; the converter and the brand stripper. Output of the whole corpus is byte for byte the same as before.
