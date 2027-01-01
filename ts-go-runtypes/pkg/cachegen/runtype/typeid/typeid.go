@@ -1238,7 +1238,7 @@ func (computer *Computer) enumKey(tsType *checker.Type) string {
 	return key
 }
 
-// RefusedMembers lists the members without a value to check, by the EnumKey of each enum met.
+// RefusedMembers is keyed by EnumKey.
 func (computer *Computer) RefusedMembers() map[string][]EnumMember { return computer.refusedMembers }
 
 // EnumKey spells the name + sorted members so differently shaped enums get different ids.

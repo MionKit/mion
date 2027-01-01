@@ -59,7 +59,7 @@ func TestEnumMemberWithoutAValue_Refused(t *testing.T) {
 	}
 }
 
-// A whole enum keeps its name: the build, not the converter, reports it.
+// The build, not the converter, reports it.
 func TestEnumWithoutValues_KeepsItsName(t *testing.T) {
 	source := "enum Lost {A = 'a'.length, B = 'bb'.length}\nexport type Chosen = {pick: Lost};\n"
 	if builderForm := convertAndCheckIDs(t, source, convert.TargetBuilders); !strings.Contains(builderForm, "getRunType<Lost>()") {

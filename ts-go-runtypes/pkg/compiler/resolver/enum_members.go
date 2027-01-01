@@ -11,7 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
 
-// enumsWithoutValues reports each enum member without a value that a function of root reads, once per member. The caller sets Site.
+// enumsWithoutValues reports each enum member without a value that a function of root reads; the caller sets Site.
 // Two enums of one shape share a node, so a problem can have a place in each of their files.
 func enumsWithoutValues(root *reflection.RunType, refTable map[string]*reflection.RunType, refused map[string][]typeid.EnumMember) []*diagnostics.Diagnostic {
 	if len(refused) == 0 {
