@@ -319,6 +319,6 @@
     "scope": "scriptc",
     "why": "scriptc holds `Uppercase<string>` as an untyped value, so the `Map<string, T>` a mock or a decoder builds does not cast to the user's `Map<Uppercase<string>, T>`. Nothing works around it: the type is the same as `string` to mion.",
     "pins": ["scripts/core/scriptc-suites.mjs:features/textTypes"],
-    "guide": "A case type over an open text (`Uppercase<string>`) is not a string to scriptc: a `Map` or `Set` of one throws when a generated function returns it, and `code.length` does not build (`SC2020`)."
+    "guide": "A case type with no fixed text (`Uppercase<string>`) is not a string to scriptc: a `Map` or `Set` of one throws when a generated function returns it, and `.length` on one does not build (`SC2020`)."
   }
 ]
