@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-26
 ---
 
@@ -13,10 +14,12 @@ created: 2026-12-26
 `complex`: the compiler learns to read these types as text, which is small, but the JSON of some of them changes, and
 that is a breaking change.
 
+Final size: `complex`, as sized.
+
 ## Order
 
 Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
-Build it after the update to scriptc 0.6.1 and before that release.
+Build it before that release.
 
 ## Intent
 
@@ -49,8 +52,8 @@ number, `false` or `null`.
   kept, and the result is `unknown` too.
 - A comment in the validation suites leaves these types out on purpose: it calls "any uppercase string" a rule about
   the value, not a type check. That explains the case not being checked. It does not explain accepting `5`.
-- mion has formats for the case (`TF.Uppercase`, `TF.Lowercase`, `TF.Capitalize`), which check and change it. A user
-  who wants the rule checked can use them today.
+- mion has formats for the case (`TF.Uppercase`, `TF.Lowercase`, `TF.Capitalize`). They change it with a transform;
+  a validator of them accepts a text in the wrong case too.
 - **The JSON changes for some types.** `unknown` and text do not take the same place in a union, and compact JSON
   writes an object with an `unknown` property as an object, not a list. Both reproduced:
 
@@ -87,14 +90,18 @@ on the whole text or the first letter. The rule could reuse what the case format
 
 ## Limits
 
-- `'ab'` still passes `Uppercase<string>`, and joined templates check that the value is a text, not the
-  patterns.
+- `'ab'` still passes `Uppercase<string>`, and two joined templates check that the value is a text, not the patterns.
+- One template beside case types keeps its pattern: `` Uppercase<string> & `A${string}` `` refuses `'zz'`.
+- Two text key rules in one object: only the first written is used. With `[k: Uppercase<string>]: number` before
+  `[k: string]: number | string`, the right value `{ab: 'x'}` is refused. It is as with two branded string keys.
+- scriptc holds `Uppercase<string>` as an untyped value: a mock or a decoder of `Map<Uppercase<string>, T>` throws in a
+  native program (`case-type-untyped` in `scriptc_workarounds.json`).
 - `` `x-${Uppercase<string>}` `` still takes any case after `x-`, and `` Uppercase<`a${string}`> `` after the `A`.
 
 ## Docs
 
 The page on string formats, existing section on the text formats: one line that `Uppercase<string>` is checked as a
-text only, and that `TF.Uppercase` checks the case.
+text only, and that `TF.Uppercase` changes the case without checking it.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
 change touched, review its report against the code, and commit it as its own commit.
@@ -107,3 +114,26 @@ change touched, review its report against the code, and commit it as its own com
 - The release notes name the JSON change.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: one PR for the text types (approved 2027-01-01)
+
+Built together with "A branded template is lost inside another type": same functions, one id change.
+
+1. First commit: main's ids of every type that must not move (`resolver/kept_ids_test.go`).
+2. `TextBase` is the text base of an intersection, for the id and the node: one template is kept, any other mix of
+   templates and case types is `string`. `Uppercase<string> & {__brand: 'x'}` keeps its text base.
+3. The four case types over an open text are `string`.
+4. `Readable`, at the entry of both walks, gives the type mion reads another one as: a template without the brands of its
+   placeholders, built by TypeScript itself, and the source of a mapped type over a branded primitive.
+5. Two templates: no pattern is kept. The one kept would follow the written order, so equal types would get two ids.
+
+## JSON that changed
+
+| type | before | after |
+| --- | --- | --- |
+| `Uppercase<string> \| Date`, `'AB'` and a date | `[1,"AB"]`, `[0,"1970…"]` | `[0,"AB"]`, `[1,"1970…"]` |
+| two joined templates `\| Date` | same change | same change |
+| `{c: Uppercase<string>; d: Date}`, compact | `{"c":"AB","d":"1970…"}` | `["AB","1970…"]` |
+| `{c?: Uppercase<string>; d: Date}`, compact, no `c` | `{"d":"1970…"}` | `[0,"1970…"]` |
+| `Uppercase<string> \| {at: Date}`, `'AB'` and an object | each with a member index | `"AB"`, `{"at":"1970…"}` |
+| `Partial<Id> \| Date`, a date | `"1970…"` | `[1,"1970…"]` |

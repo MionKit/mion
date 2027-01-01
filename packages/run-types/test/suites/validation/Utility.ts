@@ -1136,16 +1136,48 @@ export const UTILITY = {
     ],
   },
 
-  // String-mapping utilities (Uppercase / Lowercase / Capitalize /
-  // Uncapitalize) are intentionally not covered here. They work as
-  // pure type-system literal mappings (`Uppercase<'foo'>` resolves
-  // to `'FOO'` and validates via the existing literal-equality
-  // check) but the CONSTRAINT form — "is this any uppercase
-  // string" — is a value-shape predicate, not a type check, and
-  // lives in the future validation-constraints library alongside
-  // the number brand types (int / uint8 / Range<a, b> / etc.).
-  // The reference utility/string.spec.ts is `.skip()`'d for the
-  // same reason.
+  string_mapping: {
+    title: 'Uppercase<string>',
+    description: 'A case type over an open text is checked as a text.',
+    validateNotes: ['Only the type of the value is checked: a text in the wrong case passes.'],
+    validate: () => createValidateFn<Uppercase<string>>(),
+    standardSchema: () => createStandardSchema<Uppercase<string>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Uppercase<string>>>(),
+    validateSchema: () => createValidateFn(TF.string()),
+    deserializeValidate: () => deserializeValidate<Uppercase<string>>(),
+    validateReflect: () => {
+      const v = 'AB' as Uppercase<string>;
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v = 'AB' as Uppercase<string>;
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Uppercase<string>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Uppercase<string>>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(TF.string()),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Uppercase<string>>(),
+    getValidationErrorsReflect: () => {
+      const v = 'AB' as Uppercase<string>;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v = 'AB' as Uppercase<string>;
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Uppercase<string>>(),
+    mockTypeReflect: () => {
+      const v = 'AB' as Uppercase<string>;
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({valid: ['AB', 'ab', ''], invalid: [5, null, undefined, {}]}),
+    getExpectedErrors: () => [
+      [{path: [], expected: 'string'}],
+      [{path: [], expected: 'string'}],
+      [{path: [], expected: 'string'}],
+      [{path: [], expected: 'string'}],
+    ],
+  },
 
   intersection_with_required_override: {
     title: 'Intersection override',

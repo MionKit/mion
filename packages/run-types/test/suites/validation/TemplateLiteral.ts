@@ -11,6 +11,8 @@ interface BrandedHolder {
   state: (`id-${string}` & {readonly __brand: 'Id'}) | 'none';
 }
 
+type BrandedPlaceholder = `x-${`id-${string}` & {readonly __brand: 'Id'}}`;
+
 type BrandedRecord = Record<`id-${string}` & {readonly __brand: 'Id'}, number>;
 
 export const TEMPLATE_LITERAL = {
@@ -481,6 +483,51 @@ export const TEMPLATE_LITERAL = {
       return createMockDataFn(v);
     },
     getSamples: (): ValidationSamples => ({valid: ['id-', 'id-1'], invalid: ['zz', '', 5, null, undefined, {__brand: 'Id'}]}),
+    getExpectedErrors: () => [
+      [{path: [], expected: 'templateLiteral'}],
+      [{path: [], expected: 'templateLiteral'}],
+      [{path: [], expected: 'templateLiteral'}],
+      [{path: [], expected: 'templateLiteral'}],
+      [{path: [], expected: 'templateLiteral'}],
+      [{path: [], expected: 'templateLiteral'}],
+    ],
+  },
+
+  template_literal_branded_placeholder: {
+    title: 'Branded placeholder',
+    description: 'A branded template inside another one is checked with its own pattern.',
+    validateNotes: ['The brand is type only: the placeholder reads as `id-${string}`.'],
+    validate: () => createValidateFn<BrandedPlaceholder>(),
+    standardSchema: () => createStandardSchema<BrandedPlaceholder>(),
+    validateDataOnly: () => createValidateFn<DataOnly<BrandedPlaceholder>>(),
+    validateSchema: () => createValidateFn(RT.templateLiteral(['x-id-', TF.string()])),
+    deserializeValidate: () => deserializeValidate<BrandedPlaceholder>(),
+    validateReflect: () => {
+      const v = 'x-id-1' as BrandedPlaceholder;
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v = 'x-id-1' as BrandedPlaceholder;
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<BrandedPlaceholder>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<BrandedPlaceholder>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.templateLiteral(['x-id-', TF.string()])),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<BrandedPlaceholder>(),
+    getValidationErrorsReflect: () => {
+      const v = 'x-id-1' as BrandedPlaceholder;
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v = 'x-id-1' as BrandedPlaceholder;
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<BrandedPlaceholder>(),
+    mockTypeReflect: () => {
+      const v = 'x-id-1' as BrandedPlaceholder;
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({valid: ['x-id-', 'x-id-1'], invalid: ['x-zz', 'id-1', '', 5, null, undefined]}),
     getExpectedErrors: () => [
       [{path: [], expected: 'templateLiteral'}],
       [{path: [], expected: 'templateLiteral'}],

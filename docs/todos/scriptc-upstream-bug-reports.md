@@ -6,7 +6,7 @@ status: ready
 created: 2026-12-11
 ---
 
-# scriptc: report twenty-nine compiler bugs upstream
+# scriptc: report thirty compiler bugs upstream
 
 ## Size
 
@@ -14,11 +14,11 @@ medium: one entry per bug in the workaround registry, each a repro run and an up
 
 ## Why
 
-The registry (`ts-go-runtypes/pkg/target/scriptc_workarounds.json`) has twenty-nine bugs with a number, each with a
+The registry (`ts-go-runtypes/pkg/target/scriptc_workarounds.json`) has thirty bugs with a number, each with a
 repro in `ts-go-runtypes/pkg/target/testdata/scriptc-bugs/NN-<id>.ts`. All were run on scriptc 0.6.1, 2026-12-30:
 
 - **Fixed by 0.6.1, not to report:** 1, 3, 15, 18. Their workarounds go with the update of our scriptc version.
-- **The same on 0.6.1:** the other twenty-five. Nothing is filed upstream yet.
+- **The same on 0.6.1:** the other twenty-six. Nothing is filed upstream yet.
 - **Four new ones**, with no entry and no repro file yet (below).
 
 ## Task
@@ -37,7 +37,7 @@ registry and contracts tests (`pkg/target/registry_test.go`,
 | group                                             | bugs                                                                      |
 | ------------------------------------------------- | ------------------------------------------------------------------------- |
 | A. wrong result or crash, and the build says nothing | 31, lost default (new), value that points at itself (new), 16, 4, 17, 37, 38 |
-| B. a cast throws on a good value                  | 33, 36, 9, 32                                                             |
+| B. a cast throws on a good value                  | 33, 36, 9, 32, 42                                                         |
 | C. a type is refused                              | 13, 21, 7, 6 (as a pull request), 2, 10, 5, 35, `URL[]` (new), `Temporal` (new) |
 | D. an operation is refused                        | 14, 11, 12, 20, 19, 8                                                     |
 | E. slow code for no reason                        | 30                                                                        |

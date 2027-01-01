@@ -67,7 +67,7 @@ The last row also happens with `A | B` directly: the client writes `{"at":[1,"19
   fix. That fix does not help here.
 - It needs another load order: seen with `files: ["src/main.ts"]` in both projects, not with `include: ["src"]` in both.
 - Owner, 2026-12-31: **option a** below, one fixed order taken from the members' content. The JSON format changes
-  once: this change, the texts read as `unknown` today (`Uppercase<string>`), and a union member with an `unknown`
+  once: this change, the case types (`Uppercase<string>`) read as text, and a union member with an `unknown`
   property ship in the same release.
 
 ## Direction
