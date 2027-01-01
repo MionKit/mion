@@ -59,6 +59,11 @@ func TestUnionOrder_SameFromEveryEntry(t *testing.T) {
 				"interface C {u?: U; c: bigint}\ninterface D {u?: U; c: string; y: bigint}\ntype V = C | D;\n",
 			[]string{"U", "V", "A", "B", "C", "D"},
 		},
+		"members with a base interface and alias arguments that hold the union": {
+			"interface Base<X> {up?: X; at?: U}\ninterface Empty<X> extends Base<X> {}\ntype Names<X> = {names: keyof X; v?: U};\n" +
+				"interface A extends Empty<B[]> {next?: U; a: Date}\ninterface B extends Base<Names<A>> {next?: U; a: string; z: Date}\ntype U = A | B | Names<A>;\n",
+			[]string{"U", "A", "B", "Names<A>", "Names<B>", "Empty<U>", "Base<Names<A>>"},
+		},
 		"a discriminated union of its own members": {
 			"interface A {kind: 'a'; next?: U}\ninterface B {kind: 'b'; next: U[]}\ntype U = A | B;\n",
 			[]string{"U", "A", "B"},
