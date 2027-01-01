@@ -1,16 +1,18 @@
 ---
 type: fix
 spec: guidelines
-size: medium
-status: ready
+size: complex
+status: done
 created: 2027-01-01
+final-size: small
 ---
 
 # A function built from a value typed `never` accepts anything
 
 ## Size
 
-`medium`: one reading of the inferred type, and a changed message. Breaking for calls of this kind.
+`complex`: first sized `medium`, as one reading of the inferred type and a changed message. Raised because it is breaking.
+Final: small, one condition in the scan.
 
 ## Order
 
@@ -47,3 +49,10 @@ None.
 - Both call shapes give the same function and the same message, for the clash and for plain `never`, or the plan says why
   not and the message names the real cause.
 - The simplify-comments pass ran on every touched source file, as its own commit.
+
+## Plan: a value typed as a clash (approved 2027-01-01)
+
+TypeScript infers `unknown` for the type argument when the value is `never`. The scan then reads the type of the value
+itself. It did so for plain `never` already, which was right on `main`, but not for a clash, which TypeScript also reduces
+to `never`. Both now take the same path, so both call shapes give the same id, function and message. `Clash | string` is
+plain `string`, with no message. Tests: `TestNoValue_ValueAlone`, and "a value typed as a clash" in `neverMember.test.ts`.
