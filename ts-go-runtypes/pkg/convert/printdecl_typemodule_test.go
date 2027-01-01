@@ -280,8 +280,9 @@ export type Small = {[k: number]: string; [k: TF.Int8]: 'a'};
 export type Both = {[k: number]: string; [k: Code]: string; [k: string]: string};
 export type Alone = Record<Code, number>;
 export type Beside = {at: Date; [k: Code]: Date};
+export type Mixed = {at: string; [k: Code]: Date};
 export type Apart = {[k: number]: 'a'; [k: string]: string};
-`, "Text", "Dates", "Branded", "Numbers", "Small", "Both", "Apart", "Alone", "Beside")
+`, "Text", "Dates", "Branded", "Numbers", "Small", "Both", "Apart", "Alone", "Beside", "Mixed")
 	for name, want := range map[string]string{
 		"Text":    "{[key: string]: number}",
 		"Dates":   "{readonly [key: string]: Date}",
@@ -291,6 +292,7 @@ export type Apart = {[k: number]: 'a'; [k: string]: string};
 		"Both":    "{[key: number]: string; [key: string]: string}",
 		"Alone":   "Record<string, number>",
 		"Beside":  "{at: Date; [key: string]: Date}",
+		"Mixed":   "{at: string; [key: string]: Date | string}",
 		"Apart":   "{[key: number]: 'a'; [key: string]: string}",
 	} {
 		if got := modules[roots[name]]; got != want {

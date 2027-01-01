@@ -106,8 +106,7 @@ func IsPlainStringKey(key *reflection.RunType) bool {
 
 var stringKey = &reflection.RunType{Kind: reflection.KindString}
 
-// WidenCheckedKeys prints template-literal, formatted and branded keys as `string`: a JSON key is any string, validation
-// checks it.
+// WidenCheckedKeys prints template, format and brand keys as `string`: a JSON key is any string, validation checks it.
 func (shape *Shape) WidenCheckedKeys() {
 	widened := false
 	for i, index := range shape.Indexes {
@@ -117,8 +116,7 @@ func (shape *Shape) WidenCheckedKeys() {
 		node := *index.Node
 		node.Index = stringKey
 		shape.Indexes[i].Node, shape.Indexes[i].Key = &node, stringKey
-		// A brand checks nothing, so TypeScript read the fields against the same key.
-		widened = widened || index.Key.Kind == reflection.KindTemplateLiteral || index.Key.FormatAnnotation != nil
+		widened = true
 	}
 	if !widened {
 		return
@@ -127,8 +125,7 @@ func (shape *Shape) WidenCheckedKeys() {
 	shape.collectFieldValues()
 }
 
-// MergeRepeatedKeys prints two index signatures of one key as one: TypeScript refuses the second.
-// A brand asks nothing of a key, so `string & Brand` beside `string` prints `string` twice.
+// MergeRepeatedKeys prints each key once, as TypeScript refuses a repeat: `string & Brand` prints `string` too.
 func (shape *Shape) MergeRepeatedKeys() {
 	seen := map[reflection.ReflectionKind]bool{}
 	for _, index := range shape.Indexes {
@@ -334,8 +331,7 @@ func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string,
 	return texts, nil
 }
 
-// widenedIndexTexts prints each key once, with the union of its values, readonly only when every one is.
-// A string key joins every index's and field's value.
+// widenedIndexTexts prints each key once, readonly if every one is; a string key takes every index's and field's value.
 func widenedIndexTexts(w *Walk, shape Shape) ([]string, error) {
 	type printedKey struct {
 		text     string
