@@ -252,6 +252,13 @@ function memberRead(value: unknown): string {
   return `text:${value as string}`;
 }
 
+type OptionalPair = [number, number?, (string | null)?];
+type PairAnswer = {got: string; pair: OptionalPair};
+
+function pairAnswer(pair: OptionalPair): PairAnswer {
+  return {got: `${pair[1]},${pair[2]}`, pair};
+}
+
 function placedText(when: {at: Date}, slot: [string, ...Date[]]): string {
   return `${when.at.toISOString()}|${slot[0]}:[${slot
     .slice(1)
@@ -580,6 +587,10 @@ const routes = {
     restUnknown: route((_ctx, first: number, ...items: unknown[]): string => `${first}:${JSON.stringify(items)}`),
     restCompact: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'compact'}),
     restMutate: route((_ctx, first: number, ...rest: string[]): string => `${first}:[${rest.join(',')}]`, {parser: 'mutate'}),
+    // an optional slot in a param and in the answer, in every parser
+    pairClone: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair)),
+    pairMutate: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair), {parser: 'mutate'}),
+    pairCompact: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair), {parser: 'compact'}),
     // batch targets: a mapped param whose type cannot hold the `null` placeholder, next to params that need encoding
     when: route((_ctx, iso: string): {at: Date} => ({at: new Date(iso)})),
     placed: route((_ctx, when: {at: Date}, slot: [string, ...Date[]]): string => placedText(when, slot)),

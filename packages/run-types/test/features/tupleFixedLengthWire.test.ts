@@ -160,12 +160,12 @@ describe('the absent marker is picked per slot from its type', () => {
     expect(createJsonEncoderFn<NumOrStr>()([1])).toBe('[1,null]');
   });
 
-  it('a slot that can hold all three uses null, so a present null reads back as missing', () => {
+  it('a slot that can hold all three uses null, so a missing item reads back as the null it holds', () => {
     const encode = createJsonEncoderFn<AllThree>();
     const decode = createJsonDecoderFn<AllThree>();
     expect(encode(['a'])).toBe('["a",null]');
     expect(encode(['a', null])).toBe('["a",null]');
-    expect(decode('["a",null]')).toStrictEqual(['a', undefined]);
+    expect(decode('["a",null]')).toStrictEqual(['a', null]);
     expect(decode('["a",false]')).toStrictEqual(['a', false]);
   });
 

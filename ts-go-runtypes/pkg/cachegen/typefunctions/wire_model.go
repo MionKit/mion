@@ -662,6 +662,8 @@ type wireTupleSlot struct {
 	Reshaped bool
 	// Absent is what a missing optional item is on the wire: the absent marker (fixed) or `null` (short).
 	Absent string
+	// RestoresAbsent: Absent reads back as `undefined`; false when it is a `null` the slot's type holds, which stays.
+	RestoresAbsent bool
 	// BatchNull: at a fixed root, the slot also takes the batch `null` placeholder (its type cannot hold null).
 	BatchNull bool
 }
@@ -838,6 +840,7 @@ func wireTupleSlotOf(member *reflection.RunType, fixed bool, ctx *EmitContext) w
 		if fixed {
 			slot.Absent = absentMarkerOf(member.Child, ctx)
 		}
+		slot.RestoresAbsent = slot.Absent != "null" || !acceptsNull(member.Child, ctx)
 	}
 	slot.BatchNull = fixed && !acceptsNull(member.Child, ctx)
 	return slot

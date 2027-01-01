@@ -271,6 +271,7 @@ const SUITES = [
   {name: 'features/mockIndexKeys', noCompile: 0, noRun: 0, solo: true}, // record-union-literal-as-unknown
   {name: 'features/mockKeyRules', noCompile: 0, noRun: 0},
   {name: 'features/objectRuleValues', noCompile: 0, noRun: 0},
+  {name: 'features/optionalTupleSlot', noCompile: 0, noRun: 0},
   {name: 'features/mockNestedCollections', noCompile: 0, noRun: 3},
   {name: 'features/mockNestedTransform', noCompile: 0, noRun: 0},
   {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
@@ -354,6 +355,7 @@ const SUITES = [
 const FIXED_TUPLES_SUITES = [
   {name: 'features/tupleFixedLengthWire', noCompile: 0, noRun: 4},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
+  {name: 'features/optionalTupleSlot', noCompile: 0, noRun: 0},
   {name: 'features/tupleWireModes', noCompile: 0, noRun: 1},
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0},
   {name: 'features/jsonDecodeArrayGuard', noCompile: 0, noRun: 1},

@@ -106,10 +106,10 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
       return out;
     }
     case 'tuple': {
-      // the optional tail stops at a random item; rest items follow only a full fixed part
+      // the optional tail stops at a random item, and can hold `undefined` before it; rest items follow only a full fixed part
       const optionalFrom = shape.optionalFrom ?? shape.elems.length;
       const length = optionalFrom + int(shape.elems.length - optionalFrom + 1);
-      const out = shape.elems.slice(0, length).map((s) => valueOf(s, ctx));
+      const out = shape.elems.slice(0, length).map((s, i) => (i >= optionalFrom && int(4) === 0 ? undefined : valueOf(s, ctx)));
       if (shape.rest && length === shape.elems.length) for (let i = 0, n = int(4); i < n; i++) out.push(valueOf(shape.rest, ctx));
       return out;
     }

@@ -83,3 +83,22 @@ change touched, review its report against the code, and commit it as its own com
 - Code of tuples with no optional slot is unchanged.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: one rule for the optional slot (approved 2026-12-31)
+
+One answer on the wire model, read by every decoder and by parse:
+
+```go
+slot.RestoresAbsent = slot.Absent != "null" || !acceptsNull(member.Child, ctx)
+```
+
+- True: the stand-in (`null`, or with `fixedTuples` the first free one) reads back as `undefined`. False: the slot holds
+  `null`, which stays, with `fixedTuples` too.
+- The clone, mutate and compact decoders and parse read it. The typed readers report the change, so their code is no
+  longer dropped as "nothing to do", which was the bug.
+- A union member with such a slot is rebuilt where the JSON is read as is, like a member with a dropped `any` key. What
+  the encoders write does not change.
+- Tests: every row above and unions, nested tuples and lists, each strategy, both wire modes, both call shapes, JavaScript
+  and scriptc; a param and a returned tuple through the router and client in each parser; the round trip fuzz draws
+  `undefined` in an optional slot and skips no tuple.
+- Disk cache version 65 (64 is taken by the scriptc 0.6.1 update).

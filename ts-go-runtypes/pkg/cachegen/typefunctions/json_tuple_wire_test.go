@@ -179,3 +179,38 @@ func TestTupleWire_OffRestDecodeChecksTheArrayOnce(t *testing.T) {
 		}
 	}
 }
+
+// The one rule every decoder and parser reads: a marker comes back as `undefined`, unless it is a `null` the slot holds.
+func TestWireTupleSlot_RestoresAbsent(t *testing.T) {
+	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
+	null := &reflection.RunType{ID: "nul", Kind: reflection.KindNull}
+	flag := &reflection.RunType{ID: "flag", Kind: reflection.KindBoolean}
+	union := func(members ...*reflection.RunType) *reflection.RunType {
+		return &reflection.RunType{Kind: reflection.KindUnion, Children: members}
+	}
+	for _, tc := range []struct {
+		name         string
+		child        *reflection.RunType
+		plain, fixed bool
+	}{
+		{"number", num, true, true},
+		{"null", null, false, true},
+		{"number or null", union(num, null), false, true},
+		{"number, boolean or null", union(num, flag, null), false, false},
+		{"unknown", &reflection.RunType{Kind: reflection.KindUnknown}, false, false},
+		{"nested null", union(num, union(flag, null)), false, false},
+	} {
+		ctx := &EmitContext{walker: &Walker{RefTable: map[string]*reflection.RunType{}}}
+		optional := &reflection.RunType{Kind: reflection.KindTupleMember, Optional: true, Child: tc.child}
+		if got := wireTupleSlotOf(optional, false, ctx).RestoresAbsent; got != tc.plain {
+			t.Errorf("%s: plain = %v, want %v", tc.name, got, tc.plain)
+		}
+		if got := wireTupleSlotOf(optional, true, ctx).RestoresAbsent; got != tc.fixed {
+			t.Errorf("%s: fixedTuples = %v, want %v", tc.name, got, tc.fixed)
+		}
+		required := &reflection.RunType{Kind: reflection.KindTupleMember, Child: tc.child}
+		if wireTupleSlotOf(required, false, ctx).RestoresAbsent || wireTupleSlotOf(required, true, ctx).RestoresAbsent {
+			t.Errorf("%s: a required slot restores nothing", tc.name)
+		}
+	}
+}

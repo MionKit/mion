@@ -1,7 +1,7 @@
 // Pins why RT-AGREE re-encodes through compact too: a loss clone and mutate share shows only against the compact wire.
 
 import {describe, it, expect} from 'vitest';
-import {checkRoundtrip, tupleNullRisk, type RoundtripViolation} from './roundtripOracle.ts';
+import {checkRoundtrip, type RoundtripViolation} from './roundtripOracle.ts';
 import type {CompiledCodecs, WiredCodec} from './roundtripHarness.ts';
 import type {GeneratedType, TypeShape} from '../core/typeGen.ts';
 
@@ -87,18 +87,34 @@ describe('tuple checks', () => {
     expect(tupleViolations(fixed, true)).toEqual([]);
   });
 
-  const tupleOf = (item: TypeShape): GeneratedType => ({decls: [], root: {kind: 'tuple', elems: [str, item], optionalFrom: 1}});
-  const nullable: TypeShape = {kind: 'union', members: [{kind: 'number'}, {kind: 'null'}]};
+  describe('a decoder that reads the wire as is', () => {
+    const pairOf = (item: TypeShape): GeneratedType => ({decls: [], root: {kind: 'tuple', elems: [str, item], optionalFrom: 1}});
+    const asIs: WiredCodec = {encode: (value) => JSON.stringify(value), decode: (wire) => JSON.parse(wire)};
 
-  it('fixedTuples: tupleNullRisk flags an optional item whose wire can be a number, null and a boolean', () => {
-    expect(tupleNullRisk(tupleOf({kind: 'unknown'}), true)).toBe(true);
-    expect(tupleNullRisk(tupleOf(nullable), true)).toBe(false);
-    // a required item never reads as missing
-    expect(tupleNullRisk({decls: [], root: {kind: 'tuple', elems: [str, {kind: 'unknown'}]}}, true)).toBe(false);
+    function readAsIs(item: TypeShape, holdsNull: boolean): string[] {
+      const out: RoundtripViolation[] = [];
+      const target = {...compiled({clone: asIs, mutate: asIs, compact: asIs}, pairOf(item), false)};
+      target.validate = (value) => holdsNull || (value as unknown[])[1] !== null;
+      checkRoundtrip(target, ['a', undefined], 1, out);
+      return out.map((violation) => violation.oracle);
+    }
+
+    it('RT-VALIDATE flags the `null` an optional item does not hold', () => {
+      expect(readAsIs({kind: 'number'}, false)).toContain('RT-VALIDATE');
+    });
+
+    it('a `null` the item holds passes', () => {
+      expect(readAsIs({kind: 'union', members: [{kind: 'number'}, {kind: 'null'}]}, true)).toEqual([]);
+    });
   });
 
-  it('without fixedTuples tupleNullRisk flags any optional item that can be null: null is its marker', () => {
-    expect(tupleNullRisk(tupleOf(nullable), false)).toBe(true);
-    expect(tupleNullRisk(tupleOf(str), false)).toBe(false);
+  it('RT-NATIVE flags a decoder that drops a `null` the item holds', () => {
+    const dropsNull: WiredCodec = {
+      encode: (value) => JSON.stringify(value),
+      decode: (wire) => (JSON.parse(wire) as unknown[]).map((item) => item ?? undefined),
+    };
+    const out: RoundtripViolation[] = [];
+    checkRoundtrip(compiled({clone: dropsNull, mutate: dropsNull, compact: dropsNull}, pairGen, false), ['a', null], 1, out);
+    expect(out.map((violation) => violation.oracle)).toContain('RT-NATIVE');
   });
 });

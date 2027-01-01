@@ -8,8 +8,8 @@
 //   RT-THROW      no lane throws an uncontrolled error on a valid value.
 //   RT-TUPLE      a tuple root's wire: with fixedTuples its fixed length (one slot per item, the rest one array);
 //                 without, the short tuple, never longer than the value and exactly as long once rest items follow.
-// compact collapses some present `null` optionals to absent (skipped via compactNullRisk), every lane does so for an
-// optional tuple item (skipped via tupleNullRisk); mutate works in place, so every lane encodes a fresh clone;
+// compact collapses some present `null` optional props to absent (skipped via compactNullRisk); no lane is skipped for
+// an optional tuple item, a `null` its type holds stays `null`; mutate works in place, so every lane encodes a fresh clone;
 // RT-NATIVE runs only on JSON-safe values (jsonRoundTripSafe).
 
 import {normalizeForComparison, deepCloneForRoundTrip} from '../../util/equalsHelpers.ts';
@@ -73,8 +73,7 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
   if (inputValid.threw) record(out, 'RT-THROW', 'all', ctx, `validate threw on the generated value: ${inputValid.threw}`, value);
   else if (!inputValid.ok) record(out, 'RT-VALIDATE', 'all', ctx, 'validate rejected the generated value', value);
 
-  // No lane tells a present `null` from absent on an optional tuple item with no free marker; compact, on a prop too.
-  if (tupleNullRisk(compiled.gen, compiled.fixedTuples)) return;
+  // Compact can not tell a present `null` from absent on an optional prop with no free marker.
   const compactExcluded = compactNullRisk(compiled.gen);
   const lanes = ALL_LANES.filter((id) => compiled.codecs[id] && !(id === 'compact' && compactExcluded));
 
@@ -300,19 +299,7 @@ const WIRE_BOOLEAN = 4;
 const WIRE_ALL = WIRE_NUMBER | WIRE_NULL | WIRE_BOOLEAN;
 
 export function compactNullRisk(gen: GeneratedType): boolean {
-  return walkRisk(gen.root, declsOf(gen), new Set(), {tuplesOnly: false, fixedTuples: true});
-}
-
-/** True when some optional tuple item loses a present null, in every strategy: without fixedTuples, any null item. **/
-export function tupleNullRisk(gen: GeneratedType, fixedTuples: boolean): boolean {
-  return walkRisk(gen.root, declsOf(gen), new Set(), {tuplesOnly: true, fixedTuples});
-}
-
-interface RiskMode {
-  /** tuple items only, or also props (compact) **/
-  tuplesOnly: boolean;
-  /** an optional tuple item's absent marker: `null` when off, else a value its wire can not hold where one is free **/
-  fixedTuples: boolean;
+  return walkRisk(gen.root, declsOf(gen), new Set());
 }
 
 function declsOf(gen: GeneratedType): Map<string, Decl> {
@@ -346,10 +333,9 @@ function rootTuple(gen: GeneratedType): (TypeShape & {kind: 'tuple'}) | undefine
   return shape.kind === 'tuple' ? shape : undefined;
 }
 
-// True when some optional reachable from `shape` loses a present null.
-function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>, mode: RiskMode): boolean {
-  const {tuplesOnly, fixedTuples} = mode;
-  const walk = (child: TypeShape, nextSeen = seen) => walkRisk(child, decls, nextSeen, mode);
+// True when some optional prop reachable from `shape` loses a present null.
+function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>): boolean {
+  const walk = (child: TypeShape, nextSeen = seen) => walkRisk(child, decls, nextSeen);
   switch (shape.kind) {
     case 'array':
     case 'set':
@@ -358,22 +344,16 @@ function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>,
       return walk(shape.value);
     case 'map':
       return walk(shape.key) || walk(shape.value);
-    case 'tuple': {
-      const optionalFrom = shape.optionalFrom ?? shape.elems.length;
-      const slotRisk = shape.elems.some(
-        (s, i) =>
-          i >= optionalFrom && shapeCanBeNull(s, decls, seen) && (!fixedTuples || wireClasses(s, decls, seen) === WIRE_ALL)
-      );
-      return slotRisk || tupleChildren(shape).some((s) => walk(s));
-    }
+    case 'tuple':
+      return tupleChildren(shape).some((s) => walk(s));
     case 'union':
-      if (!tuplesOnly && mergedSlotsRisk(shape.members, decls, seen)) return true;
+      if (mergedSlotsRisk(shape.members, decls, seen)) return true;
       return shape.members.some((member) => walk(member));
     case 'intersection':
       return shape.members.some((s) => walk(s));
     case 'object':
       if (shape.index && walk(shape.index)) return true;
-      return propsRisk(shape.props, decls, seen, mode);
+      return propsRisk(shape.props, decls, seen);
     case 'ref': {
       if (seen.has(shape.name)) return false;
       const decl = decls.get(shape.name);
@@ -384,7 +364,7 @@ function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>,
           return walk(decl.shape, next);
         case 'interface':
         case 'class':
-          return propsRisk(decl.props, decls, next, mode);
+          return propsRisk(decl.props, decls, next);
         case 'enum':
           return false;
         default: {
@@ -423,16 +403,11 @@ function walkRisk(shape: TypeShape, decls: Map<string, Decl>, seen: Set<string>,
   }
 }
 
-function propsRisk(props: PropShape[], decls: Map<string, Decl>, seen: Set<string>, mode: RiskMode): boolean {
+function propsRisk(props: PropShape[], decls: Map<string, Decl>, seen: Set<string>): boolean {
   for (const prop of props) {
-    if (
-      !mode.tuplesOnly &&
-      prop.optional &&
-      shapeCanBeNull(prop.shape, decls, seen) &&
-      wireClasses(prop.shape, decls, seen) === WIRE_ALL
-    )
+    if (prop.optional && shapeCanBeNull(prop.shape, decls, seen) && wireClasses(prop.shape, decls, seen) === WIRE_ALL)
       return true;
-    if (walkRisk(prop.shape, decls, seen, mode)) return true; // nested optionals
+    if (walkRisk(prop.shape, decls, seen)) return true; // nested optionals
   }
   return false;
 }

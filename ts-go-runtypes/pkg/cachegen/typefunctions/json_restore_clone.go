@@ -367,6 +367,8 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		pos      *codenode.Node
 		accessor *codenode.Accessor
 		optional bool
+		// restoresAbsent is wireTupleSlot.RestoresAbsent.
+		restoresAbsent bool
 		// index is the rest loop's counter, nil for any other slot.
 		index     *codenode.Accessor
 		restEnd   *codenode.Node
@@ -401,19 +403,20 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			return RTCode{Type: CodeNS}
 		}
 		restores := !childRT.IsEmpty()
-		if slot.Role == slotOptional || restores {
+		if slot.RestoresAbsent || restores {
 			anyWork = true
 		}
 		plans = append(plans, slotPlan{
-			pos:       tuple.Index(member, v),
-			accessor:  accessor,
-			optional:  slot.Role == slotOptional,
-			index:     index,
-			restEnd:   restEnd,
-			marker:    slot.Absent,
-			childCode: childRT,
-			restores:  restores,
-			local:     local,
+			pos:            tuple.Index(member, v),
+			accessor:       accessor,
+			optional:       slot.Role == slotOptional,
+			restoresAbsent: slot.RestoresAbsent,
+			index:          index,
+			restEnd:        restEnd,
+			marker:         slot.Absent,
+			childCode:      childRT,
+			restores:       restores,
+			local:          local,
 		})
 	}
 	if !anyWork {
@@ -443,9 +446,15 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			if !tuple.Fixed {
 				body.add("if(", v, ".length>", plan.pos, "){")
 			}
-			if !plan.restores {
+			switch {
+			case !plan.restores && plan.restoresAbsent:
 				body.add(result, ".push(", accessor, "==="+plan.marker+"?undefined:", accessor, ");")
-			} else {
+			case !plan.restores:
+				body.add(result, ".push(", accessor, ");")
+			case !plan.restoresAbsent:
+				body.add("{let ", plan.local, "=", accessor, ";if(", plan.local, "!==undefined){", fullStopCode(plan.childCode).Node, "}",
+					result, ".push(", plan.local, ")}")
+			default:
 				body.add("if(", accessor, "==="+plan.marker+"){", result, ".push(undefined)}else{let ", plan.local, "=", accessor,
 					";if(", plan.local, "!==undefined){", fullStopCode(plan.childCode).Node, "}", result, ".push(", plan.local, ")}")
 			}
@@ -548,8 +557,8 @@ func emitUnionRestoreFromJsonCloneLayout(rt *reflection.RunType, ctx *EmitContex
 	if len(layout.AtomicMembers) == 0 && len(layout.ObjectMembers) == 0 {
 		return RTCode{Type: CodeS}
 	}
-	// Nothing to unwrap and no object shape to rebuild.
-	if layout.atomicOnlyJsonIdentity(ctx) {
+	// Nothing to unwrap or write back, and no object shape to rebuild.
+	if layout.atomicOnlyJsonIdentity(ctx) && !layout.restoresDroppedKey(ctx) {
 		return RTCode{Type: CodeS}
 	}
 	return unionRestoreCode(ctx, v, layout, emitMergedPropsRebuild, true)
