@@ -757,7 +757,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 				diags = append(diags, diagnostic)
 			}
 		}
-		// Use locationType for untrusted brands, a `never` or a clash in optional `value?: T`, or enums flattened by inference.
+		// locationType fixes untrusted brands, a `never` or clash in optional `value?: T`, and enums flattened by inference.
 		if argZero != nil {
 			locationType := state.scanChecker.GetTypeAtLocation(argZero)
 			if locationType != nil && !builders.IsRunType(locationType, state.sess.marker) {

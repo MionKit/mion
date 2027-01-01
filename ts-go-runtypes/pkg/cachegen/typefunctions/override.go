@@ -69,8 +69,7 @@ func WritesJSON(tag, composedBy string) bool {
 	return slices.Contains([]string{"createPrepareForJsonFn", "createRestoreFromJsonFn", "createJsonSchemaFn"}, op.Factory)
 }
 
-// RunsOverride reports whether the user's own function replaces this entry of runType; a JSON encoder or decoder only at
-// the root, as does a parse of typed input.
+// RunsOverride: the user's function replaces this entry; for a JSON encoder, decoder or typed input, only at the root.
 func RunsOverride(runType *reflection.RunType, tag string, options []string, composedBy string, isRoot bool) bool {
 	if isRoot {
 		return overrideHashForTag(runType, tag) != "" || composedByOverride(runType, composedBy)

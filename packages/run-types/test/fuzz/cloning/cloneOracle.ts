@@ -1,30 +1,8 @@
-// The cloning oracle layer — "is the compiled exact-shape clone behaving?".
-//
-// Same philosophy as value/fuzzOracle.ts: every check derives from a property
-// the library must uphold, never from a hand-written expected output. The
-// strong oracles run over CONFORMING values only (`validate(v)` true — the
-// mock stream and the extras stream are both valid by construction):
-//
-//   STRONG (metamorphic, model-based)
-//     O15 clone-reference   deepEqual(clone(v), referenceClone(schema, v)) —
-//                           the compiled clone must agree with the naive
-//                           reference interpreter on every conforming value
-//     O16 clone-isolation   the input still deep-equals its pre-clone
-//                           snapshot, the clone shares NO mutable object
-//                           reference with the input, and an object-typed
-//                           root keeps the input root's prototype
-//     O17 clone-consistency validate(clone(v)) is true, clone(clone(v))
-//                           deep-equals clone(v), and (extras stream) the
-//                           strict validator accepts clone(v)
-//
-//   ROBUSTNESS (junk stream, conforming or not)
-//     clone never throws, and validate(clone(v)) === validate(v).
-//
-// Pure module: no vitest imports, so the runner also works as a standalone
-// soak. `deepEqual` is implemented locally (Node's isDeepStrictEqual treats
-// two different Temporal instances as equal — no own enumerable keys — and
-// its unordered Map matching is stricter than the pairwise order the clone
-// walks produce).
+// The clone oracles O15-O17. Every check derives from a property the library must uphold, never from a hand-written
+// expected output. O15, O16 and idempotence hold only for CONFORMING values (`validate(v)` true); on junk, clone never
+// throws and validate(clone(v)) === validate(v). No vitest imports, so the runner also works as a standalone soak.
+// `deepEqual` is local because Node's isDeepStrictEqual treats two different Temporal instances as equal (no own
+// enumerable keys) and its unordered Map matching is stricter than the pairwise order the clone walks produce.
 
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {snapshot, type Violation} from '../value/fuzzOracle.ts';

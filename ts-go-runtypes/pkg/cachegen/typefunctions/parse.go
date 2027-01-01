@@ -242,7 +242,7 @@ func throwUnlessType(ctx *EmitContext, typeName string, v *codenode.Accessor) *c
 	return codenode.Code("if(typeof ", v, "!=='"+typeName+"')", throwInvalidAt(ctx, typeName, v))
 }
 
-// throwUnlessUndefined throws for any value but `undefined` and the other form of it, which adds `&&` tests.
+// throwUnlessUndefined also accepts otherForm, given as the `&&` tests that exclude it.
 func throwUnlessUndefined(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, otherForm *codenode.Node) *codenode.Node {
 	expected := "undefined"
 	if rt.Kind == reflection.KindVoid {
@@ -256,7 +256,7 @@ func wireUndefined(ctx *EmitContext, v *codenode.Accessor, strategy parseStrateg
 	parent := ctx.parentFrame()
 	switch {
 	case parent == nil:
-		// The typed wire of the root is `null`, which leaves nothing to read past the first test.
+		// Cast: the root's typed wire is `null`, so past `!==null` TypeScript reads `never`.
 		list := v.As(ctx.walker.ts().only(typeUnknownList), codenode.ThroughUnknown|codenode.InParens)
 		return codenode.Code("&&", v, "!==null&&!(", isArray(v), "&&", list, ".length===1&&", list.At(0), "===null)")
 	case holdsKeyedUndefined(parent, ctx, strategy):
