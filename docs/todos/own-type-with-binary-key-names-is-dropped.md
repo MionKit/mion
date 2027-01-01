@@ -53,3 +53,13 @@ None.
 - Ids and generated code of the real binary types stay byte for byte.
 - The release notes name the change.
 - The simplify-comments pass ran on every touched source file, as its own commit.
+
+## Plan: assignable, not only named (approved 2027-01-01)
+
+- `IsBinaryViewShape` ([libglobal.go](../../ts-go-runtypes/pkg/cachegen/runtype/typeid/libglobal.go)): after the three
+  names match and none is optional, `buffer` must be assignable to the global `ArrayBuffer` or `SharedArrayBuffer` (each
+  part of a union), the other two to `number`. `DataOnly` asks the same with `extends ArrayBufferView`.
+- `buffer: any` stays binary: TypeScript says it is an `ArrayBufferView`, and `DataOnly` strips it.
+- Tests: every real view under an old and a new lib keeps its id, `Frame` and its variants are read by their members in
+  both call shapes, `Float16Array`, and the native lane.
+- Seeded mocks change for the types read by their members now, and for no other.
