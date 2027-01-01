@@ -47,7 +47,7 @@ func (runType *RunType) eachMockedSlot(visit func(*RunType)) {
 	mocked.EachRefSlot(visit)
 }
 
-// WithoutOrigins copies a node less the types it was made from: no function reads them, and the node's id leaves them out.
+// WithoutOrigins copies a node less the types it was made from: no function reads them, and its id omits them.
 func (runType *RunType) WithoutOrigins() *RunType {
 	own := *runType
 	own.TypeArguments, own.ExtendsArguments, own.Implements, own.Extends = nil, nil, nil, nil

@@ -8,7 +8,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/jsnum"
 )
 
-// EnumMember is one member of an enum. Value is a string or a jsnum.Number, nil when only the running program knows it.
+// EnumMember holds a string or jsnum.Number Value, nil when only the running program knows it.
 type EnumMember struct {
 	Name        string
 	Value       any
@@ -44,11 +44,11 @@ func EnumMembers(typeChecker *checker.Checker, tsType *checker.Type) []EnumMembe
 	return members
 }
 
-// declaredMember reads one member of an `enum` block. Siblings are its own block's: TypeScript restarts at 0 in each.
+// declaredMember takes the siblings of one `enum` block only: TypeScript restarts at 0 in each.
 func declaredMember(typeChecker *checker.Checker, siblings []*ast.Node, index int) EnumMember {
 	node := siblings[index]
 	member := EnumMember{Name: node.Symbol().Name, Value: typeChecker.GetConstantValue(node), Declaration: node}
-	// `tsc` writes every value it knows into a `.d.ts`, so a member written without one is counted as TypeScript counts.
+	// Counted as TypeScript counts, even if `tsc` left the value out of a `.d.ts`: that looks hand-written.
 	if member.Value != nil || node.Initializer() != nil {
 		return member
 	}
@@ -88,5 +88,4 @@ func IsValuelessMember(tsType *checker.Type) bool {
 	return flags&checker.TypeFlagsEnum != 0
 }
 
-// EnumName is the name of the enum a member is declared in.
 func EnumName(member *ast.Node) string { return member.Parent.Symbol().Name }

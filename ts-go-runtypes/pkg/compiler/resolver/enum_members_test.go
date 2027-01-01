@@ -37,7 +37,7 @@ type Alias<T> = {[K in 'a']: T};
 type Key<T> = {a: string};
 `
 
-// scanFile returns the refused members of each call, by line, and the response.
+// scanFile keys the refused members by the line of their call.
 func scanFile(t *testing.T, session *resolver.Session, file string) (map[int][]string, protocol.Response) {
 	t.Helper()
 	response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{file}, IncludeEntryModules: true})

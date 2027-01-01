@@ -130,8 +130,7 @@ func slotParts(typeChecker *checker.Checker, tsType *checker.Type) (*checker.Typ
 	return base, annotations, true
 }
 
-// isFoldableBaseFlags reports the primitive and literal bases a folded slot may sit on. Twin of the
-// collapse's isPrimitiveBaseFlags / IsLiteralFlags pair, kept here so the fold needs nothing from runtype.
+// isFoldableBaseFlags is isPrimitiveBaseFlags or IsLiteralFlags, plus StringMapping and less TypeFlagsEnum.
 func isFoldableBaseFlags(flags checker.TypeFlags) bool {
 	return flags&(checker.TypeFlagsString|checker.TypeFlagsStringMapping|checker.TypeFlagsNumber|checker.TypeFlagsBoolean|
 		checker.TypeFlagsBigInt|checker.TypeFlagsESSymbol|checker.TypeFlagsStringLiteral|
