@@ -264,11 +264,16 @@ func TestNonDataPositions_Impossible(t *testing.T) {
 		{"private and static", &RunType{Kind: KindClass, Children: []*RunType{
 			{Kind: KindProperty, Name: "p", Visibility: &private, Child: never},
 			{Kind: KindProperty, Name: "s", IsStatic: true, Child: never},
+			{Kind: KindProperty, Name: "\xFE@tag", Visibility: &private, Child: never},
 		}}, []string{"p"}},
 		{"optional parent", object(&RunType{Kind: KindPropertySignature, Name: "p", Optional: true, Child: dead("dead")}), []string{"p.a"}},
 		{"past the DataOnly depth", nest(14, object(prop("n", never))), []string{strings.Repeat("l.", 14) + "n"}},
 		{"arm beside a live one", union("live", dead("dead"), text), nil},
 		{"arm beside a live one, then the same type alone", object(prop("u", union("live", dead("dead"), text)), prop("v", dead("dead"))), []string{"v.a"}},
+		{"pattern and contains rules", object(
+			prop("x", &RunType{ID: "list", Kind: KindArray, Child: text, SchemaChecks: SchemaChecks{Contains: []*ContainsCheck{{Child: dead("dead")}}}}),
+			prop("y", &RunType{ID: "rules", Kind: KindObjectLiteral, SchemaChecks: SchemaChecks{PatternProps: []*PatternPropCheck{{Source: "^k", Value: object(prop("a", never), prop("f", &RunType{Kind: KindFunction}))}}}}),
+		), []string{"x[contains].a", "y[/^k/].a"}},
 		{"every arm", union("allDead", dead("dead"), dead("dead2")), []string{" | arm 1.a", " | arm 2.a"}},
 	}
 	for _, testCase := range cases {

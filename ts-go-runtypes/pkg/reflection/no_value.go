@@ -93,3 +93,17 @@ func (walk *noValueWalk) blocks(member *RunType) bool {
 		return false
 	}
 }
+
+// IsNeverMember reports a required member typed `never`, the one that leaves its object with no value.
+// A member dropped for its key never does.
+func IsNeverMember(member *RunType, resolve func(*RunType) *RunType) bool {
+	if member == nil || member.Optional || member.IsStatic || IsSymbolKeyedName(member.Name) || IsUnsafePropertyName(member.Name) ||
+		(member.Kind != KindProperty && member.Kind != KindPropertySignature) {
+		return false
+	}
+	value := member.Child
+	if resolve != nil {
+		value = resolve(value)
+	}
+	return NonDataOf(value, resolve) == NonDataNever
+}

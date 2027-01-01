@@ -180,8 +180,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			return collectionID(int(reflection.KindTuple), ids, true) + readonlyBit(AllReadonlyCollections(computer.typeChecker, restMembers)) + rulesKey
 		}
 		// Not through objectID: an intersection is no Reference or TupleType, and GetTypeArguments crashes on one.
-		properties, clashes := IntersectionProperties(computer.typeChecker, tsType)
-		ids := computer.memberIDsOf(tsType, properties, false)
+		ids := computer.memberIDs(tsType, false)
 		// With its call signatures, `func & {props}` shares the id of the type-first `{(): r; props}`, as their nodes match.
 		if callSignatures := computer.typeChecker.GetSignaturesOfType(tsType, checker.SignatureKindCall); len(callSignatures) > 0 {
 			for _, signature := range callSignatures {
@@ -189,7 +188,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			}
 		}
 		id := collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false) + rulesKey
-		if clashes {
+		if _, clashes := IntersectionProperties(computer.typeChecker, tsType); clashes {
 			return clashPrefix + id
 		}
 		return id

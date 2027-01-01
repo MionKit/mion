@@ -1000,7 +1000,7 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 		return emitTypedCompactObjectParse(rt, ctx, v)
 	}
 	reportIndexDrops(rt, ctx)
-	signatures := parsedIndexSignatures(rt, ctx)
+	signatures := liveIndexSignatures(rt, ctx)
 	hasRealIndexSig := false
 	for _, sig := range signatures {
 		if !isSyntheticPatternPropSig(sig) {
@@ -1209,7 +1209,7 @@ func castTS(target *reflection.RunType, value *codenode.Accessor, ctx *EmitConte
 func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitContext, v, result, key *codenode.Accessor, skip *codenode.Node, parse bool) (RTCode, bool) {
 	arms, ok := compileIndexLoopArms(signatures, ctx, indexLoopRules{splitsPatterns: parse}, func(sig *reflection.RunType) (compiled indexLoopArm, hasWork, ok bool) {
 		if isNeverValue(sig.Child, ctx) {
-			return indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: codenode.Code(throwInvalidAt(ctx, "never", looseRead(v, ctx).Index(key)))}, true, true
+			return indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: codenode.Code(throwInvalidAt(ctx, "never", readAsRecord(v, ctx).Index(key)))}, true, true
 		}
 		local := ctx.element("el", v.Index(key))
 		bindWireLocal(sig.Child, local, ctx)

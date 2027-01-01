@@ -37,6 +37,10 @@ func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix s
 		return compileParseChild(ctx, member.Ref, prefix, src)
 	}
 	local := ctx.element(prefix, src)
+	// The union already rebuilt the value as a keyed object, so refuseNeverMember's array test would never hold.
+	if never := neverMember(member.Resolved, ctx); never != nil {
+		return local, statements(throwNeverMember(never, ctx, local)), true
+	}
 	defer ctx.provingCopy(local, src)()
 	saved := ctx.accessor
 	ctx.accessor = local

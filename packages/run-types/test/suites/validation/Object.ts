@@ -3296,7 +3296,7 @@ export const OBJECT = {
       skip: 'no-run',
       forms: ['validate/reflect', 'getValidationErrors/reflect'],
       reason: 'no value has this type: the reflect forms cast one to it, which the binary checks and rejects',
-      version: '0.6.1',
+      version: '0.5.1',
     },
     description: 'No value has a required member of type `never`, so the validator refuses every object.',
     validateNotes: 'An optional `a?: never` is fine: it refuses only an object that has the key. A mock of this type throws.',
@@ -3346,7 +3346,7 @@ export const OBJECT = {
       skip: 'no-run',
       forms: ['validate/reflect', 'getValidationErrors/reflect'],
       reason: 'no value has this type: the reflect forms cast one to it, which the binary checks and rejects',
-      version: '0.6.1',
+      version: '0.5.1',
     },
     description: 'Two joined types that disagree on a member make it `never`, so no value fits.',
     validateNotes:

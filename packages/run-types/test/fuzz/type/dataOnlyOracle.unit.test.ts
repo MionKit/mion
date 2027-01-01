@@ -355,7 +355,7 @@ describe('holdsNoDataVisitor every kind has a row', () => {
     expect(holdsNoDataVisitor(node(RunTypeKind.union, {children: []}), noRefs)).toBe(false);
     expect(holdsNoDataVisitor(node(RunTypeKind.union, {children: [symbolLeaf(), node(RunTypeKind.string)]}), noRefs)).toBe(false);
     expect(holdsNoDataVisitor(object(prop('a', node(RunTypeKind.never))), noRefs)).toBe(false);
-    expect(holdsNoDataVisitor(object(prop('a', node(RunTypeKind.never)), prop('b', symbolLeaf())), noRefs)).toBe(true);
+    expect(holdsNoDataVisitor(object(prop('a', node(RunTypeKind.never)), prop('b', symbolLeaf())), noRefs)).toBe(false);
     expect(holdsNoDataVisitor(object(), noRefs)).toBe(false);
     expect(holdsNoDataVisitor(node(RunTypeKind.array, {child: node(RunTypeKind.never)}), noRefs)).toBe(false);
     const set = node(RunTypeKind.class, {

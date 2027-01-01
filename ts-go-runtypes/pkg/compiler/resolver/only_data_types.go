@@ -51,7 +51,7 @@ func (sess *Session) onlyDataTypesDiagnostics(sites []protocol.Site) []diagnosti
 			if noValue()[root.ID] {
 				verdict = "No value can have " + noValueLabel(root)
 			}
-			out = append(out, diagnostics.New(code, at, verdict, neverPositionsText(impossible)))
+			out = append(out, diagnostics.New(code, at, verdict, nonDataPositionsText(impossible)))
 		}
 		if len(pastDepth) > 0 {
 			out = append(out, diagnostics.New(diagnostics.CodeDataOnlyDepthExceeded, at, typeLabel, strconv.Itoa(site.DataOnlyDepth), nonDataPositionsText(pastDepth)))
@@ -79,37 +79,27 @@ func noValueLabel(root *reflection.RunType) string {
 }
 
 func nonDataPositionsText(positions []reflection.NonDataPosition) string {
-	return positionsText(positions, func(path string, position reflection.NonDataPosition) string {
-		return "`" + path + "` (" + nonDataValueLabel(position) + morePathsText(position.MorePaths) + ")"
-	})
-}
-
-func neverPositionsText(positions []reflection.NonDataPosition) string {
-	return positionsText(positions, func(path string, position reflection.NonDataPosition) string {
-		return "`" + path + "` is `never`" + morePathsText(position.MorePaths)
-	})
-}
-
-func positionsText(positions []reflection.NonDataPosition, text func(path string, position reflection.NonDataPosition) string) string {
 	parts := make([]string, 0, min(len(positions), maxListedNonDataPositions)+1)
 	for i, position := range positions {
 		if i == maxListedNonDataPositions {
 			parts = append(parts, "and "+strconv.Itoa(len(positions)-i)+" more")
 			break
 		}
-		parts = append(parts, text(strings.TrimPrefix(position.Path, " "), position))
+		morePaths := ""
+		switch position.MorePaths {
+		case 0:
+		case 1:
+			morePaths = ", and 1 more path"
+		default:
+			morePaths = ", and " + strconv.Itoa(position.MorePaths) + " more paths"
+		}
+		text := " (" + nonDataValueLabel(position) + morePaths + ")"
+		if position.Class == reflection.NonDataNever {
+			text = " is `never`" + morePaths
+		}
+		parts = append(parts, "`"+strings.TrimPrefix(position.Path, " ")+"`"+text)
 	}
 	return strings.Join(parts, ", ")
-}
-
-func morePathsText(morePaths int) string {
-	switch morePaths {
-	case 0:
-		return ""
-	case 1:
-		return ", and 1 more path"
-	}
-	return ", and " + strconv.Itoa(morePaths) + " more paths"
 }
 
 // nonDataValueLabel says what the value is, in the words the DataOnly docs use.

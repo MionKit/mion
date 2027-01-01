@@ -594,10 +594,7 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 // memberIDs returns the member id list UNSORTED — callers compose it through sortedJoin (ordinary walks
 // sort immediately, template walks defer to emission; see canonicalize.go).
 func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string {
-	return computer.memberIDsOf(tsType, computer.typeChecker.GetPropertiesOfType(tsType), asClass)
-}
-
-func (computer *Computer) memberIDsOf(tsType *checker.Type, properties []*ast.Symbol, asClass bool) []string {
+	properties, _ := IntersectionProperties(computer.typeChecker, tsType)
 	out := make([]string, 0, len(properties))
 	for _, propertySymbol := range properties {
 		// Sentinels fold in as a format key / slot fold, never as members. Twin of serialize.go's projectMembersInto skip.
