@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+status: done
+final-size: complex
 created: 2027-01-01
 ---
 
@@ -11,6 +12,8 @@ created: 2027-01-01
 ## Size
 
 `complex`: some types get another id and other functions, so it is breaking for them. The code is small.
+
+Final: `complex`, as expected.
 
 ## Order
 
@@ -53,3 +56,39 @@ None.
 - Ids and generated code of the real built-ins stay byte for byte.
 - The release notes name the change.
 - The simplify-comments pass ran on every touched source file, as its own commit.
+
+## Plan: one question, asked everywhere (approved 2027-01-01)
+
+Decided at approval:
+
+- `typeid.IsGlobalBuiltIn`: the global symbol of that name, and a `.d.ts` declares it. `Map`, `Date`, `Promise`,
+  `PromiseLike`, the binary types, `URL` and the router rule `"Error"` all ask it.
+- An imported Temporal polyfill stays a Temporal type: its `[Symbol.toStringTag]` must equal the type's own name
+  (`'Temporal.PlainDate'` on `PlainDate`). Another package's `Temporal` follows its members.
+- `URL` also counts when module `node:url` or `url` exports it.
+- The "no Temporal lib" build error stays silent for an author's own `Temporal` namespace: one function, was two copies.
+- An own `Promise` whose `then` returns another instance of itself gets the error any other name gets
+  (`marker-self-instantiating-generic`).
+- Row 6 asks the compiler whether a lib declares the member (`typeid.DeclaredInLib`), not the file name: a replaced lib
+  (`@typescript/lib-dom`) keeps its guarded members, whatever its file is called.
+- `declare global` in a `.ts` that adds a member to a built-in stays as it was.
+- No cache version bump: an own type gets a new id, and no id gets another body.
+
+### Release notes
+
+Breaking, for these types only:
+
+- Your own or a package's `Promise`, `PromiseLike`, `Temporal.*`, `URL`, `ArrayBuffer` (and the other binary types) or
+  `Error` is read by its members. It was read as the built-in one, or crashed the build.
+- A `URL` class imported from another package is that package's class.
+- A Temporal polyfill must tag its types: `@js-temporal/polyfill` 0.5 and `temporal-polyfill` 1.0 do, the old
+  `@js-temporal/polyfill` 0.1.0 does not, and its types are now read by their members.
+- A file of yours named like a TypeScript lib (`lib.x.d.ts`) no longer counts as one: an optional key that is a getter
+  stays in the JSON. A lib replaced through `libReplacement` counts, whatever its file name.
+- An own generic `Promise` whose `then` returns a new instance of itself is a build error, like any type that does so.
+
+### Tests
+
+Go: own types static and reflected, merges, the ids of the real types pinned, all 8 Temporal types imported from a
+polyfill (root, union, optional, format), no tag and wrong tag, a replaced lib under both file names, the Temporal
+build error in the scan and the converter, the router rule. JS: `features/ownNatives`.

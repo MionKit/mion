@@ -34,8 +34,17 @@ Read before changing what counts as data or what enters a structural type id.
 ## `URL` is a supported native, not a platform class
 
 - `typeid.IsNativeUrl` ([nativeurl.go](nativeurl.go)) runs before `NotDataBuiltinOf`.
-- Accepts a `URL` from any `.d.ts`: lib.dom, the `@types/node` global, `node:url`.
+- Accepts the global `URL` (lib.dom, `@types/node`) and the one module `node:url` / `url` exports.
+  A package's own exported `URL` is that package's class.
 - Same merge rule (`declaredBy`): an empty merge, even in a `.ts` file, keeps it native.
+
+## A built-in is the global one, never a name
+
+- Known by name → ask `IsGlobalBuiltIn` ([nativecollection.go](nativecollection.go)): the global symbol of that name,
+  declared in a `.d.ts`. An own or package type of that name follows its members. Never compare a name alone.
+- `Temporal.X` = the global namespace, or a polyfill's type tagged `[Symbol.toStringTag]: 'Temporal.X'` (`isTemporalPolyfill`).
+- "Does a TypeScript lib declare this?" → `DeclaredInLib` ([libglobal.go](libglobal.go)): the compiler answers, so a
+  replaced lib counts. Never a file name.
 
 ## `DataOnly<T>` keeps platform class shapes
 
@@ -59,7 +68,5 @@ Read before changing what counts as data or what enters a structural type id.
 - Yet it is in the structural id (`readonlyBit` in [typeid.go](typeid.go)) and in reflection.
 - Why: equal ids share ONE node. A flag left out of the id → reflection, the `jsonSchema` doc's `tsReadonly`
   and `mion convert` report whichever twin was projected first.
-- `Map` / `Set` / `Date` / `RegExp` = built-in only as the global type of that name, declared in a `.d.ts`
-  (`NativeClassName` in [nativecollection.go](nativecollection.go)): an own type of that name follows its members.
-  `ReadonlyMap` / `ReadonlySet` = the same rule, the Map / Set kind + `readonly`.
+- `ReadonlyMap` / `ReadonlySet` = the Map / Set kind + `readonly`.
 - New readonly position → projection + id together, through one shared predicate (`typeid.IsReadonlyCollection`).
