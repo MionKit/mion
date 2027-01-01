@@ -100,6 +100,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['property'],
   },
+  'data-object-joined-with-primitive': {
+    headline:
+      "{join}: no value is both. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",
+    level: 'devError',
+    family: 'runtype',
+    slots: ['join'],
+  },
   'data-only-depth-exceeded': {
     headline:
       '{type} holds values that are not data {depth} or more levels deep: {positions}. `DataOnly<T>` stops removing them at that depth, so the returned type lists them.',

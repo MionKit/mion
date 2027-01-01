@@ -8,7 +8,11 @@
 // their declaration order or alias name.
 package reflection
 
-import "math"
+import (
+	"math"
+	"slices"
+	"strings"
+)
 
 // ReflectionKind enumerates the discriminator values for every RunType variant. New values must be APPENDED:
 // the integer values are the wire form and stay stable across releases.
@@ -275,6 +279,43 @@ const refusedParam = "rt$refused"
 // RefusedFormat is a format the build refuses, with the reason the user reads.
 func RefusedFormat(name, reason string) *FormatAnnotation {
 	return &FormatAnnotation{Name: name, Params: map[string]any{refusedParam: reason}}
+}
+
+const (
+	joinedObjectName   = "joinedObject"
+	joinedObjectsParam = "objects"
+	joinedPrimitives   = "primitives"
+)
+
+// RefusedJoin is what an object joined with a primitive gives, both as TypeScript prints them.
+func RefusedJoin(objects, primitives []string) *FormatAnnotation {
+	refused := RefusedFormat(joinedObjectName, JoinText(objects, primitives)+": no value is both")
+	refused.Params[joinedObjectsParam] = sortedTexts(objects)
+	refused.Params[joinedPrimitives] = sortedTexts(primitives)
+	return refused
+}
+
+// Join returns the parts RefusedJoin was made from, nil for any other format.
+func (annotation *FormatAnnotation) Join() (objects, primitives []string) {
+	if annotation == nil || annotation.Name != joinedObjectName || annotation.Refused() == "" {
+		return nil, nil
+	}
+	objects, _ = annotation.Params[joinedObjectsParam].([]string)
+	primitives, _ = annotation.Params[joinedPrimitives].([]string)
+	return objects, primitives
+}
+
+// JoinText names each part once, in one order whatever order they were joined in.
+func JoinText(objects, primitives []string) string {
+	verb := " is joined with "
+	if objects = sortedTexts(objects); len(objects) > 1 {
+		verb = " are joined with "
+	}
+	return "`" + strings.Join(objects, "` and `") + "`" + verb + "`" + strings.Join(sortedTexts(primitives), "` and `") + "`"
+}
+
+func sortedTexts(texts []string) []string {
+	return slices.Compact(slices.Sorted(slices.Values(texts)))
 }
 
 // Refused returns why the build refuses the format, empty when it does not.

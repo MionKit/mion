@@ -211,7 +211,8 @@ func TestChain_RawStructuralBrandKeepsItsBrackets(t *testing.T) {
 		"Set<string> & TF.StructuralBrand<'formattedMap', {maxItems: 1}>",
 		"string[] & TF.StructuralBrand<'formattedMap', {maxItems: 1}>",
 		"{a: string} & TF.StructuralBrand<'formattedArray', {maxItems: 1}>",
-		"string[] & TF.StructuralBrand<'formattedArray', {}>",
+		// No rule in it, so it is the plain list.
+		"export type Empty = string[];",
 	} {
 		if !strings.Contains(typeForm, expected) {
 			t.Errorf("type form missing %q:\n%s", expected, typeForm)

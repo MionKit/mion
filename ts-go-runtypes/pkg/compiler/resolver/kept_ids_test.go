@@ -53,8 +53,8 @@ var keptIDs = []struct{ typeText, builder, id string }{
 	{"Readonly<TF.FormattedObject<User, {patternProperties: {'^a': string}}>>", "", "lkU4tg8"},
 	{"{x: TF.FormattedArray<string[], {contains: string}>; y?: TF.FormattedObject<User, {propertyNames: string}>}", "", "qbtHqV7"},
 	{"Tree", "", "mVFFucm"},
-	{"EmptyBagTree", "", "BCBf2IQ"},
-	{"string[] & TF.StructuralBrand<'formattedArray', {}>", "", "LsOrE2c"},
+	{"EmptyBagTree", "", "APGIg2k"},
+	{"string[] & TF.StructuralBrand<'formattedArray', {}>", "", "uZsGigj"},
 
 	{"string & {readonly __brand: 'Id'}", "", "XVgYacF"},
 	{"TF.Email & {readonly __brand: 'Id'}", "", "mDHSkG8"},

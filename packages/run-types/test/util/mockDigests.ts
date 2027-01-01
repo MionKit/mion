@@ -121,7 +121,6 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     contains_clash: '80172c51',
     contains_clash_format: '1cf0d565',
     contains_never: '9bf948f9',
-    contains_never_asked: '80172c51',
     contains_no_item: '1cf0d565',
     contains_wider: '466c288f',
     contains_inner: '038437e7',

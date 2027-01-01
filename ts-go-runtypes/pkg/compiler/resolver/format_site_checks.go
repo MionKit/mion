@@ -3,6 +3,7 @@ package resolver
 import (
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -24,8 +25,8 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	// The checks count generated samples, and a scan of the whole program can add types after the last call.
 	sess.enrichPatternSamples()
 	refTable := sess.cache.NodesView()
-	refused, wrong := sess.checkFormats(refTable)
-	if !refused && len(wrong) == 0 {
+	refused, joined, wrong := sess.checkFormats(refTable)
+	if !refused && !joined && len(wrong) == 0 {
 		return nil
 	}
 	explained := map[string]bool{}
@@ -50,6 +51,9 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 			}
 			return reflection.WalkContinue
 		})
+		if joined {
+			recorder.findings = append(recorder.findings, sess.joinedObjects(root, refTable)...)
+		}
 		if len(recorder.findings) == 0 {
 			continue
 		}
@@ -64,18 +68,28 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	return out
 }
 
-// checkFormats reports whether a format is refused, and what is wrong with the others, by type id.
-func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused bool, wrong map[string][]diskcache.CachedDiagnostic) {
+// checkFormats reports whether a format or a join is refused, and what is wrong with the others, by type id.
+func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined bool, wrong map[string][]diskcache.CachedDiagnostic) {
 	if sess.formatProblems == nil {
 		sess.formatProblems = map[string][]diskcache.CachedDiagnostic{}
 	}
 	wrong = map[string][]diskcache.CachedDiagnostic{}
+	noValue := sync.OnceValue(func() map[string]bool { return reflection.NoValueIDs(refTable) })
 	for id, node := range refTable {
-		refused = refused || node.FormatAnnotation.Refused() != ""
+		if objects, _ := node.FormatAnnotation.Join(); objects != nil {
+			joined = true
+		} else if node.FormatAnnotation.Refused() != "" {
+			refused = true
+		}
 		findings, checked := sess.formatProblems[id]
 		if !checked {
 			recorder := newFormatProblemRecorder(sess, refTable)
 			recorder.check(node)
+			if len(node.Contains) > 0 {
+				if message := typefunctions.ContainsNoValue(node, noValue()); message != "" {
+					recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
+				}
+			}
 			findings = recorder.findings
 			if !slices.ContainsFunc(findings, func(finding diskcache.CachedDiagnostic) bool { return diagnostics.IsTransient(finding.Code) }) {
 				sess.formatProblems[id] = findings
@@ -85,7 +99,7 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 			wrong[id] = findings
 		}
 	}
-	return refused, wrong
+	return refused, joined, wrong
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.
@@ -105,9 +119,15 @@ func newFormatProblemRecorder(sess *Session, refTable map[string]*reflection.Run
 // checkRefused reports a refused format once, under the first member that holds it.
 func (recorder *formatProblemRecorder) checkRefused(node *reflection.RunType, explained bool) {
 	member := recorder.members[node.ID]
-	if reason := node.FormatAnnotation.Refused(); reason != "" && !explained {
+	objects, _ := node.FormatAnnotation.Join()
+	if reason := node.FormatAnnotation.Refused(); reason != "" && objects == nil && !explained {
 		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, member+reason)
 	}
+	recorder.nameParts(node, member)
+}
+
+// nameParts gives what node is made of the first member that holds it, for the message.
+func (recorder *formatProblemRecorder) nameParts(node *reflection.RunType, member string) {
 	if node.Name != "" {
 		member = "`" + node.Name + "`: "
 	}

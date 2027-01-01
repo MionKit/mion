@@ -1571,10 +1571,17 @@ function genTaggedObjects(ctx: Ctx, count: number, depth: number): TypeShape[] {
   return members;
 }
 
+function brand(): TypeShape {
+  const shape: TypeShape = {kind: 'literal', value: pick(['a', 7, true])};
+  return {
+    kind: 'object',
+    props: [{name: pick(['__brand', 'unit']), optional: chance(0.3), readonly: true, method: false, shape}],
+  };
+}
+
 // Intersections of OBJECTS with DISJOINT property names per member, so the merge
 // is a clean structural union (always inhabitable, and no conflicting-property
-// `never`s — those send the checker into a pathological state). Mixing in a
-// primitive (wild only) is a cheap `string & {…}` brand, not a conflict.
+// `never`s — those send the checker into a pathological state).
 function genIntersection(ctx: Ctx, depth: number): TypeShape {
   const count = 2 + int(2);
   const members: TypeShape[] = [];
@@ -1592,7 +1599,9 @@ function genIntersection(ctx: Ctx, depth: number): TypeShape {
     }
     members.push({kind: 'object', props});
   }
-  if (ctx.opts.wild && chance(0.25)) members.push(pick<TypeShape>([{kind: 'string'}, {kind: 'number'}]));
+  // Only a brand joins a primitive: any other object there is a build error.
+  if (ctx.opts.wild && chance(0.25))
+    return {kind: 'intersection', members: [pick<TypeShape>([{kind: 'string'}, {kind: 'number'}]), brand()]};
   return {kind: 'intersection', members};
 }
 

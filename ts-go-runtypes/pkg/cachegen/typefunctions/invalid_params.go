@@ -34,6 +34,16 @@ func InvalidParams(rt *reflection.RunType, resolve RefResolver) []string {
 	return append(messages, nonDataRules(rt, resolve)...)
 }
 
+// ContainsNoValue says which `contains` no entry can match: a list that must hold one is never valid.
+func ContainsNoValue(rt *reflection.RunType, noValue map[string]bool) string {
+	for _, check := range rt.Contains {
+		if check.Min > 0 && check.Child != nil && noValue[check.Child.ID] {
+			return structuralWrapperName(rt) + ": `contains` is a type no value can have, so no value passes. Write a type an entry can match"
+		}
+	}
+	return ""
+}
+
 func reportInvalidParams(rt *reflection.RunType, ctx *EmitContext) {
 	for _, message := range InvalidParams(rt, ctx.ResolveRef) {
 		ctx.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
@@ -102,7 +112,7 @@ func reportUnreachableMinimum(rt *reflection.RunType, ctx *EmitContext) {
 	}
 }
 
-// nonDataRules: nothing matches a non-data child, so the rule refuses all or never applies; `never` says so on purpose.
+// nonDataRules: nothing matches a non-data child, so the rule refuses all or never applies. ContainsNoValue answers for `never`.
 func nonDataRules(rt *reflection.RunType, resolve RefResolver) []string {
 	var messages []string
 	refuse := func(rule string, child *reflection.RunType) {

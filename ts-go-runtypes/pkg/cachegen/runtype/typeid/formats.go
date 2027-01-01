@@ -134,9 +134,21 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	annotation := &reflection.FormatAnnotation{Name: name}
 	known, isOurs := schemadoc.FormatParamsByName[name]
 	wrong := FindWrongOptions(typeChecker, paramsType, known)
+	options := collectionOptions{hasOwn: true}
+	if annotation.IsStructural() {
+		options = readCollectionOptions(typeChecker, paramsType)
+		for _, name := range options.bySlot {
+			wrong.paths[name] = true
+		}
+	}
 	params, twice, wide := literalParamsFromType(typeChecker, paramsType, wrong)
+	for _, name := range options.bySlot {
+		delete(params, name)
+	}
+	wide = append(wide, options.wide...)
+	slices.Sort(wide)
 	annotation.Params = params
-	mistakes := wrong.Reasons
+	mistakes := append(wrong.Reasons, options.mistakes...)
 	// mion does not read the params of a user's own format.
 	if len(wide) > 0 && isOurs {
 		mistakes = append(mistakes, wide.reason())
@@ -155,6 +167,9 @@ func FormatAnnotationFromType(typeChecker *checker.Checker, tsType *checker.Type
 	}
 	if ruleRefusal != nil {
 		return ruleRefusal
+	}
+	if !options.hasOwn {
+		return nil
 	}
 	return annotation
 }
@@ -241,8 +256,21 @@ func (wide *wideParams) note(typeChecker *checker.Checker, param string, tsType 
 	}
 }
 
+// noteWhole spells an alias out: a builder's bag goes through aliases the user never wrote.
+func (wide *wideParams) noteWhole(typeChecker *checker.Checker, optionsType *checker.Type) {
+	if _, free := marker.FindFreeTypeParameter(typeChecker, optionsType); !free {
+		text := typeChecker.TypeToStringEx(optionsType, nil, checker.TypeFormatFlagsInTypeAlias, nil)
+		*wide = append(*wide, "the params object is `"+text+"`")
+	}
+}
+
 func (wide wideParams) reason() string {
 	return strings.Join(wide, ", ") + ". Write one exact value or leave it out"
+}
+
+// CarriesFormat reports a format brand, also one whose options a slot all took: it gives no annotation.
+func CarriesFormat(typeChecker *checker.Checker, tsType *checker.Type) bool {
+	return sentinelValue(typeChecker, tsType, formatNameProp) != nil
 }
 
 // refusedRule refuses a `contains` count or a `patternProperties` key that is not one exact value, nil when all are.
@@ -499,7 +527,7 @@ func literalParamsFromType(typeChecker *checker.Checker, paramsType *checker.Typ
 	params = comptimeargs.TypeLiteralObject(typeChecker, paramsType, options)
 	if paramsType != nil && paramsType.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
 		wide = nil
-		wide.note(typeChecker, "the params object", paramsType)
+		wide.noteWhole(typeChecker, paramsType)
 	}
 	// The message is part of the id, so it must not change with the order the params are written in.
 	slices.Sort(writtenTwice)

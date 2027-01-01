@@ -101,20 +101,6 @@
 //     an overridden preset but cost 3 on a BARE preset, which is the more common
 //     spelling.
 //
-//   Hand-deduplicating FormattedObject. `ObjectLiteralPart<P>` appears twice in
-//     `FormattedObject` (the emptiness probe and the brand payload). Binding it
-//     once and passing it to a helper measured NO cheaper, and slightly worse on
-//     two shapes: TypeScript already memoises identical instantiations within a
-//     check, so a repeated type reference is not a repeated cost.
-//
-//   Single-pass ObjectParamsType. Collapsing `Flatten<Pick<…> & … & …>` into one
-//     mapped pass is dramatically cheaper (18 per call to 4) but DROPS the
-//     `readonly` on the `patternProperties` / `propertyNames` slots, so the
-//     value-first type stops matching the type-first spelling. A
-//     readonly-preserving two-pass variant is type-identical and cheaper on the
-//     shapes carrying those slots (30 to 18) but neutral on the literals-only
-//     shape, which is the common one.
-//
 // ── Every body must consume its result ───────────────────────────────
 //
 // Reading the builder's type back through `InferType` into an annotated const is
@@ -430,28 +416,28 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'structural',
     label: 'array(item, {params})',
-    fixed: 469,
-    marginal: 99,
+    fixed: 267,
+    marginal: 69,
     mk: (i) => `const a${i} = RT.array(TF.string(), {minItems: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
   {
     group: 'structural',
     label: 'record(value, {params})',
-    fixed: 511,
-    marginal: 118,
+    fixed: 296,
+    marginal: 83,
     mk: (i) => `const a${i} = RT.record(TF.number(), {minProperties: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
   {
     group: 'structural',
     label: 'object(config, {params})',
-    fixed: 655,
-    marginal: 194,
+    fixed: 440,
+    marginal: 159,
     mk: (i) => `const a${i} = RT.object({k: TF.string()}, {minProperties: ${i}}); type A${i} = InferType<typeof a${i}>;`,
   },
   {
     group: 'structural',
     label: 'intersection(a, b)',
-    fixed: 844,
+    fixed: 694,
     marginal: 123,
     mk: (i) =>
       `const x${i} = RT.intersection(RT.object({a${i}: TF.string()}), RT.object({b: TF.number()})); type X${i} = InferType<typeof x${i}>;`,
@@ -475,14 +461,14 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'utility',
     label: 'partial(object)',
-    fixed: 795,
+    fixed: 645,
     marginal: 77,
     mk: (i) => `const p${i} = RT.partial(RT.object({a: TF.string(), b${i}: TF.number()})); type P${i} = InferType<typeof p${i}>;`,
   },
   {
     group: 'utility',
     label: 'required(object)',
-    fixed: 856,
+    fixed: 706,
     marginal: 127,
     mk: (i) =>
       `const p${i} = RT.required(RT.object({a: RT.optional(TF.string()), b${i}: TF.number()})); type P${i} = InferType<typeof p${i}>;`,
@@ -490,7 +476,7 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'utility',
     label: 'readonly(object)',
-    fixed: 795,
+    fixed: 645,
     marginal: 77,
     mk: (i) =>
       `const p${i} = RT.readonly(RT.object({a: TF.string(), b${i}: TF.number()})); type P${i} = InferType<typeof p${i}>;`,
@@ -523,7 +509,7 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'misc',
     label: 'circular(self())',
-    fixed: 1249,
+    fixed: 1099,
     marginal: 331,
     mk: (i) =>
       `const c${i} = RT.circular(RT.object({v: TF.number(), next${i}: RT.optional(RT.self())})); type C${i} = InferType<typeof c${i}>;`,
@@ -632,7 +618,7 @@ const MEMBER_CASES: MemberCase[] = [
   {
     group: 'container-scale',
     label: 'array, N deep',
-    base: 370,
+    base: 198,
     perMember: 9,
     mk: (n) =>
       `const a = ${'RT.array('.repeat(n)}TF.string()${')'.repeat(n)}; type A = InferType<typeof a>; declare const va: A; const x = va;`,

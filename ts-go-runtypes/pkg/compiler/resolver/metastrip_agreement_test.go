@@ -57,7 +57,7 @@ var flattenedBrandRows = []struct{ typeText, twin, value string }{
 	{"Readonly<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Readonly<{id: string}> & TF.StructuralBrand<'row', {}>", "{id: 'a'}"},
 	{"Partial<{id: string} & TF.StructuralBrand<'row', {}>> & TF.StructuralBrand<'row', {}>", "Partial<{id: string}> & TF.StructuralBrand<'row', {}>", "{id: 'a'}"},
 	// On a primitive base the flattened object is user metadata, its brand lifted.
-	{"string & Readonly<{id: string} & TF.StructuralBrand<'row', {}>>", "string & Readonly<{id: string}> & TF.StructuralBrand<'row', {}>", "'a'"},
+	{"string & Readonly<{id: 'row'} & TF.StructuralBrand<'row', {}>>", "string & Readonly<{id: 'row'}> & TF.StructuralBrand<'row', {}>", "'a'"},
 }
 
 // standaloneFlattenedRows keep their data and show no sentinel member; whether they keep the format is not pinned.
@@ -132,8 +132,8 @@ var typeMetaRows = []struct {
 	typeText, value string
 	hasMeta         bool
 }{
-	{"string & {x?: number}", "'s'", true},
-	{"'a' & {x?: number}", "'a'", true},
+	{"string & {x?: 1}", "'s'", true},
+	{"'a' & {x?: 1}", "'a'", true},
 	{"number & {unit?: ['kg']}", "1", true},
 	{"{a: number} & {x?: number}", "{a: 1}", false},
 	{"{a: number} & {b: string}", "{a: 1, b: ''}", false},
