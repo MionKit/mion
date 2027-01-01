@@ -1,5 +1,5 @@
-// Property fuzz for format transforms: "do it twice". mion's sanitize lane runs
-// a route's compiled transform on the client AND on the server, so every rewrite
+// Property fuzz for format transforms: "do it twice". A mion client may send
+// a value it transformed, and the server's parse transforms it again, so every rewrite
 // a type can declare must give the same answer when applied to its own output.
 // Over thousands of generated strings, transform(transform(x)) must equal
 // transform(x) for trim, the case changes, replaceAll and stripSeparators,

@@ -1,10 +1,11 @@
 // One fixed type holds every container shape, run through the real compiled fns. Rules: R1 never throws,
-// R2 twice equals once, R3 equals the hand-written reference walker, R4 a valid value stays valid.
+// R2 twice equals once, R3 equals the hand-written reference walker, R4 a valid value stays valid,
+// R5 parse gives the same value in every strategy, or refuses when that value is not valid.
 
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import '@mionjs/run-types/formats';
-import {createValidateFn} from '@mionjs/run-types';
+import {createParseFn, createPrepareForJsonFn, createValidateFn, isParseValidationError} from '@mionjs/run-types';
 import {withSeededRandom} from '../core/seededRng.ts';
 import {rewriteFn} from '../../util/rewriteFn.ts';
 
@@ -26,6 +27,21 @@ const validate = createValidateFn<Fixture>();
 const lower = rewriteFn<TF.Lowercase>();
 const upper = rewriteFn<TF.Uppercase>();
 const email = rewriteFn<TrimLowerEmail>();
+
+const WIRES = [
+  {
+    write: createPrepareForJsonFn<Fixture>(undefined, {strategy: 'clone'}),
+    parse: createParseFn<Fixture>(undefined, {strategy: 'clone'}),
+  },
+  {
+    write: createPrepareForJsonFn<Fixture>(undefined, {strategy: 'mutate'}),
+    parse: createParseFn<Fixture>(undefined, {strategy: 'mutate'}),
+  },
+  {
+    write: createPrepareForJsonFn<Fixture>(undefined, {strategy: 'compact'}),
+    parse: createParseFn<Fixture>(undefined, {strategy: 'compact'}),
+  },
+] as const;
 
 const ALPHABET = [...'abcxyzABCXYZ019 -_.', 'é', 'İ', '\t', ' a '];
 
@@ -104,6 +120,21 @@ function brokenRule(transform: Transform, input: Fixture): string | null {
   return null;
 }
 
+function brokenParse(input: Fixture): string | null {
+  const clean = reference(input);
+  for (const [strategy, {write, parse}] of WIRES.entries()) {
+    const wire: unknown = JSON.parse(JSON.stringify(write(structuredClone(input))));
+    try {
+      expect(parse(wire)).toEqual(clean);
+      if (!validate(clean)) return `R5 strategy ${strategy} accepts what is not valid`;
+    } catch (err) {
+      if (!isParseValidationError(err)) return `R5 strategy ${strategy}: ${String(err)}`;
+      if (validate(clean)) return `R5 strategy ${strategy} refuses: ${String(err)}`;
+    }
+  }
+  return null;
+}
+
 function show(input: Fixture): string {
   return JSON.stringify(input, (_key, item) => (item instanceof Map || item instanceof Set ? [...item] : item));
 }
@@ -124,6 +155,18 @@ describe('fuzz / format transform inside containers', () => {
     });
     // R4 only checks valid inputs: enough of them must come up.
     expect(validInputs).toBeGreaterThan(50);
+  });
+
+  it(`keeps R5 over ${RUNS} seeded values`, () => {
+    let accepted = 0;
+    withSeededRandom(SEED + 2, () => {
+      for (let run = 0; run < RUNS; run++) {
+        const input = randomFixture();
+        if (validate(reference(input))) accepted++;
+        expect(brokenParse(input), `run ${run}: ${show(input)}`).toBeNull();
+      }
+    });
+    expect(accepted).toBeGreaterThan(50);
   });
 
   // Negative controls: each broken output, the way a wrong emitter would answer, must break a rule.
