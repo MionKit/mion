@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2027-01-01
 ---
 
@@ -11,6 +12,8 @@ created: 2027-01-01
 ## Size
 
 `medium`: the fix looks small, but it needs a test with a real dev server and must not slow down an edit.
+
+Final: `medium`. About 40 lines, most of the work was in the tests.
 
 ## Order
 
