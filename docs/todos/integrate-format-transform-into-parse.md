@@ -1,41 +1,83 @@
 ---
 type: feature
 spec: guidelines
+size: complex
 status: ready
 created: 2026-12-10
 ---
 
-# Integrate Format Transforms into RunTypes `parse`
+# Parse applies the format rewrites
+
+## Size
+
+`complex`: a breaking change that crosses the Go generator, the router, the client and the docs.
+
+## Order
+
+Part of the one breaking release. After the union member order (#1005).
 
 ## Intent
 
-`createParseFn` / `parse*` decodes wire JSON and validates the value in a single pass, but never applies declared format transforms (`trim`, `lowercase`, `uppercase`, `capitalize`, `replace`, `replaceAll`, `stripSeparators` under a format's `transform` key).
+A format can declare a rewrite: `transform: {trim: true, lowercase: true}`. Today only a separate function applies it, and
+a route only with `sanitizeParams: true`, which makes it decode, rewrite and validate in three walks. Parse refuses a value
+that only needs its rewrite.
 
-In mion RPC, `sanitizeParams` runs `formatTransform` after decode and before validation so inputs like `"  Alice@Example.COM  "` are normalized before checking constraints such as `Email` or `minLength`. Because `parse` validates before returning, routes and standalone callers that use format transforms cannot use single-pass `parse` and must fall back to separate `decode` -> `formatTransform` -> `validate` walks.
+```ts
+type Email = TF.Email<{transform: {trim: true; lowercase: true}}>;
+createParseFn<Email>()(' Ada@Example.com '); // today: throws. After: 'ada@example.com'
+```
 
 ## Direction
 
-The implementer will design the exact option/family shape and plan the details. Verified pointers:
+Owner, 2027-01-01:
 
-- `ts-go-runtypes/pkg/cachegen/typefunctions/parse.go` (`ParseEmitter`, `parseFormatCheck` at line 87): fused decode + validate emitter; string format transforms would run on each string leaf after the wire `typeof v === 'string'` check and before the format constraint check.
-- `ts-go-runtypes/pkg/cachegen/typefunctions/formattransform.go` (`formatTransformExpr`) and `ts-go-runtypes/pkg/cachegen/typefunctions/formats/transform.go`: shared `FormatTransformer.EmitFormatTransform` helpers already emit the inline JS rewrite expressions.
-- `ts-go-runtypes/pkg/cachegen/operations/operations.go` and `packages/run-types/src/createRTFunctions.ts:185-196, 334-340, 383-389`: `ParseOptions`, `createParseFn`, and `createJsonParseFn` (decide whether transform support is a `ParseOptions` flag, e.g. `transform?: boolean` / `sanitize?: boolean`, and whether it uses a variant axis or dedicated family keys).
-- `packages/rpc-router/src/dispatch.ts:286-310`: once `parse` supports transforms, remove the separate `decode` -> `formatTransform` -> `validate` fallback for `sanitizeParams: true` routes so they run single-pass `parse` too.
-- Watch out for:
-  - Non-string inputs must fail with `utl.invalid(...)` (never crash calling `.trim()` on a number).
-  - `clone` vs `mutate` vs `compact` semantics (including union arms: a failed union probe must not mutate the input before trying the next arm).
-  - Both `getRunTypeId` / marker call shapes (static `createParseFn<T>()` and reflection `createParseFn(val)`) must have paired Go and JS tests, plus reference-oracle fuzz parity against `restoreFromJson` -> `formatTransform` -> `validate`.
+- Parse applies the rewrites by default, and is the only way to sanitize.
+- Decode (`restoreFromJson`) and validate never rewrite, and get no option for it.
+- A route sanitizes because it uses parse. What is not compatible with that leaves the router, `sanitizeParams` included.
+- No new option. Removing other options is a separate change.
+
+One order for every case: the base check (is it a string, a list, a record?), then the rewrite, then the rules (the format,
+the fixed text of a template, which union member fits).
 
 ## Docs
 
-- `container/website/content/02.runtypes/02.guide/05.parse.md`, existing section "Parse Options": document the new transform option and its default (`false`).
-- `container/website/content/01.rpc/02.server/06.validation.md`, existing section "Sanitizing Params": update if the router pipeline description changes once `sanitizeParams` runs inside `parse`.
+- `02.runtypes/02.guide/05.parse.md`: a short new section.
+- `01.rpc/02.server/06.validation.md`: "Sanitizing Params" and "Sanitizing on the Client".
+- `02.runtypes/03.type-formats/02.string.md`: "String Transformations" and "Transformation Rules".
+- The release note opens with it.
 
-Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this change touched, review its report against the code, and commit it as its own commit.
+Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
+change touched, review its report against the code, and commit it as its own commit.
 
 ## Done when
 
-- `createParseFn` and `createJsonParseFn` support applying declared format transforms before validation (opt-in, off by default) across `clone`, `mutate`, and `compact` (including unions and `scriptc` native mode if applicable).
-- mion RPC routes with `sanitizeParams: true` use single-pass `parse` instead of falling back to `decode` -> `formatTransform` -> `validate`.
-- Paired static + reflection Go and JS tests, fuzz parity tests against `restoreFromJson` -> `formatTransform` -> `validate`, `pnpm run lint`, and `pnpm run check-format` pass.
-- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each committed on its own.
+- `createParseFn` and `createJsonParseFn` rewrite in `clone`, `mutate` and `compact`, in unions, and natively.
+- Every route rewrites its params. `sanitizeParams` is gone from the router, the client and the metadata.
+- Listed errors judge the rewritten value.
+- A type with no rewrite gives the same parse function, byte for byte.
+- Paired static and reflection tests, and a fuzz reference of decode, rewrite, validate.
+- The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
+  committed on its own.
+
+## Plan: parse does the rewrites (approved 2027-01-01)
+
+1. `parse.go`, `typed_wire.go`: the rewrite goes between the base check and the rules. In a template joined to a format, it
+   goes between the `typeof` check and the regex.
+2. Unions, after #1005: a member with a rewrite is tried last, each in its own arm, as a value a plain member takes stays
+   as written. `TF.Lowercase | 'ABC'` keeps `'ABC'`, and gives `'abx'` for `'ABX'`.
+3. `formattransform.go`: the rewrite leaves a value of another shape alone.
+4. Router: parse is the path. Listing all errors decodes the untouched JSON, rewrites a copy, then lists. Mapped params mix
+   JSON and live values, which parse does not read: they are decoded, rewritten on a copy and validated. The target route's
+   type decides, so a mapped value is rewritten too.
+5. Client: it checks a rewritten copy and never changes the caller's params. It sends the value as written when that is
+   valid, else the rewritten copy, as the encoder cannot place an invalid value in a union.
+6. Returns are never rewritten: with `validateServerResponses` the client decodes and validates them.
+7. Waiting for the owner: remove the public `createFormatTransformFn`. The function stays inside for mocks, listed errors,
+   mapped params and the client.
+
+Limits, to document:
+
+- `replace` runs twice when the client had to send the rewritten copy.
+- `TF.Lowercase | string`: `string` takes every value as written.
+- Two objects told apart only after the rewrite (`{a: CleanEmail} | {b: CleanEmail}`): parse reads them, the client's check
+  and mapped params refuse the value with a validation error. They never pass it on unrewritten.
