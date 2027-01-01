@@ -1,6 +1,7 @@
 package schemadoc
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -22,7 +23,7 @@ func KeysOverlap(first, second *reflection.RunType) bool {
 	startA, endA := FixedEnds(first)
 	startB, endB := FixedEnds(second)
 	return endsOverlap(startA, endA, startB, endB) &&
-		(a != "number" || maybeNumber(startB, endB)) && (b != "number" || maybeNumber(startA, endA))
+		(a != "number" || maybeNumber(second)) && (b != "number" || maybeNumber(first))
 }
 
 func apartFormat(key *reflection.RunType) string {
@@ -51,14 +52,39 @@ func endsOverlap(startA, endA, startB, endB string) bool {
 		(strings.HasSuffix(endA, endB) || strings.HasSuffix(endB, endA))
 }
 
-func maybeNumber(start, end string) bool {
+// maybeNumber: a number writes `-1`, `1.5` or `1e+21`, so no text of a template may hold anything else.
+func maybeNumber(key *reflection.RunType) bool {
 	const digits = "0123456789"
+	texts, _, _ := TemplateParts(key)
+	for _, text := range texts {
+		if strings.Trim(text, digits+".e+-") != "" {
+			return false
+		}
+	}
+	start, end := FixedEnds(key)
 	return (start == "" || strings.Contains("-"+digits, start[:1])) && (end == "" || strings.Contains(digits, end[len(end)-1:]))
 }
 
 // ValueGoesFirst: the value of rule fits the one of other, and not the other way round.
 func ValueGoesFirst(rule, other *reflection.WrittenRule) bool {
 	return rule != nil && other != nil && rule.Fits[other.At] && !other.Fits[rule.At]
+}
+
+// SortKeyRules gives the order every function asks the rules in: by rank, then by key id, so the written order changes
+// nothing, and a narrower value before a wider one.
+func SortKeyRules(rules []*reflection.RunType, rank func(*reflection.RunType) int, resolve func(*reflection.RunType) *reflection.RunType) []*reflection.RunType {
+	if len(rules) <= 1 {
+		return rules
+	}
+	ranked := slices.Clone(rules)
+	slices.SortStableFunc(ranked, func(a, b *reflection.RunType) int {
+		if order := cmp.Compare(rank(a), rank(b)); order != 0 || a.Index == nil || b.Index == nil {
+			return order
+		}
+		return cmp.Compare(a.Index.ID, b.Index.ID)
+	})
+	ordered, _ := OrderKeyRules(ranked, resolve)
+	return ordered
 }
 
 // OrderKeyRules puts the narrower value first where one key may fit two rules, so the first rule a key fits is right.
