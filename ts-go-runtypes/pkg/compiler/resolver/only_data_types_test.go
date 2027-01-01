@@ -325,3 +325,38 @@ func TestNoValue_EveryFamilyOneMessage(t *testing.T) {
 		}
 	}
 }
+
+// A value typed `never` or as a clash, passed alone: TypeScript infers `unknown`, mion reads the declared type.
+func TestNoValue_ValueAlone(t *testing.T) {
+	for _, row := range []struct{ name, typ string }{
+		{"literal clash", "{k: 0} & {k: 1}"},
+		{"member clash", "{id: string; n: string} & {id: number; n: string}"},
+		{"clash in a property", "{c: {k: 0} & {k: 1}}"},
+		{"clash in a dropped union arm", "({k: 0} & {k: 1}) | string"},
+		{"never", "never"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			response := scanOnlyData(t, "import {createValidateFn, getRunTypeId} from '@mionjs/run-types';\n"+
+				"type T = "+row.typ+"; declare const v: T;\n"+
+				"export const ids = [getRunTypeId<T>(), getRunTypeId(v)];\n"+
+				"export const isStatic = createValidateFn<T>(undefined, {checkUnknowns: true});\n"+
+				"export const isValue = createValidateFn(v, {checkUnknowns: true});\n", false)
+			if len(response.Sites) != 4 {
+				t.Fatalf("want 4 sites, got %d", len(response.Sites))
+			}
+			if static, value := response.Sites[0].ID, response.Sites[1].ID; static != value {
+				t.Errorf("getRunTypeId: static %s, value %s", static, value)
+			}
+			if static, value := response.Sites[2].ID, response.Sites[3].ID; static != value {
+				t.Errorf("createValidateFn: static %s, value %s", static, value)
+			}
+			messages := map[int][]string{}
+			for _, diagnostic := range response.Diagnostics {
+				messages[diagnostic.Site.StartLine] = append(messages[diagnostic.Site.StartLine], diagnostic.Code+" "+argsText(diagnostic))
+			}
+			if !slices.Equal(messages[4], messages[5]) {
+				t.Errorf("static says %v, value says %v", messages[4], messages[5])
+			}
+		})
+	}
+}

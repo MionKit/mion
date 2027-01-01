@@ -333,6 +333,26 @@ describe('joined types that disagree on a member', () => {
   });
 });
 
+describe('a value typed as a clash', () => {
+  type Clash = {k: 0} & {k: 1};
+
+  it('gives the same function as the type', () => {
+    const value = {k: 0} as unknown as Clash;
+    expect(getRunTypeId(value)).toBe(getRunTypeId<Clash>());
+    for (const validate of [createValidateFn<Clash>(), createValidateFn(value)] as Check[]) {
+      expect([{k: 0}, {k: 1}, {}, 'x', undefined].map(validate)).toEqual([false, false, false, false, false]);
+    }
+    for (const parse of [createParseFn<Clash>(), createParseFn(value)]) expectValidationError(parse, {k: 0});
+  });
+
+  it('keeps the other arms of a union', () => {
+    const value = 'x' as Clash | string;
+    for (const validate of [createValidateFn<Clash | string>(), createValidateFn(value)] as Check[]) {
+      expect([validate('x'), validate({k: 0})]).toEqual([true, false]);
+    }
+  });
+});
+
 describe('`DataOnly<T>` keeps the member, so both read the same', () => {
   type Union = {a: never; f: () => void} | {b: string; f: () => void};
 
