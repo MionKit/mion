@@ -442,6 +442,28 @@ func TestChain_IndexShapesPrintRecord(t *testing.T) {
 	}
 }
 
+// A brand on a record key is part of the id, so the builder form names the key. convertAndCheckIDs compares the ids.
+func TestChain_KeepsTheBrandOfARecordKey(t *testing.T) {
+	const code = "string & {readonly __brand: 'Code'}"
+	for _, source := range []string{
+		"Record<" + code + ", number>",
+		"{[key: " + code + "]: number}",
+		"{readonly [key: " + code + "]: number}",
+		"{id: number; [key: " + code + "]: number}",
+		"Record<Uppercase<string> & {readonly __brand: 'Code'}, number>",
+		"Record<number & {readonly __brand: 'Age'}, number>",
+		"Record<`id-${string}` & {readonly __brand: 'Order'}, number>",
+	} {
+		builderForm := convertAndCheckIDs(t, "export type Keyed = "+source+";\n", convert.TargetBuilders)
+		if !strings.Contains(builderForm, "__brand") {
+			t.Errorf("%s: the brand is gone:\n%s", source, builderForm)
+		}
+		if typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType); !strings.Contains(typeForm, "__brand") {
+			t.Errorf("%s: the brand is gone:\n%s", source, typeForm)
+		}
+	}
+}
+
 func TestChain_UnknownAbsorbedUnion(t *testing.T) {
 	// `string | unknown` IS `unknown` to the checker — the union collapses
 	// BEFORE reflection, so there is only one type and one id. The generated
