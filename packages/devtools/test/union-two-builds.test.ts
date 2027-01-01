@@ -1,0 +1,147 @@
+// A client and a server built apart read each other's JSON, whatever each build loaded or encoded first.
+// Every build runs in a Node process of its own: in one process they share functions by type id, which hides a difference.
+import {afterAll, beforeAll, describe, expect, it} from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {hasBinary, writeMarkerPackage} from './helpers/inline.ts';
+import {runCli} from './helpers/cliCrash.ts';
+
+const RUN_TYPES_DIST = path.resolve(__dirname, '../../run-types/dist');
+
+const TSCONFIG = JSON.stringify({
+  compilerOptions: {
+    target: 'ES2022',
+    module: 'NodeNext',
+    moduleResolution: 'NodeNext',
+    strict: true,
+    rootDir: 'src',
+    outDir: 'dist',
+    types: [],
+  },
+  // One entry file: what it imports first decides the load order.
+  files: ['src/main.ts'],
+});
+
+interface Exchange {
+  files: Record<string, string>;
+  /** What each of the two builds does before it uses the shared types. */
+  first: [string, string];
+  imports: string;
+  /** Type and value of each exchange, as source. */
+  rows: [type: string, value: string][];
+}
+
+const SHARED = `import type {Item as A} from './a.js';
+import type {Item as B} from './b.js';
+export type {A, B};
+export type L = A[] | B[];
+export type U = A | B;
+`;
+const sameName = (member: string, value: string): Exchange => ({
+  files: {
+    'a.ts': 'export interface Item {at: Date}\n',
+    'b.ts': `export interface Item {${member}}\n`,
+    'shared.ts': SHARED,
+  },
+  first: ['', "import type {Item} from './b.js';\nexport type Used = Item;\n"],
+  imports: "import type {L, U} from './shared.js';\n",
+  rows: [
+    ['L', '[{at: new Date(0)}]'],
+    ['L', `[${value}]`],
+    ['U', '{at: new Date(0)}'],
+    ['U', value],
+  ],
+});
+
+const exchanges: Record<string, Exchange> = {
+  'two types of one name, told apart by JSON': sameName('qty: bigint', '{qty: 5n}'),
+  'two types of one name, one of them read silently as the other': sameName('at: string', "{at: 'hello'}"),
+  'a recursive union, one of its members encoded first': {
+    files: {
+      'shared.ts': `export interface A {next?: U; a: Date}
+export interface B {next?: U; a: string; z: Date}
+export type U = A | B;
+`,
+    },
+    first: ['', 'export const early = createJsonEncoderFn<B>();\n'],
+    imports: "import type {U, B} from './shared.js';\nexport type Named = B;\n",
+    rows: [
+      ['U', '{a: new Date(0)}'],
+      ['U', "{a: 'text', z: new Date(0), next: {a: new Date(5)}}"],
+    ],
+  },
+};
+
+const STRATEGIES = ['clone', 'mutate', 'compact'] as const;
+
+// `encode` prints one JSON text per row and strategy, `decode` prints what each text reads back as.
+const mainSource = ({first, imports, rows}: Exchange, side: number): string => {
+  const [typeFirst, callFirst] = first[side].startsWith('import') ? [first[side], ''] : ['', first[side]];
+  const cells = rows.flatMap(([type, value]) =>
+    STRATEGIES.map(
+      (strategy) =>
+        `  {value: () => (${value}) as ${type}, encode: createJsonEncoderFn<${type}>(undefined, {strategy: '${strategy}'}) as Encode, decode: createJsonDecoderFn<${type}>(undefined, {strategy: '${strategy}'}) as Decode},`
+    )
+  );
+  return `${typeFirst}${imports}import {createJsonDecoderFn, createJsonEncoderFn} from '@mionjs/run-types';
+declare const process: {argv: string[]};
+declare const console: {log(text: string): void};
+${callFirst}type Encode = (value: unknown) => string;
+type Decode = (text: string) => unknown;
+const spell = (value: unknown): unknown =>
+  value instanceof Date ? 'Date ' + value.getTime()
+  : typeof value === 'bigint' ? value + 'n'
+  : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, held]) => [key, spell(held)]))
+  : value;
+const cells = [
+${cells.join('\n')}
+];
+const [, , job, texts] = process.argv;
+if (job === 'encode') console.log(JSON.stringify(cells.map((cell) => cell.encode(cell.value()))));
+if (job === 'expected') console.log(JSON.stringify(cells.map((cell) => spell(cell.value()))));
+if (job === 'decode') {
+  console.log(JSON.stringify((JSON.parse(texts) as string[]).map((text, i) => {
+    try { return spell(cells[i].decode(text)); } catch (error) { return 'throws ' + (error as Error).message; }
+  })));
+}
+`;
+};
+
+describe.skipIf(!hasBinary()).each(Object.entries(exchanges))('two builds of %s', (_name, exchange) => {
+  let base = '';
+  const mains: string[] = [];
+  const run = (side: number, ...args: string[]): unknown[] =>
+    JSON.parse(execFileSync(process.execPath, [mains[side], ...args], {encoding: 'utf8'}));
+
+  beforeAll(() => {
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-two-builds-'));
+    for (const side of [0, 1]) {
+      const dir = path.join(base, `build${side}`);
+      fs.mkdirSync(path.join(dir, 'src'), {recursive: true});
+      writeMarkerPackage(dir);
+      // The package's JS too: the builds run.
+      fs.cpSync(RUN_TYPES_DIST, path.join(dir, 'node_modules/@mionjs/run-types/dist'), {recursive: true});
+      fs.writeFileSync(path.join(dir, 'tsconfig.json'), TSCONFIG);
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({name: '@acme/two-builds', private: true, type: 'module'}));
+      for (const [file, source] of Object.entries({...exchange.files, 'main.ts': mainSource(exchange, side)}))
+        fs.writeFileSync(path.join(dir, 'src', file), source);
+      const genDir = path.join(dir, 'src/gen');
+      const compiled = runCli(['compile', '--cwd', dir, '--tsconfig', 'tsconfig.json', '--gen-dir', genDir], {
+        label: `union-two-builds-${side}`,
+      });
+      expect(compiled.status, compiled.report).toBe(0);
+      mains.push(path.join(dir, 'dist/main.js'));
+    }
+  });
+  afterAll(() => fs.rmSync(base, {recursive: true, force: true}));
+
+  it('each writes the same JSON and reads the other’s', () => {
+    const texts = [run(0, 'encode'), run(1, 'encode')];
+    expect(texts[1]).toEqual(texts[0]);
+    const expected = run(0, 'expected');
+    expect(run(1, 'decode', JSON.stringify(texts[0]))).toEqual(expected);
+    expect(run(0, 'decode', JSON.stringify(texts[1]))).toEqual(expected);
+  });
+});

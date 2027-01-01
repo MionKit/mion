@@ -739,7 +739,7 @@ describe('every union member carries the index once two members share a JSON kin
     type Stamped = {a: Date} | {a: string};
     for (const decode of [createRestoreFromJsonFn<Stamped>(), createRestoreFromJsonFn<Stamped>(undefined, mutate)]) {
       expect(() => decode(JSON.parse('{"a":"1970-01-01T00:00:00.000Z"}'))).toThrow();
-      expect(decode(JSON.parse('{"a":[1,"x"]}'))).toEqual({a: 'x'});
+      expect(decode(JSON.parse('{"a":[0,"x"]}'))).toEqual({a: 'x'});
     }
   });
 

@@ -98,9 +98,9 @@ getRunTypeId<N1>();
 `})
 	ids := scanSiteIDs(t, r)
 	structural := structuralByID(t, r, ids[0])
-	// Members sort by name: 30{32:"kids2":25:0:$30_2,32:"p1"?:25:0:$30_2}, so kids2 ends in `,` and p1 in `}`.
+	// Optional members sort last: 30{32:"kids2":25:0:$30_2,?32:"p1":25:0:$30_2}, so kids2 ends in `,` and p1 in `}`.
 	arrayOfBackRef := kindDigits(reflection.KindArray) + ":0:"
-	for member, delimiter := range map[string]string{`"kids2":`: ",", `"p1"?:`: "}"} {
+	for member, delimiter := range map[string]string{`"kids2":`: ",", `?32:"p1":`: "}"} {
 		want := member + arrayOfBackRef + cycleToken(reflection.KindObjectLiteral, 2, delimiter)
 		if !strings.Contains(structural, want) {
 			t.Fatalf("member %q must wrap a depth-2 back-edge (%q): %q", member, want, structural)

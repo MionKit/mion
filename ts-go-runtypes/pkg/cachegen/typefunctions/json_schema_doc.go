@@ -62,7 +62,7 @@ func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.
 	layout := wireUnionOf(union, ctx, wireKeyed)
 	wire := &schemadoc.UnionWireLayout{NeedsDiscriminator: layout.NeedsDiscriminator, LinkedProps: hasLinkedProps(layout)}
 	for _, member := range layout.AtomicMembers {
-		wire.Atomics = append(wire.Atomics, schemadoc.UnionWireAtomic{Node: member.Resolved, Index: member.OriginalIndex})
+		wire.Atomics = append(wire.Atomics, schemadoc.UnionWireAtomic{Node: member.Resolved, Index: member.WireIndex})
 	}
 	for _, member := range layout.ObjectMembers {
 		wire.Objects = append(wire.Objects, member.Resolved)
@@ -72,8 +72,9 @@ func unionWireLayoutFor(union *reflection.RunType, ctx *EmitContext) *schemadoc.
 			Name: mergedProp.Name, IsSafeName: mergedProp.IsSafeName, Required: mergedProp.Required,
 			NeedsDiscriminator: mergedProp.NeedsDiscriminator,
 		}
+		prop.Candidates = make([]*reflection.RunType, len(mergedProp.Candidates))
 		for _, candidate := range mergedProp.Candidates {
-			prop.Candidates = append(prop.Candidates, candidate.Resolved)
+			prop.Candidates[candidate.WireIndex] = candidate.Resolved
 		}
 		wire.MergedProps = append(wire.MergedProps, prop)
 	}

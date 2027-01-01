@@ -81,14 +81,14 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v *co
 		var body codeBuilder
 		body.code(fullStopCode(prepareRT))
 		if layout.NeedsDiscriminator {
-			body.add(v, "=["+strconv.Itoa(m.OriginalIndex)+",", v, "]")
+			body.add(v, "=["+strconv.Itoa(m.WireIndex)+",", v, "]")
 		}
 		body.node(layout.classNullCheck(m, v.Node()))
-		bodyByIndex[m.OriginalIndex] = body.done(CodeS)
+		bodyByIndex[m.WireIndex] = body.done(CodeS)
 	}
 	var clauses []RTCode
 	for _, arm := range arms {
-		clauses = append(clauses, ifCode(arm.Guard, "{", bodyByIndex[arm.Member.OriginalIndex], "}"))
+		clauses = append(clauses, ifCode(arm.Guard, "{", bodyByIndex[arm.Member.WireIndex], "}"))
 	}
 
 	if len(layout.ObjectMembers) > 0 {
@@ -206,7 +206,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.A
 			continue
 		}
 		if mp.NeedsDiscriminator {
-			body = statements(fullStopCode(body).Node, accessor, "=["+strconv.Itoa(i)+",", accessor, "]")
+			body = statements(fullStopCode(body).Node, accessor, "=["+strconv.Itoa(cand.WireIndex)+",", accessor, "]")
 		}
 		if name := mp.nullableClassCandidate(i); !body.IsEmpty() && name != "" {
 			body = statements(fullStopCode(body).Node, classNullThrow(name, accessor.Node()))
@@ -389,7 +389,7 @@ func pairedUnionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatL
 		if restoreRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		arms = append(arms, pairedArm{index: m.OriginalIndex, body: fullStopCode(restoreRT)})
+		arms = append(arms, pairedArm{index: m.WireIndex, body: fullStopCode(restoreRT)})
 	}
 	dec := ctx.element("dec", v.At(0))
 	clauses := make([]RTCode, 0, len(arms))
@@ -446,7 +446,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, v *codenode.Accessor, la
 		var sub *codenode.Accessor
 		inner := accessor.Unwrapped()
 		var tagged []RTCode
-		for i, cand := range mp.Candidates {
+		for _, cand := range mp.Candidates {
 			ctx.SetChildAccessor(inner)
 			jc := ctx.CompileChild(cand.ChildRef, CodeS)
 			ctx.SetChildAccessor(nil)
@@ -456,7 +456,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, v *codenode.Accessor, la
 			if sub == nil {
 				sub = ctx.element("sub", accessor.At(0))
 			}
-			tagged = append(tagged, statements("if(", sub, "==="+strconv.Itoa(i)+"){", fullStopCode(jc).Node, "}"))
+			tagged = append(tagged, statements("if(", sub, "==="+strconv.Itoa(cand.WireIndex)+"){", fullStopCode(jc).Node, "}"))
 		}
 		first := accessor.At(0)
 		return statements("if(Array.isArray(", accessor, ")&&", accessor, ".length===2&&typeof ", first, "==='number'){const ", sub, "=",
@@ -506,7 +506,7 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, v *codenode.Accessor, la
 // rawAtomicKindShared: atomic member m reads back raw and another raw atomic member writes one of its JSON kinds.
 func (layout FlatLayout) rawAtomicKindShared(m FlatAtomic) bool {
 	for _, other := range layout.AtomicMembers {
-		if other.OriginalIndex != m.OriginalIndex && other.Arm.class == decodeRaw && other.Arm.kinds&m.Arm.kinds != 0 {
+		if other.WireIndex != m.WireIndex && other.Arm.class == decodeRaw && other.Arm.kinds&m.Arm.kinds != 0 {
 			return true
 		}
 	}

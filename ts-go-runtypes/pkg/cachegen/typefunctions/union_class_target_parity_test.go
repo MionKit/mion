@@ -140,7 +140,7 @@ func TestUnionClassArms_SameMemberOnEveryTarget(t *testing.T) {
 func layoutShape(layout FlatLayout) []any {
 	shape := []any{layout.NeedsDiscriminator, layout.PositionalMerged}
 	for _, member := range layout.AtomicMembers {
-		shape = append(shape, member.Resolved.ID, member.OriginalIndex)
+		shape = append(shape, member.Resolved.ID, member.WireIndex)
 	}
 	for _, member := range layout.ObjectMembers {
 		shape = append(shape, member.Resolved.ID)

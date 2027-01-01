@@ -37,7 +37,7 @@ func ownBuiltIns() []ownBuiltIn {
 		{"a namespace class", "namespace Temporal {export class PlainDate {k = ''}}\n", "Temporal.PlainDate", nil, class, `20{15:"k":5}#PlainDate`},
 		{"a namespace of another file", "import {Temporal} from './own';\n", "Temporal.Instant", map[string]string{"own.ts": "export namespace Temporal {export class Instant {k = ''}}\n"}, class, `20{15:"k":5}#Instant`},
 		{"a nested namespace", "namespace app {export namespace Temporal {export class PlainDate {k = ''}}}\n", "app.Temporal.PlainDate", nil, class, `20{15:"k":5}#PlainDate`},
-		{"a file named as a lib", "import type {Note} from './lib.notes';\n", "Note", map[string]string{"lib.notes.d.ts": "export interface Note {k: string; text?: string}\n"}, object, `30{32:"k":5,32:"text"?:5}`},
+		{"a file named as a lib", "import type {Note} from './lib.notes';\n", "Note", map[string]string{"lib.notes.d.ts": "export interface Note {k: string; text?: string}\n"}, object, `30{32:"k":5,?32:"text":5}`},
 	}
 	for name, parameters := range map[string]string{"Promise": "<T>", "PromiseLike": "<T>", "Promise ": "", "PromiseLike ": "", "URL": ""} {
 		name = strings.TrimSpace(name)
@@ -93,7 +93,7 @@ func TestGlobalBuiltIn_IDsOfTheRealOnes(t *testing.T) {
 	want := map[string]string{
 		"Promise<string>": "19:0:5", "PromiseLike<string>": "19:0:5", "URL": "2005",
 		"ArrayBuffer": "2004#ArrayBuffer", "SharedArrayBuffer": "2004#SharedArrayBuffer", "Chunk": "2004#Chunk",
-		"Fault":                     `20{15:"cause"?:2#ne,15:"k":5,15:"message":5,15:"name":5,15:"stack"?:5#ne}#Fault`,
+		"Fault":                     `20{15:"k":5,15:"message":5,15:"name":5,?15:"cause":2#ne,?15:"stack":5#ne}#Fault`,
 		"Temporal.Instant":          "2101",
 		"Temporal.ZonedDateTime":    "2102",
 		"Temporal.PlainDate":        "2103",
@@ -194,7 +194,7 @@ func TestGlobalBuiltIn_AReplacedLibKeepsItsGuardedMembers(t *testing.T) {
 		}
 		for shape, call := range map[string]func(string) string{"static": staticCall, "value": valueCall} {
 			res, response := scanUnderLibIn(t, cwd, "esnext,dom", `"libReplacement":true`, runTypesImport+"interface Mine extends Widget {}\n"+call("Mine"), nil)
-			if got := res.Cache().StructuralForHash(rootOf(t, res, response).ID); got != `30{32:"id":5,32:"stack"?:5#ne}` {
+			if got := res.Cache().StructuralForHash(rootOf(t, res, response).ID); got != `30{32:"id":5,?32:"stack":5#ne}` {
 				t.Errorf("%s (%s): the lib's optional member must stay guarded, got %s", fileName, shape, got)
 			}
 		}

@@ -75,7 +75,7 @@ const die = (msg, code = 1) => {
 // ⚠ A *_SOAK_MS soak is time-boxed: contention silently buys less coverage, so never run two at once.
 // Count runs (every `--quick` block) have fixed coverage, so they may share a runner.
 //
-// ⚠ MION_FUZZ_ITER drives convert, convertcli, apiids and apitypes: exported in a shell it widens all four.
+// ⚠ MION_FUZZ_ITER drives convert, convertcli, apiids, apitypes and unionorder: exported in a shell it widens all five.
 // The tier blocks set it per lane, so `--quick` / `--soak` never collide.
 const FUZZ = {
   unit: {config: 'packages/run-types/test/fuzz/vitest.fuzz-unit.config.ts'},
@@ -123,6 +123,8 @@ const FUZZ = {
   apiids: {patterns: ['apiids/apiIdsFuzz.integration'], quick: {MION_FUZZ_ITER: '10'}, soak: {MION_FUZZ_ITER: '40'}},
   // The Go api-types trimmer: nothing unreached ships, nothing reached is lost, re-trims and reruns are no-ops.
   apitypes: {goTest: ['./pkg/compiler/apitypes/', '-run', 'TestFuzz_', '-count=1', '-timeout', '40m'], quick: {MION_FUZZ_ITER: '30'}, soak: {MION_FUZZ_ITER: '1000'}},
+  // Two builds of the same random types number every union's members alike.
+  unionorder: {goTest: ['./pkg/compiler/resolver/', '-run', 'TestFuzz_UnionOrder', '-count=1', '-timeout', '40m'], quick: {MION_FUZZ_ITER: '30'}, soak: {MION_FUZZ_ITER: '1000'}},
   // Drizzle pure-types road: random table specs rendered as TYPE SOURCE,
   // scanned by the real resolver, tableFromType over the reflected graph must
   // equal a raw drizzle build (the wide in-process three-surface fuzz rides
@@ -130,7 +132,7 @@ const FUZZ = {
   drizzletypes: {patterns: ['drizzleTypeSource.integration'], quick: {MION_FUZZ_ITER: '10'}, soak: {MION_FUZZ_ITER: '40'}},
   // Every lane at its default budget; `-run TestFuzz_` also catches the lane-less schemadoc determinism sweep.
   // No tier blocks: a soak is per lane so the time-boxed soaks never share CPU (rule above).
-  all: {patterns: ['test/fuzz', 'patternSidecarFuzz', 'patternGenFuzz'], goTest: ['./pkg/convert/', './pkg/compiler/apitypes/', '-run', 'TestFuzz_', '-count=1']},
+  all: {patterns: ['test/fuzz', 'patternSidecarFuzz', 'patternGenFuzz'], goTest: ['./pkg/convert/', './pkg/compiler/apitypes/', './pkg/compiler/resolver/', '-run', 'TestFuzz_', '-count=1']},
 };
 // Go→TS mirrors. miondevx runs each generator DIRECTLY — the whole point is that
 // adding a mirror is ONE entry here, with no companion `gen:*` package.json

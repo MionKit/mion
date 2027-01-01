@@ -133,7 +133,7 @@ export const classRows: WireRow[] = [
   }),
   row<TockPropOrTexts>({
     name: 'a merged prop holding a class array or a string array',
-    json: {clone: ['{"a":[0,[{"n":"x"}]]}', '{"a":[1,["y"]]}'], compact: ['[[0,[{"n":"x"}]]]', '[[1,["y"]]]']},
+    json: {clone: ['{"a":[1,[{"n":"x"}]]}', '{"a":[0,["y"]]}'], compact: ['[[1,[{"n":"x"}]]]', '[[0,["y"]]]']},
     samples: (): TockPropOrTexts[] => [{a: [new Tock('x')]}, {a: ['y']}],
     ids: [getRunTypeId<TockPropOrTexts>(), getRunTypeId({a: ['y']} as TockPropOrTexts)],
     clone: [createPrepareForJsonFn<TockPropOrTexts>(), createRestoreFromJsonFn<TockPropOrTexts>()],

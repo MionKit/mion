@@ -942,18 +942,18 @@ func unionPrepareForJsonCloneCode(rt *reflection.RunType, ctx *EmitContext, v *c
 			result = encodedCode(m.Resolved, member, ctx)
 		}
 		if layout.NeedsDiscriminator {
-			result = encodedCode(rt, expr("["+strconv.Itoa(m.OriginalIndex)+",", member.Node, "]"), ctx)
+			result = encodedCode(rt, expr("["+strconv.Itoa(m.WireIndex)+",", member.Node, "]"), ctx)
 		}
 		ret := wrapped("return ", result, ";", CodeS)
 		if layout.classMayWriteNull(m) {
 			resVar := ctx.NextLocalVar("cr")
 			ret = statements("{const "+resVar+"=", result.Node, ";", layout.classNullCheck(m, textNode(resVar)), "return "+resVar+"}")
 		}
-		retByIndex[m.OriginalIndex] = ret
+		retByIndex[m.WireIndex] = ret
 	}
 	clauses := make([]RTCode, 0, len(arms)+len(layout.ObjectMembers))
 	for _, arm := range arms {
-		clauses = append(clauses, ifCode(arm.Guard, "", retByIndex[arm.Member.OriginalIndex], ""))
+		clauses = append(clauses, ifCode(arm.Guard, "", retByIndex[arm.Member.WireIndex], ""))
 	}
 
 	if len(layout.ObjectMembers) > 0 {
@@ -1271,7 +1271,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 			return RTCode{Type: CodeNS}, false
 		}
 		if mp.NeedsDiscriminator {
-			candCode = wrapped("["+strconv.Itoa(i)+",", candCode, "]", CodeE)
+			candCode = wrapped("["+strconv.Itoa(cand.WireIndex)+",", candCode, "]", CodeE)
 		}
 		transforms = transforms || !isIdentityOf(ctx, candCode, accessor)
 		codes[i] = candCode

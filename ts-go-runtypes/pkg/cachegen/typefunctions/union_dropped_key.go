@@ -211,7 +211,7 @@ func (layout FlatLayout) memberFits(member int, exact bool, v *codenode.Accessor
 		var fits *codenode.Node
 		switch {
 		case mp.NeedsDiscriminator:
-			fits = codenode.Code(isArray(accessor), "&&", accessor.At(0), "==="+strconv.Itoa(at))
+			fits = codenode.Code(isArray(accessor), "&&", accessor.At(0), "==="+strconv.Itoa(cand.WireIndex))
 		case exact && cand.Arm.class == decodeRaw && mp.rawKindShared(at):
 			fits = rawValueFits(cand.Resolved, ctx, accessor)
 		default:
@@ -281,7 +281,7 @@ func (layout FlatLayout) rawArmGuard(m FlatAtomic, ctx *EmitContext, v *codenode
 	}
 	var others []*codenode.Node
 	for _, other := range layout.AtomicMembers {
-		if other.OriginalIndex != m.OriginalIndex && other.Arm.kinds&m.Arm.kinds != 0 {
+		if other.WireIndex != m.WireIndex && other.Arm.kinds&m.Arm.kinds != 0 {
 			others = append(others, atomicStructuralGuard(other.Resolved, ctx, v))
 		}
 	}

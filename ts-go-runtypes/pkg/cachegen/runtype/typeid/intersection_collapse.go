@@ -3,7 +3,6 @@ package typeid
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
@@ -179,11 +178,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				ids = append(ids, computer.signatureID(signature, reflection.KindCallSignature, ""))
 			}
 		}
-		id := collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false) + rulesKey
-		if _, clashes := IntersectionProperties(computer.typeChecker, tsType); clashes {
-			return clashPrefix + id
-		}
-		return id
+		return collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false) + rulesKey
 	}
 
 	return strconv.Itoa(int(reflection.KindUnknown))
@@ -203,11 +198,6 @@ func IntersectionProperties(typeChecker *checker.Checker, tsType *checker.Type) 
 	}
 	return properties, len(properties) > 0
 }
-
-// clashPrefix keeps a clash apart from a written `{k: never}`: a union orders the two differently.
-const clashPrefix = "clash:"
-
-func IsClash(structural string) bool { return strings.HasPrefix(structural, clashPrefix) }
 
 // liftedRules are the id parts of the rules one or more objects carry as sentinel properties.
 type liftedRules struct {

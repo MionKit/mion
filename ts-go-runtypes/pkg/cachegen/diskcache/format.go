@@ -99,7 +99,8 @@ import "encoding/json"
 // v76 refuses any value but `undefined` where a parse reads one, takes `never[]` as an empty list, and hands a wrong value of
 // removeUnknownKeys back as it is: an older entry does none of it.
 // v77: schemas, mocks and rewrites follow a template or literal and its joined format, an older entry only one.
-const FormatVersion = 77
+// v78 numbers union members by their id text: an older entry writes other numbers.
+const FormatVersion = 78
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

@@ -85,6 +85,9 @@ type Cache struct {
 	// Ids found circular while projecting; IsCircular goes on the final node, as assignID's placeholder is overwritten.
 	circularIDs map[string]bool
 
+	// Unions waiting for finalizeUnion until the outermost type is complete.
+	openUnions []*reflection.RunType
+
 	// Latches when the id computer hit typeid.maxWalkDepth; assignID then returns a placeholder
 	// instead of a truncated node, and the resolver's per-site commit resets it and raises the depth diagnostic.
 	depthExceeded bool
@@ -185,6 +188,7 @@ func (cache *Cache) Clear() {
 	cache.foreignComputers = nil
 	cache.inProgress = make(map[string]bool)
 	cache.circularIDs = make(map[string]bool)
+	cache.openUnions = nil
 	cache.overrides = nil
 	if cache.typeChecker != nil {
 		cache.idComputer = cache.newComputer(cache.typeChecker)
@@ -559,6 +563,13 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	// Not putNode: insertOrder already holds id.
 	reflection.PopulateFamily(node, cache.resolveNode)
 	cache.nodes[id] = node
+	// A member still being projected has no properties to compare, so the answer would follow the type projected first.
+	if len(cache.inProgress) == 0 {
+		for _, union := range cache.openUnions {
+			cache.finalizeUnion(union)
+		}
+		cache.openUnions = nil
+	}
 	cache.recordNested(visited)
 	return id
 }
@@ -704,8 +715,8 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 		for _, member := range members {
 			node.Children = append(node.Children, cache.Serialize(member))
 		}
-		// Safe order + discriminator marks are computed once here, for every consumer.
-		cache.finalizeUnion(node)
+		node.FixedOrder = cache.fixedOrder(node.Children)
+		cache.openUnions = append(cache.openUnions, node)
 
 	case flags&checker.TypeFlagsIntersection != 0:
 		// Collapsed in Go so consumers never see a raw KindIntersection on the wire.

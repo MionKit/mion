@@ -1,6 +1,7 @@
 package typefunctions
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -17,11 +18,11 @@ import (
 // FlatLayout is the pre-computed flat-union layout; iterating it should be the only structural work an emitter does.
 type FlatLayout struct {
 	// AtomicMembers are the members on per-member dispatch: atomics, indexed objects, classes with a non-default SubKind.
-	// Order is the surviving member order, so OriginalIndex doubles as the wire `[idx, value]` index.
+	// Order is the order they are tried in, not their numbers.
 	AtomicMembers []FlatAtomic
 	// ObjectMembers are the mergeable object/class members, in member order minus the atomics.
 	ObjectMembers []FlatObject
-	// MergedProps is the deduplicated property list across ObjectMembers, ordered by first appearance.
+	// MergedProps is the deduplicated property list across ObjectMembers, ordered by first appearance in member number order.
 	MergedProps []FlatMergedProp
 	// NeedsDiscriminator: every arm is written `[index, value]`, the merged object as `[-1, merged]`, as two arms
 	// decode one JSON kind differently (needsDiscriminator).
@@ -66,9 +67,10 @@ func (layout FlatLayout) discAccessor(v *codenode.Accessor) *codenode.Accessor {
 }
 
 type FlatAtomic struct {
-	Ref           *reflection.RunType
-	Resolved      *reflection.RunType
-	OriginalIndex int
+	Ref      *reflection.RunType
+	Resolved *reflection.RunType
+	// WireIndex is the member's number in `[index, value]`.
+	WireIndex int
 	// ClassName is the class name when this member is a named plain user class (KindClass + SubKindNone).
 	// Set means per-member index dispatch, so its class-serializer wrapper reconstructs the instance on decode.
 	// Its arm guards by EXACT constructor ahead of the structural fallback, never `instanceof`, which a
@@ -81,6 +83,8 @@ type FlatAtomic struct {
 type FlatObject struct {
 	Ref      *reflection.RunType
 	Resolved *reflection.RunType
+	// WireIndex orders the merged slots and candidates; the merged object itself is sent as -1.
+	WireIndex int
 }
 
 type FlatMergedProp struct {
@@ -119,6 +123,8 @@ type FlatPropCandidate struct {
 	Arm unionArm
 	// Members lists the ObjectMembers declaring it.
 	Members []int
+	// WireIndex is the candidate's number in `[index, value]`, while its place in Candidates is the order it is tried in.
+	WireIndex int
 }
 
 // hasDiscDispatch reports whether the prop can select candidates by discriminant: every candidate must
@@ -153,27 +159,31 @@ func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm
 func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report, kindsOnly bool) FlatLayout {
 	layout := FlatLayout{}
 	// DataOnly-strip members so `Date | symbol` lays out as `Date`; an all-stripped union keeps its members
-	// and falls through to the alwaysThrow path (union_strip.go). Surviving refs stay gap-free so
-	// OriginalIndex (the loop index) is the symmetric encode/decode wire index.
+	// and falls through to the alwaysThrow path (union_strip.go).
 	children := unionSurvivors(rt, ctx)
 	if report {
 		children = dataOnlyUnionMembers(rt, ctx)
 	}
+	wireIndexes := wireIndexesOf(rt, children)
 	for i, ref := range children {
+		// Two spellings of one type are one member.
+		if slices.ContainsFunc(children[:i], func(earlier *reflection.RunType) bool { return earlier.ID == ref.ID }) {
+			continue
+		}
 		resolved := ctx.ResolveRef(ref)
 		if resolved == nil {
 			continue
 		}
 		// Dynamic keys can't be expressed in the merged property set, so an indexed member keeps per-member dispatch.
 		if isObjectLikeKind(resolved.Kind) && objectHasIndexSignature(resolved, ctx) {
-			layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, OriginalIndex: i})
+			layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, WireIndex: wireIndexes[ref.ID]})
 			continue
 		}
 		// Other object-like kinds (Array, Tuple, Date, Map, Set …) expose no stable per-name property
 		// surface, so only ObjectLiteral / Class with SubKindNone participate in the merge.
 		if resolved.Kind == reflection.KindObjectLiteral || resolved.Kind == reflection.KindClass {
 			if resolved.Kind == reflection.KindClass && resolved.SubKind != reflection.SubKindNone {
-				layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, OriginalIndex: i})
+				layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, WireIndex: wireIndexes[ref.ID]})
 				continue
 			}
 			// A named plain user class routes through the atomic bucket, NOT the merge: it compiles via
@@ -181,14 +191,14 @@ func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report
 			// index says which class. An anonymous class (never registrable) or an object literal stays in the merge.
 			if resolved.Kind == reflection.KindClass {
 				if name := userClassName(resolved); name != "" {
-					layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, OriginalIndex: i, ClassName: name})
+					layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, WireIndex: wireIndexes[ref.ID], ClassName: name})
 					continue
 				}
 			}
-			layout.ObjectMembers = append(layout.ObjectMembers, FlatObject{Ref: ref, Resolved: resolved})
+			layout.ObjectMembers = append(layout.ObjectMembers, FlatObject{Ref: ref, Resolved: resolved, WireIndex: wireIndexes[ref.ID]})
 			continue
 		}
-		layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, OriginalIndex: i})
+		layout.AtomicMembers = append(layout.AtomicMembers, FlatAtomic{Ref: ref, Resolved: resolved, WireIndex: wireIndexes[ref.ID]})
 	}
 
 	// discValueByMember is parallel to layout.ObjectMembers and feeds per-candidate DiscValues into buildMergedProps.
@@ -306,7 +316,7 @@ type atomicDispatchArm struct {
 //     Two same-shape classes fall to the first, harmless as a structural decode rebuilds the declared class.
 //
 // NO `instanceof` arm: a subclass instance is not the declared class, and unknown-keys code owns its undeclared keys.
-// A class member's TWO arms share one OriginalIndex, so encoders compile its body once.
+// A class member's TWO arms share one WireIndex, so encoders compile its body once.
 func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitContext) (prologue RTCode, arms []atomicDispatchArm) {
 	var lookups []RTCode
 	seen := make(map[*codenode.Node]bool)
@@ -346,8 +356,10 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 
 // claimedBefore: a structural arm tried before the class's own could accept an instance of it.
 func (layout FlatLayout) claimedBefore(class FlatAtomic, ctx *EmitContext) bool {
+	beforeClass := true
 	return slices.ContainsFunc(layout.AtomicMembers, func(member FlatAtomic) bool {
-		triedFirst := member.ClassName == "" || member.OriginalIndex < class.OriginalIndex
+		beforeClass = beforeClass && member.WireIndex != class.WireIndex
+		triedFirst := member.ClassName == "" || beforeClass
 		return triedFirst && writesObject(member.Resolved, ctx) && mayHoldKeysOf(class.Resolved, member.Resolved, ctx)
 	})
 }
@@ -434,7 +446,7 @@ func (layout FlatLayout) classMayWriteNull(m FlatAtomic) bool {
 		return false
 	}
 	for _, other := range layout.AtomicMembers {
-		if other.OriginalIndex != m.OriginalIndex && other.Arm.kinds&jsonNull != 0 {
+		if other.WireIndex != m.WireIndex && other.Arm.kinds&jsonNull != 0 {
 			return true
 		}
 	}
@@ -554,12 +566,13 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	restoresKeyIn := make(map[string][]int)
 	strippedByName := make(map[string]bool)
 	var merged []FlatMergedProp
+	firstPlace := make(map[string]propPlace)
 	for memberIdx, m := range objectMembers {
 		discValue := ""
 		if memberIdx < len(discValueByMember) {
 			discValue = discValueByMember[memberIdx]
 		}
-		for _, member := range wireObjectOf(m.Resolved, ctx, wireKeyed).Members {
+		for position, member := range wireObjectOf(m.Resolved, ctx, wireKeyed).Members {
 			prop := member.Member
 			switch member.Role {
 			case roleProp:
@@ -592,6 +605,10 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 			}
 			if restoresKey(prop, ctx) {
 				restoresKeyIn[prop.Name] = append(restoresKeyIn[prop.Name], memberIdx)
+			}
+			place := propPlace{member: m.WireIndex, position: position}
+			if first, ok := firstPlace[prop.Name]; !ok || place.compare(first) < 0 {
+				firstPlace[prop.Name] = place
 			}
 			idx, exists := indexByName[prop.Name]
 			if !exists {
@@ -641,8 +658,54 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 		merged[i].HasStrippedCandidate = strippedByName[merged[i].Name]
 		// Absent from a stripped sibling's projection, so never Required, or the emit mis-drops the `=== undefined` check.
 		merged[i].Required = allPresent && !hasOptionalDecl[merged[i].Name] && !merged[i].HasStrippedCandidate
+		merged[i].numberCandidates(objectMembers)
 	}
+	slices.SortFunc(merged, func(left, right FlatMergedProp) int {
+		return firstPlace[left.Name].compare(firstPlace[right.Name])
+	})
 	return merged
+}
+
+// propPlace is where a property is first declared: the member's number, then its position in that member.
+type propPlace struct{ member, position int }
+
+func (place propPlace) compare(other propPlace) int {
+	return cmp.Or(cmp.Compare(place.member, other.member), cmp.Compare(place.position, other.position))
+}
+
+// wireIndexesOf numbers the members that reach the JSON, gap-free, in the union's fixed order.
+func wireIndexesOf(rt *reflection.RunType, survivors []*reflection.RunType) map[string]int {
+	indexes := make(map[string]int, len(survivors))
+	order := rt.FixedOrder
+	if len(order) == 0 {
+		for _, ref := range rt.Children {
+			order = append(order, ref.ID)
+		}
+	}
+	for _, id := range order {
+		if _, numbered := indexes[id]; !numbered && slices.ContainsFunc(survivors, func(ref *reflection.RunType) bool { return ref.ID == id }) {
+			indexes[id] = len(indexes)
+		}
+	}
+	return indexes
+}
+
+// numberCandidates numbers each candidate by the first member declaring it.
+func (mp *FlatMergedProp) numberCandidates(objectMembers []FlatObject) {
+	firstMember := func(cand FlatPropCandidate) int {
+		first := objectMembers[cand.Members[0]].WireIndex
+		for _, member := range cand.Members {
+			first = min(first, objectMembers[member].WireIndex)
+		}
+		return first
+	}
+	for i, cand := range mp.Candidates {
+		for _, other := range mp.Candidates {
+			if firstMember(other) < firstMember(cand) {
+				mp.Candidates[i].WireIndex++
+			}
+		}
+	}
 }
 
 // leakedStrippedProps: union twin of emitPropertyPrepareForJson's `delete`. Merged names use HasStrippedCandidate instead.

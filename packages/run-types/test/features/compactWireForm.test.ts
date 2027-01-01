@@ -55,9 +55,9 @@ describe('compact wire / unions', () => {
     ];
     const wire = enc(value)!;
     expect(wire).toBe(
-      '[["credit_card","4242",12,2025,"visa",0,0,0,0],' +
-        '["bank_account",0,null,null,0,"Chase","1234","021000021",0],' +
-        '["paypal",0,null,null,0,0,0,0,"john.paypal@example.com"]]'
+      '[["credit_card",0,0,0,"4242",12,2025,"visa",0],' +
+        '["bank_account","Chase","1234","021000021",0,null,null,0,0],' +
+        '["paypal",0,0,0,0,null,null,0,"john.paypal@example.com"]]'
     );
     expect(wire.length).toBe(164);
     expect(JSON.stringify(value).length).toBe(246);
@@ -112,10 +112,10 @@ describe('compact wire / unions', () => {
       body: 'hi',
       style: {type: 'rich', marks: [{mark: 'bold'}, {mark: 'link', href: '/b', at: new Date('2024-01-01T00:00:00.000Z')}]},
     };
-    // Outer slots: kind, body, style, src, caption, items; each inner union has its own.
+    // Outer slots: kind, body, style, items, src, caption; each inner union has its own.
     expect(enc(rich)).toBe('["text","hi",["rich",[["bold",0,0],["link","/b","2024-01-01T00:00:00.000Z"]]],0,0,0]');
-    expect(enc({kind: 'image', src: 'a.png', caption: null})).toBe('["image",0,0,"a.png",null,0]');
-    expect(enc({kind: 'image', src: 'a.png'})).toBe('["image",0,0,"a.png",0,0]');
+    expect(enc({kind: 'image', src: 'a.png', caption: null})).toBe('["image",0,0,0,"a.png",null]');
+    expect(enc({kind: 'image', src: 'a.png'})).toBe('["image",0,0,0,"a.png",0]');
     // Absent `id` (number) is `null`, absent `note` (string | null) is `0`: `["inline",null,null]` is no id, null note.
     const group: NestedDoc = {
       kind: 'group',
@@ -124,7 +124,7 @@ describe('compact wire / unions', () => {
         {kind: 'inline', note: null},
       ],
     };
-    expect(enc(group)).toBe('["group",0,0,0,0,[["ref",1,0],["inline",null,null]]]');
+    expect(enc(group)).toBe('["group",0,0,[["ref",1,0],["inline",null,null]],0,0]');
     expect(dec(enc(group)!)).toEqual(group);
     expect(dec(enc(rich)!)).toEqual(rich);
   });
@@ -138,7 +138,7 @@ describe('compact wire / unions', () => {
   });
 
   it('a record member keeps the keyed form: object values wrap, atomic values stay bare', () => {
-    expect(createJsonEncoderFn<RecordOfObjects>(undefined, compact)({x: {a: 1}})).toBe('[1,{"x":[1]}]');
+    expect(createJsonEncoderFn<RecordOfObjects>(undefined, compact)({x: {a: 1}})).toBe('[0,{"x":[1]}]');
     expect(createJsonEncoderFn<RecordOfNumbers>(undefined, compact)({x: 1})).toBe('{"x":1}');
   });
 

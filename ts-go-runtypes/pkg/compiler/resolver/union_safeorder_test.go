@@ -1,7 +1,6 @@
 package resolver_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -51,41 +50,6 @@ getRunTypeId(v);
 	first := deref(dump(r), tn.SafeUnionChildren[0])
 	if first == nil || len(propertyNames(dump(r), first)) != 2 {
 		t.Fatalf("expected the 2-prop member first; got %v", first)
-	}
-}
-
-func TestUnion_ClashMember_SortedAsEmptyObject_Static(t *testing.T) {
-	checkClashOrder(t, "getRunTypeId<T>();")
-}
-
-func TestUnion_ClashMember_SortedAsEmptyObject_Reflect(t *testing.T) {
-	checkClashOrder(t, "const v = null as unknown as T;\ngetRunTypeId(v);")
-}
-
-// A literal clash is ordered as the empty object TypeScript makes of it, a written `{k: never}` by its property.
-func checkClashOrder(t *testing.T, call string) {
-	t.Helper()
-	for _, row := range []struct {
-		union string
-		want  []string
-	}{
-		{"{a: string} | {b: number} | {k: 'x'} & {k: 'y'}", []string{"a", "k", "b"}},
-		{"{a: string} | {b: number} | {k: never}", []string{"a", "b", "k"}},
-	} {
-		resolver, union := resolveInline(t, "import {getRunTypeId} from '@mionjs/run-types';\ntype T = ("+row.union+")[] | Date;\n"+call+"\n")
-		nodes := dump(resolver)
-		for _, arm := range union.Children {
-			if list := deref(nodes, arm); list != nil && list.Kind == reflection.KindArray {
-				union = deref(nodes, list.Child)
-			}
-		}
-		var order []string
-		for _, ref := range union.SafeUnionChildren {
-			order = append(order, propertyNames(nodes, deref(nodes, ref))...)
-		}
-		if !slices.Equal(order, row.want) {
-			t.Errorf("%s: order %v, want %v", row.union, order, row.want)
-		}
 	}
 }
 

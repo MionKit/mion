@@ -134,7 +134,7 @@ func (computer *Computer) ComputedID(tsType *checker.Type) string {
 	return computer.cache[Readable(computer.typeChecker, tsType)]
 }
 
-// Compute returns the structural id of tsType, cached.
+// Compute returns the structural id of tsType, cached. A JSON format too: unions number their members by it (AGENTS.md).
 func (computer *Computer) Compute(tsType *checker.Type) string {
 	if tsType == nil {
 		return strconv.Itoa(int(reflection.KindNever))
@@ -221,7 +221,7 @@ func boundedID(id string) string {
 	return digestID(id)
 }
 
-// digestID starts with a byte no spelled id starts with, so the two never collide.
+// digestID starts with a byte no spelled id starts with, so the two never collide. No salt: the JSON's member numbers follow it.
 func digestID(spelling string) string {
 	digest := sha256.Sum256([]byte(spelling))
 	return "#" + hex.EncodeToString(digest[:])
@@ -694,7 +694,7 @@ func (computer *Computer) memberID(symbol *ast.Symbol, asClass bool) string {
 			if asClass {
 				kind = reflection.KindMethod
 			}
-			return computer.signatureID(signatures[0], kind, memberName) + optBit(optional) + readonlyBit(readonly) + guardedBit(guarded) + fieldBit(asClass && IsFunctionField(symbol))
+			return optBit(optional) + computer.signatureID(signatures[0], kind, memberName) + readonlyBit(readonly) + guardedBit(guarded) + fieldBit(asClass && IsFunctionField(symbol))
 		}
 	}
 
@@ -1231,9 +1231,10 @@ func collectionJoined(prefix int, joined string, brackets bool) string {
 }
 
 func memberID(prefix int, name string, optional bool, child string) string {
-	return strconv.Itoa(prefix) + ":" + name + optBit(optional) + ":" + child
+	return optBit(optional) + strconv.Itoa(prefix) + ":" + name + ":" + child
 }
 
+// optBit leads the member and `?` sorts after digits, so optional members come last: a new one rarely moves its type in a union.
 func optBit(optional bool) string {
 	if optional {
 		return "?"
