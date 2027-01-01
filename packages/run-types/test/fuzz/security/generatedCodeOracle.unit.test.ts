@@ -89,6 +89,9 @@ describe('generated-code oracles fire on broken bodies (negative controls)', () 
 
   it('GC-GUARD fires on a JSON decoder that converts a wire value without checking its shape', () => {
     expect(oracles("function f(v){v=typeof v==='string'?new Date(v):v;return v}", 'rj')).toEqual([]);
+    const dateText = "new Date(v.endsWith('Z')||!r.test(v)?v:v+'Z')";
+    expect(oracles(`function f(v){v=${dateText};return v}`, 'rj')).toEqual(['GC-GUARD']);
+    expect(oracles(`function f(v){v=typeof v==='string'?${dateText}:v;return v}`, 'rj')).toEqual([]);
     expect(oracles('function f(v){v=BigInt(v);return v}', 'cjr')).toEqual(['GC-GUARD']);
     expect(oracles('function f(v){if(reBigWire.test(v))v=BigInt(v);return v}', 'cjr')).toEqual([]);
     expect(oracles('function f(v){v=new Set(v);return v}', 'jdCL')).toEqual(['GC-GUARD']);

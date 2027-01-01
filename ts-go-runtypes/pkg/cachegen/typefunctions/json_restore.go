@@ -77,7 +77,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return restoreFromString(ctx, v, "new Date(")
+			return restoreText(ctx, v, dateFromText(ctx, v))
 		case reflection.SubKindUrl:
 			return restoreFromString(ctx, v, "new URL(")
 		case reflection.SubKindNone:
@@ -373,8 +373,12 @@ func (RestoreFromJsonEmitter) Finalize(root codenode.Value, input *codenode.Acce
 
 // restoreFromString: `new URL` and Temporal's `from` throw on a bad string, as a decoder may on bad input.
 func restoreFromString(ctx *EmitContext, v *codenode.Accessor, open string) RTCode {
+	return restoreText(ctx, v, codenode.Code(open, v, ")"))
+}
+
+func restoreText(ctx *EmitContext, v *codenode.Accessor, restored *codenode.Node) RTCode {
 	if ctx.isProven(v, jsonString) {
-		return expr(v, "="+open, v, ")")
+		return expr(v, "=", restored)
 	}
-	return expr(v, "=typeof ", v, "==='string'?"+open, v, "):", v)
+	return expr(v, "=typeof ", v, "==='string'?", restored, ":", v)
 }

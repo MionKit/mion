@@ -224,7 +224,9 @@ function transformedValue(node: ts.Node): string | undefined {
   const [argument] = node.arguments ?? [];
   if (!argument || node.arguments?.length !== 1) return undefined;
   const callee = pathOf(node.expression) ?? '';
-  if (ts.isNewExpression(node)) return ['Date', 'URL', 'Map', 'Set'].includes(callee) ? pathOf(argument) : undefined;
+  // A date text is read as `new Date(hasOffset?v:v+'Z')`.
+  const value = ts.isConditionalExpression(argument) ? argument.whenTrue : argument;
+  if (ts.isNewExpression(node)) return ['Date', 'URL', 'Map', 'Set'].includes(callee) ? pathOf(value) : undefined;
   if (callee === 'BigInt' || (callee.startsWith('Temporal.') && callee.endsWith('.from'))) return pathOf(argument);
   if (callee !== 'Symbol' || !ts.isCallExpression(argument) || !ts.isPropertyAccessExpression(argument.expression))
     return undefined;

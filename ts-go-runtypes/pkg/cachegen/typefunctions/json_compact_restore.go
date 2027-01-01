@@ -83,7 +83,7 @@ func (CompactFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return restoreFromString(ctx, v, "new Date(")
+			return restoreText(ctx, v, dateFromText(ctx, v))
 		case reflection.SubKindUrl:
 			return restoreFromString(ctx, v, "new URL(")
 		case reflection.SubKindNone:

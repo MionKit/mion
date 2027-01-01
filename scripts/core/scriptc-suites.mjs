@@ -213,6 +213,7 @@ const SUITES = [
   {name: 'features/datetime-splitchar-lane-disagreement', noCompile: 0, noRun: 0},
   {name: 'features/dateLimits', noCompile: 0, noRun: 0},
   {name: 'features/dateLimitOffsets', noCompile: 0, noRun: 0},
+  {name: 'features/dateTextZones', noCompile: 0, noRun: 2},
   {name: 'features/dateTimeBoundLayouts', noCompile: 0, noRun: 0},
   {name: 'features/decoderSafeMode', noCompile: 0, noRun: 0},
   {name: 'features/deepErrorLists', noCompile: 0, noRun: 0},
@@ -462,6 +463,8 @@ const NO_RUN_TESTS = {
   ],
   // The in-place encoder writes the wire array over a field typed as a union, a Map or a Set, which a binary refuses.
   'features/brandedBuiltins': ['=a branded Date, Map, Set, list or tuple > is prepared for JSON in place'],
+  // Typed restore code throws on a value that is no text.
+  'features/dateTextZones': ['leaves what is no text for the check'],
   'features/unionNeedsDiscriminator': [
     '=every union member carries the index once two members share a JSON kind with different decodes > the in-place encoder writes a named class candidate as clone does, at any depth',
   ],

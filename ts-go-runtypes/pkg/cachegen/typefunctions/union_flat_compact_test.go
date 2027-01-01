@@ -305,7 +305,7 @@ func TestCarveOutUnion_EveryFamilyKeepsUndeclaredKeys(t *testing.T) {
 	}
 	for _, family := range []string{"restoreFromJsonClone", "compactFromJson"} {
 		got := entry(dated, family)
-		if !strings.Contains(got, "r0[k0]=v[k0]}") || !strings.Contains(got, "let p0=v.a;p0=typeof p0==='string'?new Date(p0):p0;r0.a=p0") {
+		if !strings.Contains(got, "r0[k0]=v[k0]}") || !strings.Contains(got, "let p0=v.a;p0=typeof p0==='string'?"+dateText("p0")+":p0;r0.a=p0") {
 			t.Errorf("[%s] the object member must copy every wire key and restore Date without mutating v, got:\n%s", family, got)
 		}
 	}
@@ -427,7 +427,7 @@ func TestCompactPositional_DiscriminatedSlot(t *testing.T) {
 		t.Errorf("the slot must dispatch by discriminant and fall back to `null`; got:\n%s", encode)
 	}
 	decode := compactUnionEntry(t, dump, "compactFromJson")
-	if !strings.Contains(decode, "if(v[1]!==undefined&&v[1]!==null){let p1=v[1];if(v[0]==='a'){p1=typeof p1==='string'?new Date(p1):p1}") {
+	if !strings.Contains(decode, "if(v[1]!==undefined&&v[1]!==null){let p1=v[1];if(v[0]==='a'){p1=typeof p1==='string'?"+dateText("p1")+":p1}") {
 		t.Errorf("the decode must skip the placeholder and restore by discriminant; got:\n%s", decode)
 	}
 }

@@ -19,7 +19,7 @@ describe('parse phase 1: Date & Temporal (paired static and reflection)', () => 
     const oracleStatic = createReferenceParse<Date>(createRestoreFromJsonFn<Date>(), createValidateFn<Date>());
     const sample = new Date('2026-01-02T03:04:05.000Z');
     const parseReflect = createParseFn(sample);
-    for (const input of ['2026-01-02T03:04:05.000Z', 'not-a-date', '', 1700000000000, true, null, undefined, {}]) {
+    for (const input of ['2026-01-02T03:04:05.000Z', 'not-a-date', '', 1700000000000, true, null, undefined, {}, []]) {
       assertParseMatchesOracle(parseStatic, oracleStatic, input);
       assertParseMatchesOracle(parseReflect, oracleStatic, input);
     }

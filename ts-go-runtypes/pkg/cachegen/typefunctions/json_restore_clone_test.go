@@ -134,13 +134,13 @@ func TestRestoreFromJsonClone_DateMemberRestored(t *testing.T) {
 	guard := "if(typeof v==='object'&&v!==null&&!Array.isArray(v)&&!(v instanceof Date)&&" +
 		"!(v instanceof Map)&&!(v instanceof Set)&&!(v instanceof RegExp)){"
 	plain := rjsEntry(t, nodes, "obj")
-	if want := guard + "let p0=v.d;p0=typeof p0==='string'?new Date(p0):p0;const r0={d:p0};v=r0}return v"; !strings.Contains(plain, want) {
+	if want := guard + "let p0=v.d;p0=typeof p0==='string'?" + dateText("p0") + ":p0;const r0={d:p0};v=r0}return v"; !strings.Contains(plain, want) {
 		t.Errorf("plain restore: want %q in:\n%s", want, plain)
 	}
 	typed := joinEntries(t, FamilyByKey("restoreFromJsonClone").Collect(protocol.Dump{RunTypes: nodes}, RenderOpts{EmitMode: constants.EmitBoth},
 		[]ExtraRoot{typedVariantRoot("obj")}))
 	for _, want := range []string{
-		"const ctxFn0=function(v){if(typeof v.d==='string')return new Date(v.d);throw utl.invalid('string','$.d',utl.kindOf(v.d))}",
+		"const ctxFn0=function(v){if(typeof v.d==='string')return " + dateText("v.d") + ";throw utl.invalid('string','$.d',utl.kindOf(v.d))}",
 		guard + "return {d:ctxFn0(v)}}throw utl.invalid('object','$',utl.kindOf(v))",
 	} {
 		if !strings.Contains(typed, want) {
