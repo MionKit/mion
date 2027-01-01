@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -80,7 +79,7 @@ func JoinedTemplateProblems(rt *reflection.RunType) []string {
 	// Only the run time knows what a user's own function does.
 	if rt.Overrides["formatTransform"] == "" {
 		if rewrite, touched := brokenByRewrite(parts, rt.FormatAnnotation.Params); rewrite != "" {
-			messages = append(messages, fmt.Sprintf("`transform.%s` can change %s in the template %s, which then refuses the text: remove the rewrite or change the template", rewrite, touched, templateText(rt)))
+			messages = append(messages, fmt.Sprintf("`%s` can change %s in the template %s, which then refuses the text: remove the rewrite or change the template", rewrite, touched, templateText(rt)))
 		}
 	}
 	return messages
@@ -91,7 +90,7 @@ func templateContradiction(rt *reflection.RunType, parts []templatePart) string 
 	shortest := 0
 	for _, part := range parts {
 		if !part.free {
-			shortest += max(1, utf8.RuneCountInString(part.fixed))
+			shortest += max(1, jsquote.CodePointLen(part.fixed))
 		}
 	}
 	for _, name := range []string{"maxLength", "length"} {
@@ -107,20 +106,23 @@ func templateContradiction(rt *reflection.RunType, parts []templatePart) string 
 			if char > 0xffff || char == utf8.RuneError {
 				continue
 			}
-			if chars, flags, ok := formats.ReadCharParam(params, "allowedChars"); ok && !hasChar(chars, char, strings.Contains(flags, "i")) {
+			if chars, flags, ok := formats.ReadCharParam(params, "allowedChars"); ok && !formats.ContainsChar(chars, char, flags != "") {
 				return fmt.Sprintf("`allowedChars` leaves out `%c`, a fixed character", char)
 			}
-			if chars, _, ok := formats.ReadCharParam(params, "disallowedChars"); ok && strings.ContainsRune(chars, char) {
+			if chars, flags, ok := formats.ReadCharParam(params, "disallowedChars"); ok && formats.ContainsChar(chars, char, flags != "") {
 				return fmt.Sprintf("`disallowedChars` has `%c`, a fixed character", char)
 			}
 		}
 	}
 	allowed, _ := params["allowedValues"].(map[string]any)
 	values, _ := allowed["val"].([]any)
+	if len(values) == 0 {
+		return ""
+	}
 	source, _ := buildTemplateLiteralRegex(rt)
 	// Ignoring the case of both can only find more fits.
 	template, err := regexp.Compile("(?i)" + source)
-	if err != nil || len(values) == 0 {
+	if err != nil {
 		return ""
 	}
 	if !slices.ContainsFunc(values, func(value any) bool {
@@ -132,23 +134,17 @@ func templateContradiction(rt *reflection.RunType, parts []templatePart) string 
 	return ""
 }
 
-func hasChar(chars string, char rune, ignoreCase bool) bool {
-	return strings.ContainsRune(chars, char) || ignoreCase && strings.ContainsFunc(chars, func(other rune) bool {
-		return strings.EqualFold(string(other), string(char))
-	})
-}
-
 // brokenByRewrite names the first rewrite that can break the template and the part it changes, "" for none.
 func brokenByRewrite(parts []templatePart, params map[string]any) (rewrite, touched string) {
 	if separators, _ := params["separators"].(string); formats.ReadTransformParams(params)["stripSeparators"] == true {
 		for _, separator := range separators {
 			if part := touchedBySearch(parts, string(separator)); part != nil {
-				return "stripSeparators", part.String()
+				return "transform.stripSeparators", part.String()
 			}
 		}
 	}
 	if rewrite, touched = brokenByText(parts, formats.ReadTransformParams(params)); rewrite != "" {
-		return rewrite, touched
+		return "transform." + rewrite, touched
 	}
 	// An email's halves are rewritten last, each on its own.
 	for _, half := range []string{"localPart", "domain"} {
@@ -159,7 +155,7 @@ func brokenByRewrite(parts []templatePart, params map[string]any) (rewrite, touc
 		}
 		for _, halves := range emailHalvesOf(parts) {
 			if rewrite, touched = brokenByText(halves[half], transform); rewrite != "" {
-				return rewrite, touched
+				return half + ".transform." + rewrite, touched
 			}
 		}
 	}
@@ -212,7 +208,7 @@ func brokenByText(parts []templatePart, transform map[string]any) (rewrite, touc
 		for i, char := range part.fixed {
 			capital := capitalizes && isFirst && i == 0
 			if !keepsCase(char, lowers, uppers, capital) || capital && !isOnlyFirst && !keepsCase(char, lowers, uppers, false) {
-				return caseStep(lowers, uppers), part.String()
+				return caseStep(char, lowers, uppers), part.String()
 			}
 		}
 		isFirst = false
@@ -220,11 +216,12 @@ func brokenByText(parts []templatePart, transform map[string]any) (rewrite, touc
 	return "", ""
 }
 
-func caseStep(lowers, uppers bool) string {
+// caseStep is the first case change that does not keep char.
+func caseStep(char rune, lowers, uppers bool) string {
 	switch {
-	case lowers:
+	case lowers && !keepsCase(char, true, false, false):
 		return "lowercase"
-	case uppers:
+	case uppers && !keepsCase(char, false, true, false):
 		return "uppercase"
 	}
 	return "capitalize"
@@ -233,13 +230,11 @@ func caseStep(lowers, uppers bool) string {
 // touchedBySearch is the first part a match of search can overlap. An empty search matches everywhere.
 func touchedBySearch(parts []templatePart, search string) *templatePart {
 	half, _ := jsquote.HalfCharacter(search)
-	// JavaScript matches UTF-16 units.
-	wanted := utf16.Encode([]rune(search))
 	for i, part := range parts {
 		if part.free {
 			continue
 		}
-		if len(wanted) == 0 || half >= 0 || part.number && strings.ContainsAny(search, "0123456789.-") {
+		if len(search) == 0 || half >= 0 || part.number && strings.ContainsAny(search, "0123456789.-") {
 			return &part
 		}
 		if part.number {
@@ -248,14 +243,13 @@ func touchedBySearch(parts []templatePart, search string) *templatePart {
 		if fixedHalf, _ := jsquote.HalfCharacter(part.fixed); fixedHalf >= 0 {
 			return &part
 		}
-		fixed := utf16.Encode([]rune(part.fixed))
-		for start := 1 - len(wanted); start < len(fixed); start++ {
-			end := start + len(wanted)
-			if start < 0 && i == 0 || end > len(fixed) && i == len(parts)-1 {
+		for start := 1 - len(search); start < len(part.fixed); start++ {
+			end := start + len(search)
+			if start < 0 && i == 0 || end > len(part.fixed) && i == len(parts)-1 {
 				continue
 			}
-			from, to := max(start, 0), min(end, len(fixed))
-			if slices.Equal(fixed[from:to], wanted[from-start:to-start]) {
+			from, to := max(start, 0), min(end, len(part.fixed))
+			if part.fixed[from:to] == search[from-start:to-start] {
 				return &part
 			}
 		}
@@ -266,20 +260,12 @@ func touchedBySearch(parts []templatePart, search string) *templatePart {
 // touchedByTrim: a free part can be empty, so the fixed text after it can stand at the edge.
 func touchedByTrim(parts []templatePart) *templatePart {
 	isSpace := func(char rune) bool { return char == 0xfeff || char != 0x85 && unicode.IsSpace(char) }
-	isNotFree := func(part templatePart) bool { return !part.free }
-	if first := slices.IndexFunc(parts, isNotFree); first >= 0 {
-		if part := parts[first]; strings.IndexFunc(part.fixed, isSpace) == 0 {
+	held := slices.DeleteFunc(slices.Clone(parts), func(part templatePart) bool { return part.free })
+	for i, part := range held {
+		if i == 0 && strings.TrimLeftFunc(part.fixed, isSpace) != part.fixed ||
+			i == len(held)-1 && strings.TrimRightFunc(part.fixed, isSpace) != part.fixed {
 			return &part
 		}
-	}
-	for _, part := range slices.Backward(parts) {
-		if part.free {
-			continue
-		}
-		if last, _ := utf8.DecodeLastRuneInString(part.fixed); part.fixed != "" && isSpace(last) {
-			return &part
-		}
-		break
 	}
 	return nil
 }
@@ -288,6 +274,10 @@ func touchedByTrim(parts []templatePart) *templatePart {
 // so beyond ASCII a letter must be of the asked case already.
 func keepsCase(char rune, lowers, uppers, capital bool) bool {
 	uppers = uppers || capital && char <= 0xffff
+	// Half a character can join the one beside it and change with it.
+	if char == utf8.RuneError {
+		return !lowers && !uppers
+	}
 	if char > unicode.MaxASCII {
 		isOther := func(toCase func(rune) rune, other *unicode.RangeTable) bool {
 			return toCase(char) != char || unicode.In(char, other, unicode.Title) || !unicode.In(char, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z, unicode.C)

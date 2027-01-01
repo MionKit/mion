@@ -25,8 +25,7 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	// The checks count generated samples, and a scan of the whole program can add types after the last call.
 	sess.enrichPatternSamples()
 	refTable := sess.cache.NodesView()
-	refused, joined, severalKeyRules, infinite, wrong := sess.checkFormats(refTable)
-	wrongTemplates := wrongJoinedTemplates(refTable)
+	refused, joined, severalKeyRules, infinite, wrong, wrongTemplates := sess.checkFormats(refTable)
 	refusedMembers := sess.cache.RefusedEnumMembers()
 	if !refused && !joined && !severalKeyRules && !infinite && len(wrong) == 0 && len(wrongTemplates) == 0 && len(refusedMembers) == 0 {
 		return nil
@@ -84,12 +83,12 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	return out
 }
 
-// checkFormats flags what each site must then look for; wrong has the other formats' problems by id.
-func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules, infinite bool, wrong map[string][]diskcache.CachedDiagnostic) {
+// checkFormats flags what each site must then look for; wrong and wrongTemplates have the other formats' problems by id.
+func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules, infinite bool, wrong map[string][]diskcache.CachedDiagnostic, wrongTemplates map[string][]string) {
 	if sess.formatProblems == nil {
 		sess.formatProblems = map[string][]diskcache.CachedDiagnostic{}
 	}
-	wrong = map[string][]diskcache.CachedDiagnostic{}
+	wrong, wrongTemplates = map[string][]diskcache.CachedDiagnostic{}, map[string][]string{}
 	noValue := sync.OnceValue(func() map[string]bool { return reflection.NoValueIDs(refTable) })
 	for id, node := range refTable {
 		if objects, _ := node.FormatAnnotation.Join(); objects != nil {
@@ -116,43 +115,33 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 		if len(findings) > 0 {
 			wrong[id] = findings
 		}
-	}
-	return refused, joined, severalKeyRules, infinite, wrong
-}
-
-func wrongJoinedTemplates(refTable map[string]*reflection.RunType) map[string][]string {
-	wrong := map[string][]string{}
-	for id, node := range refTable {
 		if messages := typefunctions.JoinedTemplateProblems(node); len(messages) > 0 {
-			wrong[id] = messages
+			wrongTemplates[id] = messages
 		}
 	}
-	return wrong
+	return refused, joined, severalKeyRules, infinite, wrong, wrongTemplates
 }
 
 // valueTemplates reports the wrong templates root has as a value: a record key is never rewritten, and no key has to fit it.
 func (recorder *formatProblemRecorder) valueTemplates(root *reflection.RunType, wrong map[string][]string) {
-	seen := map[string]bool{}
-	var visit func(node *reflection.RunType)
-	visit = func(node *reflection.RunType) {
-		if node == nil || seen[node.ID] {
-			return
+	withoutKeys := func(ref *reflection.RunType) *reflection.RunType {
+		node := reflection.ResolveRef(ref, recorder.refTable)
+		if node == nil {
+			return nil
 		}
-		seen[node.ID] = true
+		values := node.WithoutOrigins()
+		values.Index, values.PropNames, values.PatternProps = nil, nil, nil
+		for _, check := range node.PatternProps {
+			values.PatternProps = append(values.PatternProps, &reflection.PatternPropCheck{Value: check.Value})
+		}
+		return values
+	}
+	reflection.WalkGraphResolved(withoutKeys(root), withoutKeys, func(node *reflection.RunType) reflection.WalkAction {
 		for _, message := range wrong[node.ID] {
 			recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
 		}
-		keys := append([]*reflection.RunType{node.Index}, node.PropNames...)
-		for _, check := range node.PatternProps {
-			keys = append(keys, check.Key)
-		}
-		node.WithoutOrigins().EachRefSlot(func(slot *reflection.RunType) {
-			if !slices.Contains(keys, slot) {
-				visit(reflection.ResolveRef(slot, recorder.refTable))
-			}
-		})
-	}
-	visit(root)
+		return reflection.WalkSkipBrand
+	})
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.

@@ -1,11 +1,9 @@
 package resolver_test
 
 import (
-	"fmt"
 	"math/rand"
 	"os"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions"
@@ -14,6 +12,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsengine"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/jsquote"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
 // requireJoinMessages checks both call shapes.
@@ -28,33 +27,40 @@ func requireJoinMessages(t *testing.T, typeText string, want ...string) {
 const tooShortLimit = "1 format-invalid-params `maxLength: 2` is less than the 3 characters always in the template `id-${string}`, so no text passes both"
 
 func rewriteMessage(rewrite, touched, template string) string {
-	return "1 format-invalid-params `transform." + rewrite + "` can change " + touched + " in the template `" + template + "`, which then refuses the text: remove the rewrite or change the template"
+	return "1 format-invalid-params `" + rewrite + "` can change " + touched + " in the template `" + template + "`, which then refuses the text: remove the rewrite or change the template"
 }
 
 const numberPart = "a `${number}` or `${bigint}`"
 
 func TestJoinedTemplate_RefusedRewrites(t *testing.T) {
 	for _, row := range []struct{ template, format, rewrite, touched string }{
-		{"ID-${string}", "TF.Lowercase", "lowercase", "`ID-`"},
-		{"id-${string}", "TF.Uppercase", "uppercase", "`id-`"},
-		{"id-${string}", "TF.Capitalize", "capitalize", "`id-`"},
-		{"${string}x", "TF.Capitalize", "capitalize", "`x`"},
-		{"ß-${string}", "TF.Uppercase", "uppercase", "`ß-`"},
-		{"v${number}", "TF.Uppercase", "uppercase", "`v`"},
-		{" ${string}", "TF.String<{transform: {trim: true}}>", "trim", "` `"},
-		{"id ${string}", "TF.String<{transform: {trim: true}}>", "trim", "`id `"},
-		{"${string} ${string}", "TF.String<{transform: {trim: true}}>", "trim", "` `"},
-		{"id-${string}", "TF.String<{transform: {replaceAll: {searchValue: '-'; replaceValue: '_'}}}>", "replaceAll", "`id-`"},
-		{"id-${string}", "TF.String<{transform: {replace: {searchValue: '-x'; replaceValue: ''}}}>", "replace", "`id-`"},
-		{"id-${string}", "TF.String<{transform: {replace: {searchValue: ''; replaceValue: 'x'}}}>", "replace", "`id-`"},
-		{"a${string}b", "TF.String<{transform: {replaceAll: {searchValue: 'ab'; replaceValue: ''}}}>", "replaceAll", "`a`"},
-		{"${string}${number}", "TF.String<{transform: {replaceAll: {searchValue: '.'; replaceValue: ','}}}>", "replaceAll", numberPart},
-		{"${string}-${string}", "TF.CreditCard<{transform: {stripSeparators: true}}>", "stripSeparators", "`-`"},
-		{"Ada@${string}", "TypeFormat<string, 'email', {localPart: {transform: {lowercase: true}}}>", "lowercase", "`Ada@`"},
-		{"${string}@Example.com", "TypeFormat<string, 'email', {domain: {transform: {lowercase: true}}}>", "lowercase", "`Example.com`"},
-		{"ada@ ${string}", "TypeFormat<string, 'email', {domain: {transform: {trim: true}}}>", "trim", "` `"},
+		{"ID-${string}", "TF.Lowercase", "transform.lowercase", "`ID-`"},
+		{"id-${string}", "TF.Uppercase", "transform.uppercase", "`id-`"},
+		{"id-${string}", "TF.Capitalize", "transform.capitalize", "`id-`"},
+		{"${string}x", "TF.Capitalize", "transform.capitalize", "`x`"},
+		// The message names the change that breaks the text.
+		{"id-${string}", "TF.String<{transform: {lowercase: true; capitalize: true}}>", "transform.capitalize", "`id-`"},
+		{"id-${string}", "TF.String<{transform: {lowercase: true; uppercase: true}}>", "transform.uppercase", "`id-`"},
+		{"ß-${string}", "TF.Uppercase", "transform.uppercase", "`ß-`"},
+		{"v${number}", "TF.Uppercase", "transform.uppercase", "`v`"},
+		{" ${string}", "TF.String<{transform: {trim: true}}>", "transform.trim", "` `"},
+		{"id ${string}", "TF.String<{transform: {trim: true}}>", "transform.trim", "`id `"},
+		{"${string} ${string}", "TF.String<{transform: {trim: true}}>", "transform.trim", "` `"},
+		{"id-${string}", "TF.String<{transform: {replaceAll: {searchValue: '-'; replaceValue: '_'}}}>", "transform.replaceAll", "`id-`"},
+		{"id-${string}", "TF.String<{transform: {replace: {searchValue: '-x'; replaceValue: ''}}}>", "transform.replace", "`id-`"},
+		{"id-${string}", "TF.String<{transform: {replace: {searchValue: ''; replaceValue: 'x'}}}>", "transform.replace", "`id-`"},
+		{"a${string}b", "TF.String<{transform: {replaceAll: {searchValue: 'ab'; replaceValue: ''}}}>", "transform.replaceAll", "`a`"},
+		{"${string}${number}", "TF.String<{transform: {replaceAll: {searchValue: '.'; replaceValue: ','}}}>", "transform.replaceAll", numberPart},
+		{"${string}-${string}", "TF.CreditCard<{transform: {stripSeparators: true}}>", "transform.stripSeparators", "`-`"},
+		{"Ada@${string}", "TypeFormat<string, 'email', {localPart: {transform: {lowercase: true}}}>", "localPart.transform.lowercase", "`Ada@`"},
+		{"${string}@Example.com", "TypeFormat<string, 'email', {domain: {transform: {lowercase: true}}}>", "domain.transform.lowercase", "`Example.com`"},
+		{"ada@ ${string}", "TypeFormat<string, 'email', {domain: {transform: {trim: true}}}>", "domain.transform.trim", "` `"},
 	} {
 		requireJoinMessages(t, "`"+row.template+"` & "+row.format, rewriteMessage(row.rewrite, row.touched, row.template))
+	}
+	lowered := "(`ID-${string}` & TF.Lowercase)"
+	for _, typeText := range []string{"{id: " + lowered + "}", "{list?: " + lowered + "[]}", "Record<" + lowered + ", " + lowered + ">"} {
+		requireJoinMessages(t, typeText, rewriteMessage("transform.lowercase", "`ID-`", "ID-${string}"))
 	}
 }
 
@@ -80,16 +86,24 @@ func TestJoinedTemplate_AcceptedRewrites(t *testing.T) {
 	}
 }
 
+// The build cannot know what a user's own function does.
+func TestJoinedTemplate_OverriddenFunctions(t *testing.T) {
+	const imports = "import {overrideValidate, overrideFormatTransform} from '@mionjs/run-types'; "
+	requireOptionMessages(t, imports+"type Short = `id-${string}` & TF.String<{maxLength: 2}>; overrideValidate<Short>((value): value is Short => true); createValidateFn<Short>();", "1 override-validate-affects-json")
+	requireOptionMessages(t, imports+"type Lowered = `ID-${string}` & TF.Lowercase; overrideFormatTransform<Lowered>((value) => value); createValidateFn<Lowered>();")
+}
+
 func TestJoinedTemplate_Contradictions(t *testing.T) {
 	short := "(`id-${string}` & TF.String<{maxLength: 2}>)"
 	for _, typeText := range []string{short, short + "[]", "{id?: " + short + "}", short + " | number", "Map<" + short + ", number>", "Record<string, " + short + ">"} {
 		requireJoinMessages(t, typeText, tooShortLimit)
 	}
 	for typeText, message := range map[string]string{
-		"`a${number}b${bigint}` & TF.String<{length: 3}>":                             "`length: 3` is less than the 4 characters always in the template `a${number}b${bigint}`",
-		"`id-${string}` & TF.String<{allowedChars: {val: 'ID-'; ignoreCase: false}}>": "`allowedChars` leaves out `i`, a fixed character in the template `id-${string}`",
-		"`id-${string}` & TF.String<{disallowedChars: {val: '-'; mockSamples: 'a'}}>": "`disallowedChars` has `-`, a fixed character in the template `id-${string}`",
-		"`id-${string}` & TF.String<{allowedValues: {val: ['a', 'b']}}>":              "no entry of `allowedValues` fits in the template `id-${string}`",
+		"`a${number}b${bigint}` & TF.String<{length: 3}>":                                               "`length: 3` is less than the 4 characters always in the template `a${number}b${bigint}`",
+		"`id-${string}` & TF.String<{allowedChars: {val: 'ID-'; ignoreCase: false}}>":                   "`allowedChars` leaves out `i`, a fixed character in the template `id-${string}`",
+		"`id-${string}` & TF.String<{disallowedChars: {val: '-'; mockSamples: 'a'}}>":                   "`disallowedChars` has `-`, a fixed character in the template `id-${string}`",
+		"`id-${string}` & TF.String<{disallowedChars: {val: 'I'; ignoreCase: true; mockSamples: 'a'}}>": "`disallowedChars` has `i`, a fixed character in the template `id-${string}`",
+		"`id-${string}` & TF.String<{allowedValues: {val: ['a', 'b']}}>":                                "no entry of `allowedValues` fits in the template `id-${string}`",
 	} {
 		requireJoinMessages(t, typeText, "1 format-invalid-params "+message+", so no text passes both")
 	}
@@ -117,19 +131,26 @@ func templateNode(texts []string, spans []reflection.ReflectionKind, format stri
 		FormatAnnotation: &reflection.FormatAnnotation{Name: format, Params: params}}
 }
 
-// TestFuzzJoinedTemplate_NoBreakingRewritePasses runs the real rewrite over many texts of random templates.
-// Replay with MION_FUZZ_SEED, widen with MION_FUZZ_ITER.
-func TestFuzzJoinedTemplate_NoBreakingRewritePasses(t *testing.T) {
-	iterations, seed := 200, int64(1)
+// TestFuzz_JoinedTemplateRewrites runs the real rewrite over many texts of random templates.
+func TestFuzz_JoinedTemplateRewrites(t *testing.T) {
+	iterations := 200
 	if raw := os.Getenv("MION_FUZZ_ITER"); raw != "" {
-		iterations, _ = strconv.Atoi(raw)
+		parsed, err := strconv.Atoi(raw)
+		if err != nil {
+			t.Fatalf("MION_FUZZ_ITER: %v", err)
+		}
+		iterations = parsed
 	}
-	if raw := os.Getenv("MION_FUZZ_SEED"); raw != "" {
-		seed, _ = strconv.ParseInt(raw, 10, 64)
+	seed, origin, err := testfixtures.FuzzSeed("joined-template")
+	if err != nil {
+		t.Fatal(err)
 	}
+	t.Log(origin)
 	engine := jsengine.NewSidecar("")
 	random := rand.New(rand.NewSource(seed))
 	pick := func(values ...string) string { return values[random.Intn(len(values))] }
+	// What the scanner holds for half of a character.
+	const halfCharacter = "\xed\xb0\xa8"
 	fixed := func() string {
 		text := ""
 		for range random.Intn(3) {
@@ -139,13 +160,18 @@ func TestFuzzJoinedTemplate_NoBreakingRewritePasses(t *testing.T) {
 	}
 	refused, unconfirmed, accepted := 0, 0, 0
 	for i := range iterations {
-		texts, spans, regex := []string{fixed()}, []reflection.ReflectionKind{}, ""
+		first := fixed()
+		// Rare: every search and case change beside one is refused.
+		if i%10 == 0 {
+			first += halfCharacter
+		}
+		texts, spans, regex := []string{first}, []reflection.ReflectionKind{}, ""
 		for range 1 + random.Intn(2) {
 			spans = append(spans, []reflection.ReflectionKind{reflection.KindString, reflection.KindString, reflection.KindNumber, reflection.KindBigInt}[random.Intn(4)])
 			texts = append(texts, fixed())
 		}
 		for at, text := range texts {
-			regex += escapeForRegex(text)
+			regex += text
 			if at < len(spans) {
 				regex += map[reflection.ReflectionKind]string{reflection.KindString: `[\s\S]*`, reflection.KindNumber: `-?(?:\d+\.?\d*|\.\d+)`, reflection.KindBigInt: `-?\d+`}[spans[at]]
 			}
@@ -203,6 +229,9 @@ func TestFuzzJoinedTemplate_NoBreakingRewritePasses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("seed %d, case %d: %v\n%s", seed, i, err, body)
 		}
+		if verdict.TimedOut != "" {
+			t.Fatalf("seed %d, case %d: %s\n%s", seed, i, verdict.TimedOut, body)
+		}
 		problems := typefunctions.JoinedTemplateProblems(node)
 		switch {
 		case len(problems) == 0 && len(verdict.Broken) > 0:
@@ -219,12 +248,8 @@ func TestFuzzJoinedTemplate_NoBreakingRewritePasses(t *testing.T) {
 			refused++
 		}
 	}
-	if accepted == 0 || refused == 0 {
-		t.Errorf("the cases must have both answers: %d accepted, %d refused", accepted, refused)
+	if accepted == 0 || refused == unconfirmed {
+		t.Errorf("the cases must have both answers: %d accepted, %d refused, %d of them not confirmed", accepted, refused, unconfirmed)
 	}
-	fmt.Printf("joined templates: %d accepted, %d refused, %d of them not confirmed\n", accepted, refused, unconfirmed)
-}
-
-func escapeForRegex(text string) string {
-	return strings.NewReplacer("-", `\-`).Replace(text)
+	t.Logf("%d accepted, %d refused, %d of them not confirmed", accepted, refused, unconfirmed)
 }

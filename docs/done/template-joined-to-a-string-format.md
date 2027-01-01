@@ -14,6 +14,8 @@ created: 2026-12-27
 `complex`: the JSON schema, the mocks and the format rewrites each need to follow two rules, and there is a new build
 error.
 
+Final: as sized.
+
 ## Order
 
 Part of the one breaking release (owner, 2026-12-31: break things only once, and change the JSON format only once).
@@ -100,7 +102,8 @@ change touched, review its report against the code, and commit it as its own com
      may refuse a rewrite that happens to fit, and never lets a breaking one pass (a fuzz runs the real rewrite).
    - rules that contradict the template: fixed text longer than `maxLength` or `length`, a fixed character the format
      refuses, no `allowedValues` entry that fits.
-5. `mion api-types` prints both, joined with `&`.
+5. `mion api-types` prints both, joined with `&`. Literals and record keys too. A number or a bigint joined to a format gets the same fix as a string literal in
+   the JSON schema, the mock and this printer.
 
-Left out: a format joined to a literal is still not checked by validate (`'abc' & TF.String<{maxLength: 2}>` accepts
-`'abc'`).
+Left out, because it is a new rule for another type: the format of a literal. Validate does not check it
+(`'abc' & TF.String<{maxLength: 2}>` accepts `'abc'`), its rewrite is not run, and neither build error looks at it.

@@ -233,15 +233,18 @@ func TestOutside_ATemplateOrLiteralJoinedToAFormatPrintsBoth(t *testing.T) {
 		"node_modules/@mionjs/run-types/formats.d.ts": `declare const __rtFormatName: unique symbol;
 declare const __rtFormatParams: unique symbol;
 export type String<P> = string & { readonly [__rtFormatName]?: 'stringFormat'; readonly [__rtFormatParams]?: P };
+export type Number<P> = number & { readonly [__rtFormatName]?: 'numberFormat'; readonly [__rtFormatParams]?: P };
+export type BigInt<P> = bigint & { readonly [__rtFormatName]?: 'bigintFormat'; readonly [__rtFormatParams]?: P };
 `,
 		"node_modules/lib-user/package.json": `{"name": "lib-user", "types": "index.d.ts"}`,
 		"node_modules/lib-user/index.d.ts": "import type * as TF from '@mionjs/run-types/formats';\n" +
 			"type Id = `id-${string}` & TF.String<{maxLength: 6}>;\n" +
-			"export type LibUser = {id: Id; list: Id[]; either: Id | number; tagged: Id & {tag?: 'x'}; role: 'abc' & TF.String<{maxLength: 6}>};\n",
+			"export type LibUser = {id: Id; list: Id[]; either: Id | number; tagged: Id & {tag?: 'x'}; role: 'abc' & TF.String<{maxLength: 6}>; byId: Record<Id, number>; five: 5 & TF.Number<{max: 6}>; big: 5n & TF.BigInt<{max: 6n}>};\n",
 	})
 	assertSelfContained(t, output, input)
 	assertContains(t, strings.Join(mapValues(output.Files), "\n"),
-		"id: (`id-${string}` & TF.String<{maxLength: 6}>)", "(`id-${string}` & TF.String<{maxLength: 6}>)[]", "('abc' & TF.String<{maxLength: 6}>)")
+		"id: (`id-${string}` & TF.String<{maxLength: 6}>)", "(`id-${string}` & TF.String<{maxLength: 6}>)[]", "('abc' & TF.String<{maxLength: 6}>)",
+		"[key: (`id-${string}` & TF.String<{maxLength: 6}>)]: number", "(5 & TF.Number<{max: 6}>)", "(5n & TF.BigInt<{max: 6n}>)")
 }
 
 func TestOutside_ARecursiveMapOrSetKeepsThePlatformName(t *testing.T) {
