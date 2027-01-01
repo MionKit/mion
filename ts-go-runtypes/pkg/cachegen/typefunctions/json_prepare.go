@@ -396,6 +396,10 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 		}
 	}
 	body.text("}")
+	if restore {
+		// Nothing has checked the value yet, and a text has a key per character.
+		return whenShaped(typeofCheck(v, "object"), body.done(CodeS))
+	}
 	return body.done(CodeS)
 }
 

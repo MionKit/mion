@@ -249,3 +249,24 @@ func TestUnsafeKeys_DecoderGuardShipsForANoopValueType(t *testing.T) {
 		t.Errorf("[prepareForJson] a Record of numbers rebuilds nothing on encode and stays noop; got:\n%s", out)
 	}
 }
+
+// TestKeyedDecode_LeavesAnotherShapeAlone: decoding runs before any check, so the key loop is for objects alone.
+func TestKeyedDecode_LeavesAnotherShapeAlone(t *testing.T) {
+	str := &reflection.RunType{ID: "str", Kind: reflection.KindString}
+	date := &reflection.RunType{ID: "date", Kind: reflection.KindClass, SubKind: reflection.SubKindDate}
+	idx := &reflection.RunType{ID: "idx", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("date")}
+	rec := &reflection.RunType{ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("idx")}}
+	prop := &reflection.RunType{ID: "pa", Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: makeRef("str")}
+	mixed := &reflection.RunType{ID: "mixed", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("pa"), makeRef("idx")}}
+	list := &reflection.RunType{ID: "list", Kind: reflection.KindArray, Child: makeRef("rec")}
+	dump := protocol.Dump{RunTypes: []*reflection.RunType{str, date, idx, rec, prop, mixed, list}}
+	for _, family := range []string{"restoreFromJsonMutate", "restoreFromJsonClone", "compactFromJson"} {
+		out := renderModule(t, dump, family)
+		// Each body is printed twice, the first time as an escaped text.
+		out = strings.ReplaceAll(out, `\'`, "'")
+		loops, guarded := strings.Count(out, "for(const k"), strings.Count(out, "==='object'")
+		if loops == 0 || guarded < loops {
+			t.Errorf("[%s] %d key loops, %d object checks; got:\n%s", family, loops, guarded, out)
+		}
+	}
+}
