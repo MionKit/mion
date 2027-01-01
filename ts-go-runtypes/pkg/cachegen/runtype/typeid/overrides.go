@@ -66,6 +66,7 @@ func (computer *Computer) BaseStructuralKey(tsType *checker.Type) string {
 	if tsType == nil {
 		return strconv.Itoa(int(reflection.KindNever))
 	}
+	tsType = Readable(computer.typeChecker, tsType)
 	if index := computer.stackIndex(tsType); index >= 0 {
 		return computer.cycleRef(tsType, index)
 	}

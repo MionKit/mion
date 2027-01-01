@@ -223,15 +223,15 @@ func argsText(diagnostic diagnostics.Diagnostic) string {
 	return strings.Join(diagnostic.Args, " ")
 }
 
-// A branded template literal is a plain string; an array, a tuple or an unchecked text rule with extra keys is not data.
+// Branded text is a plain string; an array, a tuple or an unchecked text rule with extra keys is not data.
 var brandedBaseRows = []struct {
 	typeText string
 	isData   bool
 }{
 	{"`id-${string}` & {readonly __brand: 'Id'}", true},
 	{"{id: `id-${string}` & {readonly __brand: 'Id'}}", true},
-	{"Uppercase<string> & {readonly __brand: 'Id'}", false},
-	{"Lowercase<string> & {readonly __brand: 'Id'}", false},
+	{"Uppercase<string> & {readonly __brand: 'Id'}", true},
+	{"Lowercase<string> & {readonly __brand: 'Id'}", true},
 	{"string[] & {x: 1}", false},
 	{"[string] & {x: 1}", false},
 	{"Date & {x: 1}", false},

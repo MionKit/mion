@@ -3,6 +3,7 @@ package typeid
 import (
 	_ "unsafe" // go:linkname
 
+	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
@@ -12,5 +13,17 @@ import (
 //go:linkname checkerFilterType github.com/microsoft/typescript-go/internal/checker.(*Checker).filterType
 func checkerFilterType(typeChecker *checker.Checker, tsType *checker.Type, keep func(*checker.Type) bool) *checker.Type
 
+//go:linkname checkerModifiersType github.com/microsoft/typescript-go/internal/checker.(*Checker).getModifiersTypeFromMappedType
+func checkerModifiersType(typeChecker *checker.Checker, mapped *checker.Type) *checker.Type
+
+//go:linkname checkerHomomorphicVariable github.com/microsoft/typescript-go/internal/checker.(*Checker).getHomomorphicTypeVariable
+func checkerHomomorphicVariable(typeChecker *checker.Checker, mapped *checker.Type) *checker.Type
+
+//go:linkname checkerTemplateLiteralType github.com/microsoft/typescript-go/internal/checker.(*Checker).getTemplateLiteralType
+func checkerTemplateLiteralType(typeChecker *checker.Checker, texts []string, types []*checker.Type) *checker.Type
+
 //go:linkname checkerIntersectionType github.com/microsoft/typescript-go/internal/checker.(*Checker).getIntersectionType
 func checkerIntersectionType(typeChecker *checker.Checker, types []*checker.Type) *checker.Type
+
+//go:linkname checkerStringMappingType github.com/microsoft/typescript-go/internal/checker.(*Checker).getStringMappingType
+func checkerStringMappingType(typeChecker *checker.Checker, symbol *ast.Symbol, tsType *checker.Type) *checker.Type

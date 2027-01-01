@@ -114,7 +114,7 @@ getRunTypeId(v);
 
 const templateBrandHeader = "import {getRunTypeId} from '@mionjs/run-types';\ndeclare const key: unique symbol;\n"
 
-// A node holds one pattern, so a template beside another text pattern is not a base.
+// A node holds one pattern: two templates, or a case type alone, are plain text.
 var brandedTemplateRows = []struct {
 	typeText string
 	kind     reflection.ReflectionKind
@@ -126,11 +126,11 @@ var brandedTemplateRows = []struct {
 	{"`id-${string}` & {readonly [key]: 1}", reflection.KindTemplateLiteral, 1},
 	{"`id-${string}` & {a: 1} & {b: 2}", reflection.KindTemplateLiteral, 2},
 	{"`n-${number}` & {readonly __brand: 'Num'}", reflection.KindTemplateLiteral, 1},
-	{"`${string}@${string}` & `a${string}` & {readonly __brand: 'Id'}", reflection.KindObjectLiteral, 0},
-	{"Uppercase<string> & `A${string}` & {readonly __brand: 'Id'}", reflection.KindObjectLiteral, 0},
-	{"`A${string}` & Uppercase<string> & {readonly __brand: 'Id'}", reflection.KindObjectLiteral, 0},
-	{"Uppercase<string> & {readonly __brand: 'Id'}", reflection.KindObjectLiteral, 0},
-	{"`${string}@${string}` & `a${string}`", reflection.KindUnknown, 0},
+	{"`${string}@${string}` & `a${string}` & {readonly __brand: 'Id'}", reflection.KindString, 1},
+	{"Uppercase<string> & `A${string}` & {readonly __brand: 'Id'}", reflection.KindTemplateLiteral, 1},
+	{"`A${string}` & Uppercase<string> & {readonly __brand: 'Id'}", reflection.KindTemplateLiteral, 1},
+	{"Uppercase<string> & {readonly __brand: 'Id'}", reflection.KindString, 1},
+	{"`${string}@${string}` & `a${string}`", reflection.KindString, 0},
 }
 
 func assertBrandedTemplate(t *testing.T, typeText string, node *reflection.RunType, kind reflection.ReflectionKind, metas int) {
@@ -141,14 +141,14 @@ func assertBrandedTemplate(t *testing.T, typeText string, node *reflection.RunTy
 	}
 }
 
-func TestIntersection_TemplateLiteralAndBrand_KeepsLoneTemplate_Static(t *testing.T) {
+func TestIntersection_TextAndBrand_KeepsTextBase_Static(t *testing.T) {
 	for _, row := range brandedTemplateRows {
 		_, node := resolveInline(t, templateBrandHeader+"getRunTypeId<"+row.typeText+">();\n")
 		assertBrandedTemplate(t, row.typeText, node, row.kind, row.metas)
 	}
 }
 
-func TestIntersection_TemplateLiteralAndBrand_KeepsLoneTemplate_Reflect(t *testing.T) {
+func TestIntersection_TextAndBrand_KeepsTextBase_Reflect(t *testing.T) {
 	for _, row := range brandedTemplateRows {
 		_, node := resolveInline(t, templateBrandHeader+"declare const value: "+row.typeText+";\ngetRunTypeId(value);\n")
 		assertBrandedTemplate(t, row.typeText, node, row.kind, row.metas)

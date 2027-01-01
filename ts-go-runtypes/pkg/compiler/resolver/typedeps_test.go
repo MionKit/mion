@@ -74,6 +74,25 @@ export const id = getRunTypeId<Signup>();
 	assertNoDep(t, deps, "unrelated.ts")
 }
 
+// `Mine<Id>` is read as `Id`, and an edit to `Mine` can change that.
+func TestTypeDeps_MappedTypeReadAsItsSource(t *testing.T) {
+	for shape, call := range map[string]string{
+		"static": "export const id = getRunTypeId<Mine<Id>>();\n",
+		"value":  "declare const value: Mine<Id>;\nexport const id = getRunTypeId(value);\n",
+	} {
+		session := setupInline(t, map[string]string{
+			"mine.ts": "export type Mine<T> = {[K in keyof T]: T[K]};\n",
+			"id.ts":   "export type Id = string & {readonly __brand: 'Id'};\n",
+			"uses.ts": "import {getRunTypeId} from '@mionjs/run-types';\nimport type {Id} from './id.ts';\n" +
+				"import type {Mine} from './mine.ts';\n" + call,
+		})
+		deps := transformDeps(t, session, "uses.ts")
+		if !hasDep(deps, "mine.ts") || !hasDep(deps, "id.ts") {
+			t.Errorf("%s: want mine.ts and id.ts among %v", shape, deps)
+		}
+	}
+}
+
 // TestTypeDeps_AmbientDeclaration covers the case the Next adapter's invariant 7
 // was proven on: a type declared in a .d.ts and never imported. There is
 // genuinely no import edge for a bundler to follow, so if the walk does not
