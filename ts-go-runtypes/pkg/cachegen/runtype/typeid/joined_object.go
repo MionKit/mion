@@ -13,8 +13,8 @@ import (
 // literalDepth is how deep a brand's value may nest literals; `0` takes bare literals only, no `Record<string, never>`.
 const literalDepth = 4
 
-// RefusedJoin refuses a non-brand object joined with a primitive or a built-in. Both collapse passes ask it.
-// base is what the join is read as, nil without one.
+// RefusedJoin refuses what RefusedText does, and a non-brand object joined with a primitive or a built-in.
+// Both collapse passes ask it. base is what the join is read as, or nil.
 func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	for _, member := range members {
 		if refused, base := RefusedText(typeChecker, member); refused != nil {
@@ -24,7 +24,7 @@ func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused
 	return refusedObjects(typeChecker, members)
 }
 
-// refusedObjects is RefusedJoin for members whose texts hold no format.
+// refusedObjects is RefusedJoin once no member's text is refused.
 func refusedObjects(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	var objects, primitives []*checker.Type
 	for _, member := range members {
@@ -69,7 +69,7 @@ func refusedObjects(typeChecker *checker.Checker, members []*checker.Type) (refu
 const textTypeFlags = checker.TypeFlagsTemplateLiteral | checker.TypeFlagsStringMapping
 
 // RefusedText refuses a template or a case type holding a format with a rule, or an object that is no brand.
-// base is the type without them, which is what mion can check.
+// base is the type without them, which mion can check.
 func RefusedText(typeChecker *checker.Checker, tsType *checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	if tsType.Flags()&textTypeFlags == 0 {
 		return nil, nil
@@ -90,7 +90,7 @@ func RefusedText(typeChecker *checker.Checker, tsType *checker.Type) (refused *r
 		"`, and mion cannot check a part of a text. Leave the format out, or give it a field of its own"), Readable(typeChecker, base)
 }
 
-// heldInText returns the first format with a rule or refused join of a text or one of its parts, nil without one.
+// heldInText returns the first refused join or format with a rule in a text or its parts, or nil.
 func heldInText(typeChecker *checker.Checker, part *checker.Type) (held *reflection.FormatAnnotation, base *checker.Type) {
 	switch flags := part.Flags(); {
 	case flags&checker.TypeFlagsTemplateLiteral != 0:
@@ -121,7 +121,7 @@ func heldInText(typeChecker *checker.Checker, part *checker.Type) (held *reflect
 }
 
 func heldByMembers(typeChecker *checker.Checker, members []*checker.Type) *reflection.FormatAnnotation {
-	// Before the join: its answer about a text no longer has the format's params.
+	// Not RefusedJoin: its answer about a text no longer has the format's params.
 	for _, member := range members {
 		if held, _ := heldInText(typeChecker, member); held != nil {
 			return held
