@@ -416,7 +416,8 @@ declare const user: User;
 export const valueId = getRunTypeId(user);
 `;
 
-const GEO_LIB_DTS = `export interface Address { street: string; city: string }
+const GEO_LIB_DTS = `import type * as TF from '@mionjs/run-types/formats';
+export interface Address { street: string; city: string; zip: \`Z-\${string}\` & TF.String<{maxLength: 8}> }
 export declare class Money { #private; amount: number; add(other: Money): Money }
 export declare enum Role { Admin = "admin", User = "user" }
 `;
@@ -578,6 +579,7 @@ describe('mion api-types — a types-only package for an API client', () => {
 
       const printed = fs.readFileSync(path.join(out, '_outside', 'geo-lib.d.ts'), 'utf8');
       expect(printed).toContain('export declare class Money {');
+      expect(printed).toContain('zip: (`Z-${string}` & TF.String<{maxLength: 8}>)');
       expect(printed).toContain("export declare enum Role { Admin = 'admin', User = 'user' }");
       for (const file of listFiles(out).filter((rel) => rel.endsWith('.d.ts'))) {
         expect(fs.readFileSync(path.join(out, file), 'utf8')).not.toMatch(/['"]geo-lib['"]/);

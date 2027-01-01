@@ -2,7 +2,6 @@ package string
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
@@ -224,7 +223,7 @@ func lengthSurvivors(params map[string]any, pool []string) []string {
 		return pool
 	}
 	return filterSamples(pool, func(sample string) bool {
-		size := codePointLen(sample)
+		size := jsquote.CodePointLen(sample)
 		if hasLength && size != int(length) {
 			return false
 		}
@@ -272,19 +271,19 @@ func lengthBoundViolations(params map[string]any, pool []string) []string {
 	var messages []string
 	if value, ok := formats.ReadNumberParam(params, "length"); ok {
 		want := int(value)
-		if offenders := filterSamples(pool, func(sample string) bool { return codePointLen(sample) != want }); len(offenders) > 0 {
+		if offenders := filterSamples(pool, func(sample string) bool { return jsquote.CodePointLen(sample) != want }); len(offenders) > 0 {
 			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" are not exactly length "+formats.FormatNumber(value))
 		}
 	}
 	if value, ok := formats.ReadNumberParam(params, "minLength"); ok {
 		min := int(value)
-		if offenders := filterSamples(pool, func(sample string) bool { return codePointLen(sample) < min }); len(offenders) > 0 {
+		if offenders := filterSamples(pool, func(sample string) bool { return jsquote.CodePointLen(sample) < min }); len(offenders) > 0 {
 			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" are shorter than minLength "+formats.FormatNumber(value))
 		}
 	}
 	if value, ok := formats.ReadNumberParam(params, "maxLength"); ok {
 		max := int(value)
-		if offenders := filterSamples(pool, func(sample string) bool { return codePointLen(sample) > max }); len(offenders) > 0 {
+		if offenders := filterSamples(pool, func(sample string) bool { return jsquote.CodePointLen(sample) > max }); len(offenders) > 0 {
 			messages = append(messages, "sample(s) "+jsquote.DoubleList(offenders)+" are longer than maxLength "+formats.FormatNumber(value))
 		}
 	}
@@ -327,20 +326,6 @@ func filterSamples(pool []string, predicate func(string) bool) []string {
 		}
 	}
 	return out
-}
-
-// codePointLen counts code points, which is what the emitted length check counts (lengthConditions in
-// stringformat.go, following JSON Schema, so '💩💩' is 2).
-// Neither Go's len() (bytes) nor JS `String.length` (UTF-16 units) matches it, and either would report an
-// astral sample as out of bounds while it validates fine at run time.
-func codePointLen(s string) int {
-	count := utf8.RuneCountInString(s)
-	// Half a surrogate pair is one character in JavaScript, three broken bytes here.
-	for at, _ := jsquote.HalfCharacter(s); at >= 0; at, _ = jsquote.HalfCharacter(s) {
-		count -= 2
-		s = s[at+3:]
-	}
-	return count
 }
 
 // runeSet returns the set of runes in val (an allowedChars character set).

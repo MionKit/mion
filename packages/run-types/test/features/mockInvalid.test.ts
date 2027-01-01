@@ -138,8 +138,8 @@ describe('what an invalid mock holds', () => {
   it('a template or a literal joined to a format breaks one of both', () => {
     type ShortId = `id-${string}` & TF.String<{maxLength: 6}>;
     type Fixed = 'abc' & TF.String<{maxLength: 6}>;
-    expect(seedsWhere(createMockDataFn<ShortId>(), createValidateFn<ShortId>(), {invalid: true})).toEqual([]);
-    expect(seedsWhere(createMockDataFn<Fixed>(), createValidateFn<Fixed>(), {invalid: true})).toEqual([]);
+    expectSeedsInvalid(createMockDataFn<ShortId>(), createValidateFn<ShortId>());
+    expectSeedsInvalid(createMockDataFn<Fixed>(), createValidateFn<Fixed>());
   });
 
   it('a type that accepts everything gives a valid mock', () => {

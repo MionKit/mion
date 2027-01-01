@@ -107,12 +107,12 @@ func (left mockText) then(separator string, right mockText) mockText {
 	if left.node == nil || right.node == nil {
 		return mockText{}
 	}
-	size := float64(codePointLen(separator))
+	size := float64(jsquote.CodePointLen(separator))
 	return mockText{codenode.Code(left.node, "+"+jsquote.Double(separator)+"+", right.node), left.least + size + right.least, left.most + size + right.most}
 }
 
 func fixedText(text string) mockText {
-	size := float64(codePointLen(text))
+	size := float64(jsquote.CodePointLen(text))
 	return mockText{codenode.Text(jsquote.Double(text)), size, size}
 }
 
@@ -132,7 +132,7 @@ func (mocker textMocker) pick(pool []string, fallback string) mockText {
 	}
 	text := mockText{node: formats.MockDraw(mocker.ctx, mocker.call, purefnids.MockPick, hoistPool(mocker.ctx, pool)), least: math.Inf(1)}
 	for _, sample := range pool {
-		size := float64(codePointLen(sample))
+		size := float64(jsquote.CodePointLen(sample))
 		text.least, text.most = min(text.least, size), max(text.most, size)
 	}
 	return text

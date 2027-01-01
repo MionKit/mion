@@ -77,7 +77,8 @@ func GeneratorProblems(name any, params map[string]any) []string {
 	return problems
 }
 
-func containsChar(set string, char rune, ignoreCase bool) bool {
+// ContainsChar compares as the regex of the character rules does.
+func ContainsChar(set string, char rune, ignoreCase bool) bool {
 	if !ignoreCase {
 		return strings.ContainsRune(set, char)
 	}
@@ -101,7 +102,7 @@ func jsCanonical(char rune) rune {
 // hasCharOutside reports whether at least one of chars is not in set.
 func hasCharOutside(set, chars string, ignoreCase bool) bool {
 	for _, char := range chars {
-		if !containsChar(set, char, ignoreCase) {
+		if !ContainsChar(set, char, ignoreCase) {
 			return true
 		}
 	}

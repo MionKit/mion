@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Single renders s as a single-quoted JS string literal; single quotes keep the escape budget small inside a serialized cache.
@@ -82,4 +83,17 @@ func HalfCharacter(s string) (at int, escape string) {
 		}
 	}
 	return -1, ""
+}
+
+// CodePointLen counts code points, which is what the emitted length check counts (following JSON Schema, so '💩💩' is 2).
+// Neither Go's len() (bytes) nor JS `String.length` (UTF-16 units) matches it, and either would report an
+// astral sample as out of bounds while it validates fine at run time.
+func CodePointLen(s string) int {
+	count := utf8.RuneCountInString(s)
+	// Half a surrogate pair is one character in JavaScript, three broken bytes here.
+	for at, _ := HalfCharacter(s); at >= 0; at, _ = HalfCharacter(s) {
+		count -= 2
+		s = s[at+3:]
+	}
+	return count
 }

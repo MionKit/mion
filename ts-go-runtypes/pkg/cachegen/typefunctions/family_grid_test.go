@@ -74,6 +74,11 @@ var gridShapes = map[string]func() []*reflection.RunType{
 	"Set": busyRoot(
 		&reflection.RunType{ID: "item", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Position: new(0), Child: makeRef("busy")},
 		&reflection.RunType{ID: "root", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{makeRef("item")}}),
+	"template joined to a rewritten format": func() []*reflection.RunType {
+		return []*reflection.RunType{{ID: "root", Kind: reflection.KindTemplateLiteral,
+			Literal:          map[string]any{"templateLiteral": map[string]any{"texts": []any{"id-", ""}, "placeholders": []any{map[string]any{"kind": int(reflection.KindString)}}}},
+			FormatAnnotation: &reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"transform": map[string]any{"trim": true}}}}}
+	},
 	"class of strings": func() []*reflection.RunType {
 		return []*reflection.RunType{mkStr(), {ID: "a", Kind: reflection.KindProperty, Name: "a", IsSafeName: true, Child: makeRef("str")},
 			{ID: "root", Kind: reflection.KindClass, Children: []*reflection.RunType{makeRef("a")}}}

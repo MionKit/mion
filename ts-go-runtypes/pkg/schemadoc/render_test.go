@@ -374,6 +374,7 @@ func TestRender_AFormatKeepsTheTemplateOrLiteralItIsJoinedTo(t *testing.T) {
 		{"template beside a pattern", joined(*id, "stringFormat", map[string]any{"pattern": map[string]any{"source": "a$", "flags": ""}}),
 			"{type:'string',pattern:'a$',rtFormat:'stringFormat',rtFormatParams:{pattern:{flags:'',source:'a$'}},allOf:[{" + template + "}]}"},
 		{"string literal", joined(reflection.RunType{Kind: reflection.KindLiteral, Literal: "abc"}, "stringFormat", short), shortText + ",const:'abc'}"},
+		{"bigint literal", joined(reflection.RunType{Kind: reflection.KindLiteral, Literal: "5n", Flags: []string{"bigint"}}, "bigintFormat", nil), "{type:'string',pattern:'^-?[0-9]+$',rtFormat:'bigintFormat',const:'5'}"},
 	})
 	record := RenderDocumentWire(objectNode(nil, indexSignature(joined(*id, "stringFormat", short), num)), nil, WireHooks{}).Source
 	if want := "{key:" + shortText + "},value:{type:'number'}}"; !strings.Contains(record, want) {

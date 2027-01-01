@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {createFormatTransformFn, createGetValidationErrorsFn, createParseFn, createValidateFn} from '@mionjs/run-types';
 import type {TypeFormat} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {expectSeedsValid} from '../util/mockSeeds.ts';
 import type * as TF from '@mionjs/run-types/formats';
 import {expectValidationError} from '../suites/parse/oracle.ts';
 
@@ -78,6 +79,8 @@ type BrandedId = `id-${string}` & TF.String<{maxLength: 6}, 'ShortId'>;
 type TaggedId = ShortId & {__tag?: 'Id'};
 type NoRules = `id-${string}` & TF.String;
 type FixedText = 'abc' & TF.String<{maxLength: 6}>;
+type FixedNumber = 5 & TF.Number<{max: 6}>;
+type FixedBigInt = 5n & TF.BigInt<{max: 6n}>;
 type Nested = {id: ShortId; list: ShortId[]; either: ShortId | number; byId: Map<ShortId, ExactId>; text: FixedText};
 type NeverDrawn = `ada@${string}` & TypeFormat<string, 'email', {pattern: {source: '^bob'; mockSamples: ['bob']}}>;
 
@@ -103,29 +106,23 @@ describe('a mock of a template literal joined to a string format', () => {
   });
 
   it('fits both rules of every format', () => {
-    const rows: [string, Mock, Check][] = [
-      ['minLength', createMockDataFn<MinId>(), createValidateFn<MinId>()],
-      ['length', createMockDataFn<ExactId>(), createValidateFn<ExactId>()],
-      ['pattern', createMockDataFn<PatternId>(), createValidateFn<PatternId>()],
-      ['allowedValues', createMockDataFn<ValueId>(), createValidateFn<ValueId>()],
-      ['allowedChars', createMockDataFn<CharId>(), createValidateFn<CharId>()],
-      ['two formats', createMockDataFn<TwoFormats>(), createValidateFn<TwoFormats>()],
-      ['email', createMockDataFn<SiteEmail>(), createValidateFn<SiteEmail>()],
-      ['email samples', createMockDataFn<BobEmail>(), createValidateFn<BobEmail>()],
-      ['uuid', createMockDataFn<DashedUuid>(), createValidateFn<DashedUuid>()],
-      ['number', createMockDataFn<ShortVersion>(), createValidateFn<ShortVersion>()],
-      ['brand', createMockDataFn<BrandedId>(), createValidateFn<BrandedId>()],
-      ['tag', createMockDataFn<TaggedId>(), createValidateFn<TaggedId>()],
-      ['no rules', createMockDataFn<NoRules>(), createValidateFn<NoRules>()],
-      ['literal', createMockDataFn<FixedText>(), createValidateFn<FixedText>()],
-      ['nested', createMockDataFn<Nested>(), createValidateFn<Nested>()],
-    ];
-    for (const [name, mock, isValid] of rows) {
-      for (let seed = 0; seed < 200; seed++) {
-        const value = mock({mock: {seed}});
-        if (!isValid(value)) expect(`${name}, seed ${seed}: ${JSON.stringify(value)}`).toBe('valid');
-      }
-    }
+    expectSeedsValid(createMockDataFn<MinId>(), createValidateFn<MinId>());
+    expectSeedsValid(createMockDataFn<ExactId>(), createValidateFn<ExactId>());
+    expectSeedsValid(createMockDataFn<PatternId>(), createValidateFn<PatternId>());
+    expectSeedsValid(createMockDataFn<ValueId>(), createValidateFn<ValueId>());
+    expectSeedsValid(createMockDataFn<CharId>(), createValidateFn<CharId>());
+    expectSeedsValid(createMockDataFn<TwoFormats>(), createValidateFn<TwoFormats>());
+    expectSeedsValid(createMockDataFn<SiteEmail>(), createValidateFn<SiteEmail>());
+    expectSeedsValid(createMockDataFn<BobEmail>(), createValidateFn<BobEmail>());
+    expectSeedsValid(createMockDataFn<DashedUuid>(), createValidateFn<DashedUuid>());
+    expectSeedsValid(createMockDataFn<ShortVersion>(), createValidateFn<ShortVersion>());
+    expectSeedsValid(createMockDataFn<BrandedId>(), createValidateFn<BrandedId>());
+    expectSeedsValid(createMockDataFn<TaggedId>(), createValidateFn<TaggedId>());
+    expectSeedsValid(createMockDataFn<NoRules>(), createValidateFn<NoRules>());
+    expectSeedsValid(createMockDataFn<FixedText>(), createValidateFn<FixedText>());
+    expectSeedsValid(createMockDataFn<FixedNumber>(), createValidateFn<FixedNumber>());
+    expectSeedsValid(createMockDataFn<FixedBigInt>(), createValidateFn<FixedBigInt>());
+    expectSeedsValid(createMockDataFn<Nested>(), createValidateFn<Nested>());
     expect(createMockDataFn<FixedText>()({mock: {seed: 1}})).toBe('abc');
   });
 
@@ -159,11 +156,28 @@ describe('the rewrite of a template literal joined to a string format', () => {
   });
 
   it('is the form a mock has', () => {
-    const mock = createMockDataFn<CleanId>();
     const isValid = createValidateFn<CleanId>();
-    for (let seed = 0; seed < 200; seed++) {
-      const text = mock({mock: {seed}});
-      expect(isValid(text) && text === text.trim().toLowerCase(), `seed ${seed}: ${text}`).toBe(true);
-    }
+    expectSeedsValid(createMockDataFn<CleanId>(), (text) => isValid(text) && text === text.trim().toLowerCase());
+  });
+});
+
+describe('a template literal and a string format that cannot both hold', () => {
+  // Each call is a format-invalid-params error, downgraded; an unused downgrade prints comment-downgrade-error-unused.
+  it('is a build error when a rewrite can change the fixed text (static & reflection)', () => {
+    // @mion-downgrade-error format-invalid-params
+    const cleanStatic = createFormatTransformFn<`ID-${string}` & TF.Lowercase>();
+    const id = 'ID-A' as `ID-${string}` & TF.Lowercase;
+    // @mion-downgrade-error format-invalid-params
+    const cleanReflected = createFormatTransformFn(id);
+    expect([cleanStatic(id), cleanReflected(id)]).toEqual(['id-a', 'id-a']);
+  });
+
+  it('is a build error when no text passes both (static & reflection)', () => {
+    // @mion-downgrade-error format-invalid-params
+    const isStatic = createValidateFn<`id-${string}` & TF.String<{maxLength: 2}>>();
+    const id = 'id-' as `id-${string}` & TF.String<{maxLength: 2}>;
+    // @mion-downgrade-error format-invalid-params
+    const isReflected = createValidateFn(id);
+    expect([isStatic('id-'), isStatic('id'), isReflected('id-'), isReflected('id')]).toEqual([false, false, false, false]);
   });
 });
