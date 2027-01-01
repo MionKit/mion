@@ -333,8 +333,6 @@ describe('joined types that disagree on a member', () => {
   });
 });
 
-const strategies = ['clone', 'mutate', 'compact'] as const;
-
 describe('a slot typed `undefined` takes nothing else', () => {
   type Slot = {a?: never; b: string};
   const slot: Slot = {b: 'x'};
@@ -377,18 +375,24 @@ describe('a slot typed `undefined` takes nothing else', () => {
     }
   });
 
+  it('beside a branded member, which reads as its base', () => {
+    const parse = createJsonParseFn<{a?: undefined; day: Date & {__id?: 'Day'}}>();
+    const text = '"1970-01-01T00:00:00.000Z"';
+    expect(parse(`{"day":${text}}`).day).toEqual(new Date(0));
+    expect(() => parse(`{"a":1,"day":${text}}`)).toThrow(/expected (undefined|null) at \$\.a, got number/);
+    expect(() => parse('{"day":1}')).toThrow('at $.day, got number');
+  });
+
   it('a name every object inherits', () => {
     const parse = createJsonParseFn<{constructor?: undefined; b: string}>();
     expect(parse('{"b":"x"}')).toEqual({b: 'x', constructor: undefined});
     expect(() => parse('{"constructor":1,"b":"x"}')).toThrow('expected undefined at $.constructor, got number');
   });
 
-  it('a list, a tuple, a Map, a Set, a record and the root', () => {
+  it('a list, a tuple, a record and the root', () => {
     const refused: Array<[(value: unknown) => unknown, unknown, unknown, string]> = [
       [createParseFn<undefined[]>(), [null], [1], 'undefined at $[0]'],
       [createParseFn<[string, void?]>(), ['a', null], ['a', 1], 'void at $[1]'],
-      [createParseFn<Map<string, undefined>>(), [['a', null]], [['a', 1]], 'undefined at $[0][1]'],
-      [createParseFn<Set<undefined>>(), [null], [1], 'undefined at $[0]'],
       [createParseFn<Record<string, undefined>>(), {}, {a: null}, 'undefined at $.a'],
       [createParseFn<void>(), [null], [1], 'void at $'],
       [createParseFn<undefined>(), null, 1, 'undefined at $'],
@@ -397,6 +401,14 @@ describe('a slot typed `undefined` takes nothing else', () => {
       expect(() => parse(structuredClone(written))).not.toThrow();
       expect(() => parse(wrong)).toThrow(`expected ${expected}, got`);
     }
+  });
+
+  it('a Map and a Set', () => {
+    const [parseMap, parseSet] = [createParseFn<Map<string, undefined>>(), createParseFn<Set<undefined>>()];
+    expect(parseMap([['a', null]])).toEqual(new Map([['a', undefined]]));
+    expect(parseSet([null])).toEqual(new Set([undefined]));
+    expect(() => parseMap([['a', 1]])).toThrow('expected undefined at $[0][1], got number');
+    expect(() => parseSet([1])).toThrow('expected undefined at $[0], got number');
   });
 
   it('mutate keeps the key the other member of a union declares', () => {
@@ -411,10 +423,7 @@ describe('what the encoder writes for `undefined` parses back', () => {
     req: undefined;
     or: string | undefined;
     list: undefined[];
-    pair: [undefined, void?];
-    rest: [string, ...undefined[]];
-    map: Map<undefined, void>;
-    set: Set<undefined>;
+    pair: [undefined, string];
   }
   // Fresh each time: `mutate` writes into the value.
   const slots = (): Slots => ({
@@ -422,32 +431,131 @@ describe('what the encoder writes for `undefined` parses back', () => {
     req: undefined,
     or: undefined,
     list: [undefined],
-    pair: [undefined, undefined],
-    rest: ['a', undefined],
-    map: new Map([[undefined, undefined]]),
-    set: new Set([undefined]),
+    pair: [undefined, 'a'],
   });
 
   it('in every slot', () => {
-    const encoders = [
-      createJsonEncoderFn<Slots>(undefined, {strategy: 'clone'}),
-      createJsonEncoderFn<Slots>(undefined, {strategy: 'mutate'}),
-      createJsonEncoderFn<Slots>(undefined, {strategy: 'compact'}),
-    ];
-    const parsers = [
-      createJsonParseFn<Slots>(undefined, {strategy: 'clone'}),
-      createJsonParseFn<Slots>(undefined, {strategy: 'mutate'}),
-      createJsonParseFn<Slots>(undefined, {strategy: 'compact'}),
-    ];
-    strategies.forEach((strategy, index) => {
-      const text = encoders[index](slots())!;
-      expect(parsers[index](text), strategy).toEqual(slots());
-    });
+    const clone = createJsonEncoderFn<Slots>()(slots())!;
+    const compact = createJsonEncoderFn<Slots>(undefined, {strategy: 'compact'})(slots())!;
+    expect(createJsonParseFn<Slots>()(clone)).toEqual(slots());
+    expect(createJsonParseFn<Slots>(undefined, {strategy: 'compact'})(compact)).toEqual(slots());
+  });
+
+  it('in every slot, mutate', () => {
+    const text = createJsonEncoderFn<Slots>(undefined, {strategy: 'mutate'})(slots())!;
+    expect(createJsonParseFn<Slots>(undefined, {strategy: 'mutate'})(text)).toEqual(slots());
+  });
+
+  it('in a Map and in a Set', () => {
+    interface Held {
+      map: Map<undefined, void>;
+      set: Set<undefined>;
+    }
+    const held = (): Held => ({map: new Map([[undefined, undefined]]), set: new Set([undefined])});
+    expect(createJsonParseFn<Held>()(createJsonEncoderFn<Held>()(held())!)).toEqual(held());
+    const mutate = createJsonEncoderFn<Held>(undefined, {strategy: 'mutate'})(held())!;
+    expect(createJsonParseFn<Held>(undefined, {strategy: 'mutate'})(mutate)).toEqual(held());
+    const compact = createJsonEncoderFn<Held>(undefined, {strategy: 'compact'})(held())!;
+    expect(createJsonParseFn<Held>(undefined, {strategy: 'compact'})(compact)).toEqual(held());
+  });
+
+  it('in an optional slot and in the rest of a tuple', () => {
+    type Pair = [string, undefined?, void?];
+    const pair: Pair = ['a', undefined, undefined];
+    expect(createJsonParseFn<Pair>()(createJsonEncoderFn<Pair>()(pair)!)).toEqual(pair);
+    expect(createJsonParseFn(pair, {strategy: 'mutate'})(createJsonEncoderFn(pair, {strategy: 'mutate'})([...pair])!)).toEqual(
+      pair
+    );
+    type Rest = [string, ...undefined[]];
+    expect(createJsonParseFn<Rest>()(createJsonEncoderFn<Rest>()(['a', undefined])!)).toEqual(['a', undefined]);
   });
 
   it('at the root', () => {
-    expect(createJsonParseFn<void>()(createJsonEncoderFn<void>()(undefined)!)).toBe(undefined);
+    const parseVoid = createJsonParseFn<void>() as (text: string) => unknown;
+    expect(parseVoid(createJsonEncoderFn<void>()(undefined)!)).toBe(undefined);
     expect(createJsonParseFn<undefined>()(createJsonEncoderFn<undefined>()(undefined)!)).toBe(undefined);
+  });
+});
+
+describe('a list of `never` is an empty list', () => {
+  interface Collections {
+    map: Map<string, never>;
+    set: Set<never>;
+  }
+  const collections: Collections = {map: new Map<string, never>(), set: new Set<never>()};
+
+  it('a Map and a Set go through every JSON function', () => {
+    const clone = createJsonEncoderFn<Collections>()(collections)!;
+    const compact = createJsonEncoderFn<Collections>(undefined, {strategy: 'compact'})(collections)!;
+    expect([clone, compact]).toEqual(['{"map":[],"set":[]}', '[[],[]]']);
+    expect(createJsonDecoderFn<Collections>()(clone)).toEqual(collections);
+    expect(createJsonParseFn(collections)(clone)).toEqual(collections);
+    expect(createJsonDecoderFn<Collections>(undefined, {strategy: 'compact'})(compact)).toEqual(collections);
+    expect(createJsonParseFn(collections, {strategy: 'compact'})(compact)).toEqual(collections);
+  });
+
+  it('a Map and a Set, mutate', () => {
+    const mutate = createJsonEncoderFn(collections, {strategy: 'mutate'})({...collections})!;
+    expect(mutate).toBe('{"map":[],"set":[]}');
+    expect(createJsonDecoderFn(collections, {strategy: 'mutate'})(mutate)).toEqual(collections);
+    expect(createJsonParseFn<Collections>(undefined, {strategy: 'mutate'})(mutate)).toEqual(collections);
+  });
+
+  it('parse refuses an item of a Map and of a Set', () => {
+    expect(() => createParseFn<Map<string, never>>()([['a', 1]])).toThrow('expected never at $[0][1], got number');
+    expect(() => createParseFn<Set<never>>()([1])).toThrow('expected never at $[0], got number');
+  });
+
+  it('an array goes through every JSON function, in every strategy', () => {
+    interface Empty {
+      list: never[];
+    }
+    const empty: Empty = {list: []};
+    const clone = createJsonEncoderFn<Empty>()(empty)!;
+    const mutate = createJsonEncoderFn(empty, {strategy: 'mutate'})({...empty})!;
+    const compact = createJsonEncoderFn<Empty>(undefined, {strategy: 'compact'})(empty)!;
+    expect(createJsonDecoderFn<Empty>()(clone)).toEqual(empty);
+    expect(createJsonParseFn(empty)(clone)).toEqual(empty);
+    expect(createJsonDecoderFn(empty, {strategy: 'mutate'})(mutate)).toEqual(empty);
+    expect(createJsonParseFn<Empty>(undefined, {strategy: 'mutate'})(mutate)).toEqual(empty);
+    expect(createJsonDecoderFn<Empty>(undefined, {strategy: 'compact'})(compact)).toEqual(empty);
+    expect(createJsonParseFn(empty, {strategy: 'compact'})(compact)).toEqual(empty);
+  });
+
+  it('parse refuses an item of an array', () => {
+    const list: never[] = [];
+    for (const parse of [
+      createParseFn<never[]>(),
+      createParseFn(list),
+      createParseFn<never[]>(undefined, {strategy: 'mutate'}),
+    ]) {
+      expect(parse([])).toEqual([]);
+      expect(() => parse([1])).toThrow('expected never at $[0], got number');
+    }
+    expect(() => createJsonParseFn<never[]>()('[null]')).toThrow('expected never at $[0], got null');
+  });
+
+  it('a rest of a tuple', () => {
+    type Rest = [string, ...never[]];
+    const rest: Rest = ['a'];
+    const wires = [
+      createJsonEncoderFn<Rest>()(rest)!,
+      createJsonEncoderFn(rest, {strategy: 'mutate'})(['a'])!,
+      createJsonEncoderFn<Rest>(undefined, {strategy: 'compact'})(rest)!,
+    ];
+    expect(wires).toEqual(['["a"]', '["a"]', '["a"]']);
+    for (const decode of [createJsonDecoderFn<Rest>(), createJsonDecoderFn(rest), createJsonParseFn<Rest>()]) {
+      expect(decode('["a"]')).toEqual(rest);
+    }
+    expect(() => createParseFn<Rest>()(['a', 1])).toThrow('expected never at $[1], got number');
+  });
+
+  it('an array in a union and in a record', () => {
+    type Either = {k: 'a'; l: never[]} | {k: 'b'; l: Date[]};
+    const dated: Either = {k: 'b', l: [new Date(0)]};
+    const [encode, parse] = [createJsonEncoderFn<Either>(), createJsonParseFn<Either>()];
+    for (const value of [{k: 'a', l: []}, dated] as Either[]) expect(parse(encode(value)!)).toEqual(value);
+    expect(createJsonParseFn<Record<string, never[]>>()('{"a":[]}')).toEqual({a: []});
   });
 });
 

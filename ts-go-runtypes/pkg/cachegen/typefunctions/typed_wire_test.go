@@ -1105,6 +1105,38 @@ func TestTypedWire_UnionUndefinedArmReadsItsPayloadInParseOnly(t *testing.T) {
 	}
 }
 
+// The wire type holds the `undefined` key so the check reads it typed; TypeScript infers `any` for a `new Set()` of `never`.
+func TestTypedWire_ParseOfUndefinedKeysAndNeverItems(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"str":   {ID: "str", Kind: reflection.KindString},
+		"und":   {ID: "und", Kind: reflection.KindUndefined},
+		"nev":   {ID: "nev", Kind: reflection.KindNever},
+		"und_p": {ID: "und_p", Kind: reflection.KindPropertySignature, Name: "gone", IsSafeName: true, Child: makeRef("und")},
+		"rec":   {ID: "rec", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("idx")}},
+		"idx":   {ID: "idx", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("und")},
+		"str_p": {ID: "str_p", Kind: reflection.KindPropertySignature, Name: "b", IsSafeName: true, Child: makeRef("str")},
+		"obj":   {ID: "obj", Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef("und_p"), makeRef("str_p")}},
+		"list":  {ID: "list", Kind: reflection.KindArray, Child: makeRef("nev")},
+		"set":   {ID: "set", Kind: reflection.KindClass, SubKind: reflection.SubKindSet, Arguments: []*reflection.RunType{makeRef("item")}},
+		"item":  {ID: "item", Kind: reflection.KindParameter, SubKind: reflection.SubKindSetItem, Name: "item", Child: makeRef("nev")},
+	}
+	for id, want := range map[string]string{
+		"obj":  "if(v.gone!==undefined)throw utl.invalid('undefined','$.gone',",
+		"und":  "!(Array.isArray(v)&&(v as unknown as unknown[]).length===1&&",
+		"rec":  "const el0=v[k0] as W_und;if(el0!==undefined)throw utl.invalid('undefined','$.'+k0,",
+		"list": "if(v.length!==0)throw utl.invalid('never','$[0]',utl.kindOf(v[0]));return []",
+		"set":  "=new Set<T_nev>()",
+	} {
+		t.Run(id, func(t *testing.T) {
+			walker := newTypedWireTestWalker(refs[id], "prs", ParseEmitter{strategy: parseStrategyClone}, refs)
+			walker.Profile = scriptcProfile()
+			if ts := compileText(walker).all().ts; !strings.Contains(ts, want) {
+				t.Errorf("expected %q in TS:\n%s", want, ts)
+			}
+		})
+	}
+}
+
 // A restore fills a fresh array, so a readonly target types it as a mutable array of its items.
 func TestTypedWire_ReadonlyArrayRestoreFillsAMutableArray(t *testing.T) {
 	refs := map[string]*reflection.RunType{

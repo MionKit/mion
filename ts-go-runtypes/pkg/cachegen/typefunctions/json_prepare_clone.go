@@ -70,7 +70,10 @@ func (PrepareForJsonCloneEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitC
 		reflection.KindObject, reflection.KindEnum:
 		return RTCode{Type: CodeS}
 
-	case reflection.KindNever, reflection.KindPromise, reflection.KindFunction, reflection.KindMethod,
+	case reflection.KindNever:
+		return neverItem(ctx)
+
+	case reflection.KindPromise, reflection.KindFunction, reflection.KindMethod,
 		reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
 		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer,
 		reflection.KindRef:

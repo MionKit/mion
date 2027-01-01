@@ -290,7 +290,10 @@ func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v *codeno
 			return emitUnionRestoreFromJsonCloneLayout(rt, ctx, tmp, wireUnionOf(rt, ctx, ctx.wireForm()))
 		})
 
-	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
+	case reflection.KindNever:
+		return neverItem(ctx)
+
+	case reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
 		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindIndexSignature, reflection.KindMethodSignature,
 		reflection.KindInfer, reflection.KindCallSignature, reflection.KindRef:
@@ -471,8 +474,23 @@ func emitTypedWireNativeIterableRestore(rt *reflection.RunType, ctx *EmitContext
 }
 
 func typedIterableRestore(rt *reflection.RunType, ctx *EmitContext, v, index, result *codenode.Accessor, class string, fill RTCode) RTCode {
-	return RTCode{Node: codenode.Code("if(", isArray(v), "){const ", result, typedCollectionTargetAnn(rt, ctx), "=new "+class+"();",
+	return RTCode{Node: codenode.Code("if(", isArray(v), "){const ", result, typedCollectionTargetAnn(rt, ctx), "=", newCollection(rt, ctx, class), ";",
 		countLoop(index, lengthOf(v), fill).Node, "return ", result, "}", throwInvalidAt(ctx, "array", v)), Type: CodeRB}
+}
+
+// newCollection names its types when one is `never`: TypeScript would infer `any`, which strict code does not take there.
+func newCollection(rt *reflection.RunType, ctx *EmitContext, class string) *codenode.Node {
+	var types []*codenode.TSType
+	hasNever := false
+	for _, inner := range iterableInnerTypes(rt, ctx) {
+		item := ctx.ResolveRef(inner)
+		hasNever = hasNever || item != nil && item.Kind == reflection.KindNever
+		types = append(types, ctx.valueType(item))
+	}
+	if !hasNever {
+		return textNode("new " + class + "()")
+	}
+	return codenode.Code("new "+class, codenode.TypeArguments(types...), "()")
 }
 
 // emitTypedWireParse emits non-mutating W_<id> -> T_<id> parseClone bodies so v stays statically typed.
@@ -647,7 +665,13 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	case reflection.KindUnion:
 		return emitTypedWireUnionParse(rt, ctx, v)
 
-	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
+	case reflection.KindNever:
+		if ctx.IsRoot() {
+			return wireRead{}, false
+		}
+		return checkedRead(throwInvalidAt(ctx, "never", v), identityExpr(v))
+
+	case reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
 		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature, reflection.KindInfer,
 		reflection.KindCallSignature, reflection.KindRef:
@@ -1104,6 +1128,10 @@ func emitTypedWireArrayParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	if rt.Child == nil {
 		return wireRead{}, false
 	}
+	if item := ctx.ResolveRef(rt.Child); item != nil && item.Kind == reflection.KindNever {
+		// Strict TypeScript does not take the `any[]` of `new Array(n)` as a `never[]`.
+		return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "if(", v, ".length!==0)", throwInvalidAt(ctx, "never", v.At(0))), textExpr("[]"))
+	}
 	result := ctx.element("a", v)
 	index := ctx.counter("i")
 	item := ctx.element("el", v.Index(index))
@@ -1145,7 +1173,7 @@ func emitTypedWireSetParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		fill.add("const ", item, "=", v.Index(index).As(itemType, 0), ";")
 	}
 	fill.writeRead(read, codenode.Code(result, ".add("), innerTypeAt(innerTypes, 0), ");", ctx)
-	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedCollectionTargetAnn(rt, ctx), "=new Set();",
+	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedCollectionTargetAnn(rt, ctx), "=", newCollection(rt, ctx, "Set"), ";",
 		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 
@@ -1178,7 +1206,7 @@ func emitTypedWireMapParse(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	fill.add(value.prologue, result, ".set(", brandValue(innerTypeAt(innerTypes, 0), key.value, ctx).Node, ",",
 		brandValue(innerTypeAt(innerTypes, 1), value.value, ctx).Node, ");")
-	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedCollectionTargetAnn(rt, ctx), "=new Map();",
+	return checkedRead(codenode.Code(throwUnlessArray(ctx, "array", v), "const ", result, typedCollectionTargetAnn(rt, ctx), "=", newCollection(rt, ctx, "Map"), ";",
 		countLoop(index, lengthOf(v), fill.done(CodeS)).Node), identityExpr(result))
 }
 

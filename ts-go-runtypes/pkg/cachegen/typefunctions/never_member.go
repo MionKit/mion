@@ -46,3 +46,11 @@ func throwNeverMember(member *reflection.RunType, ctx *EmitContext, v *codenode.
 	// Strict TypeScript wants brackets on a key of a Record.
 	return throwInvalidAt(ctx, "never", readAsRecord(v, ctx).Member(member.Name, member.IsSafeName && !ctx.TypedInput()))
 }
+
+// neverItem is a `never` in a list, which is always empty, so a codec has nothing to do. Alone it is no type to encode.
+func neverItem(ctx *EmitContext) RTCode {
+	if ctx.IsRoot() {
+		return RTCode{Type: CodeNS}
+	}
+	return RTCode{Type: CodeS}
+}

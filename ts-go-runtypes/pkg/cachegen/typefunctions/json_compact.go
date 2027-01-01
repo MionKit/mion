@@ -61,7 +61,10 @@ func (CompactForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		reflection.KindPropertySignature, reflection.KindTupleMember:
 		return RTCode{Type: CodeS}
 
-	case reflection.KindNever, reflection.KindSymbol, reflection.KindPromise, reflection.KindFunction,
+	case reflection.KindNever:
+		return neverItem(ctx)
+
+	case reflection.KindSymbol, reflection.KindPromise, reflection.KindFunction,
 		reflection.KindMethod, reflection.KindMethodSignature, reflection.KindCallSignature, reflection.KindParameter,
 		reflection.KindTypeParameter, reflection.KindEnumMember, reflection.KindRest, reflection.KindInfer,
 		reflection.KindRef:
