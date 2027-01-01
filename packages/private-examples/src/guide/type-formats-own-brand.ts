@@ -3,7 +3,7 @@ import {createValidateFn} from '@mionjs/run-types';
 type UserId = string & {readonly __brand: 'UserId'};
 type Kilos = number & {readonly unit: 'kg'};
 
-// checks a string and a number, the brand is only for TypeScript
+// checks the string and the number, never the brand
 export const isUserId = createValidateFn<UserId>();
 export const isKilos = createValidateFn<Kilos>();
 
