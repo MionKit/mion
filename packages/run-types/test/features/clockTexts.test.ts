@@ -10,7 +10,7 @@ import {
   isTimeString_ISO_TZ,
   timeStrToMs,
 } from '../../src/formats/datetime/dateTime-pure-fns.ts';
-// Shared with clock_texts_test.go beside it, which reads each text as a limit.
+// clock_texts_test.go reads the same texts as limits.
 import rows from '../../../../ts-go-runtypes/pkg/cachegen/typefunctions/formats/datetime/testdata/clock_texts.json' with {type: 'json'};
 
 const utils = getRTUtils();
@@ -27,7 +27,7 @@ const isTime: Record<string, IsText> = {
   'HH:mm': utils.getPureFn(isTimeString_HHmm) as IsText,
 };
 
-/** As the built check reads a value; null when the layout refuses it. */
+/** Must read a value as the built check does. */
 function readValue(kind: string, layout: string, text: string): number | null {
   if (kind === 'time') return isTime[layout]!(text) ? timeMs(text, layout) : null;
   const [date, time] = [text.substring(0, 10), text.substring(11)];

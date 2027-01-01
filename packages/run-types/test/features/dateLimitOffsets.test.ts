@@ -104,7 +104,7 @@ describe('a limit compares moments: an offset counts', () => {
     type Yearless = TF.StringDateTime<{date: {format: 'MM-DD'}; time: {format: 'ISO'}; min: '2000-01-01T00:00:00Z'}>;
     const validate = createValidateFn<Yearless>();
     expect(validate('01-01T05:00:00+05:00')).toBe(true);
-    expect(validate('01-01T00:30:00+05:00')).toBe(false); // the evening of 31 December 1999 in UTC
+    expect(validate('01-01T00:30:00+05:00')).toBe(false); // 1999-12-31T19:30:00Z
     type Before = TF.StringDateTime<{date: {format: 'MM-DD'}; time: {format: 'ISO'}; lt: '2000-01-01T00:00:00Z'}>;
     expect(['01-01T00:30:00+05:00', '01-01T00:00:00Z'].map((text) => createValidateFn<Before>()(text))).toEqual([true, false]);
   });
@@ -180,7 +180,7 @@ describe('mocks stay inside limits with fractions and offsets', () => {
   });
 });
 
-// Each call is a format-invalid-params error, downgraded; lint fails on an unused downgrade.
+// Lint checks the errors: an unused downgrade fails it.
 describe('limits mion cannot honour are build errors', () => {
   it('finer than a millisecond, or in the wrong order in UTC', () => {
     // @mion-downgrade-error format-invalid-params

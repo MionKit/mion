@@ -24,7 +24,7 @@ type valueSet struct {
 	utc string
 }
 
-// show is a limit as written, with its time in UTC when an offset moves it: two limits may look in order and not be.
+// show adds the UTC time of a limit with an offset: two limits can look in order and not be.
 func (values valueSet) show(key, limit string) string {
 	text := fmt.Sprintf("`%s: %q`", key, limit)
 	if _, offset, _ := stripTimeZone(limit); offset == 0 || values.utc == "" {

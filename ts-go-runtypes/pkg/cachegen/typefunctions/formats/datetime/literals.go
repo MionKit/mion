@@ -170,8 +170,8 @@ func timeOfDayMs(value, layout string) (float64, bool) {
 	return 0, false
 }
 
-// isoTimeMs parses HH:mm:ss[.mmm], with an optional Z/±HH:mm tz when withTZ.
-// The result is in UTC, so an offset can move it outside the day. Only the tz layout takes any number of digits.
+// isoTimeMs answers in UTC, so an offset can move it outside the day.
+// withTZ requires a Z or ±HH:mm, and only then is any number of fraction digits allowed.
 func isoTimeMs(value string, withTZ bool) (float64, bool) {
 	body, offset := value, 0
 	if withTZ {
@@ -200,7 +200,7 @@ func isoTimeMs(value string, withTZ bool) (float64, bool) {
 	return float64(hours*3600000+(mins-offset)*60000) + secMs, true
 }
 
-// stripTimeZone also gives the offset in minutes.
+// stripTimeZone gives the offset in minutes.
 func stripTimeZone(value string) (body string, offset int, ok bool) {
 	if strings.HasSuffix(value, "Z") || strings.HasSuffix(value, "z") {
 		return value[:len(value)-1], 0, true
@@ -334,7 +334,7 @@ func lenientTimeMs(value, declared string) (float64, bool) {
 	return isoTimeMs(value+"Z", true) // no offset is UTC
 }
 
-// finerThanMs reads a valid literal: true when the digits after the third would change it.
+// finerThanMs expects a valid literal; trailing zeros do not count.
 func finerThanMs(literal string) bool {
 	dot := strings.LastIndexByte(literal, '.') // the last one: `splitChar` can be a dot
 	if dot < 0 {
