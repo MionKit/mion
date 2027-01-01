@@ -159,6 +159,16 @@ const UNION_TYPES = [
   '{p: {b: string} | {c: number; go(): void}; q?: number | null}',
   '{a: never} | string',
 ];
+const TEXT_TYPES = [
+  'Uppercase<string>',
+  "import('@mionjs/run-types').DataOnly<Uppercase<string>>",
+  '{code: Uppercase<string>; at: Date; by: Record<Lowercase<string>, number>}',
+  '`x-${BrandedId}`',
+  '`x-${number & Mark}`',
+  "`x-${('a' & Mark) | (5 & Mark)}`",
+  '{id?: Partial<BrandedId>; list: Readonly<number & Mark>[]}',
+  'Partial<TF.Email>',
+];
 const LOOP_TYPES = ['TreeNode', 'Json', 'Author', 'Book', 'Maybe', 'Slots', 'Rest', 'Expr'].map(
   (name) => `import('./models.ts').${name}`
 );
@@ -284,6 +294,9 @@ declare module '@mionjs/run-types/formats' {
 }
 registerMockGenerator('appWord', ({random}) => random.string(9, 'abc'));
 
+interface Mark {readonly __brand: 'Mark'}
+type BrandedId = \`id-\${string}\` & {readonly __brand: 'Id'};
+
 const isUser = createValidateFn<User>();
 const strictUser = createValidateFn<User>(undefined, {checkUnknowns: true});
 const userErrors = createGetValidationErrorsFn<User>();
@@ -394,6 +407,7 @@ process.stdout.write('<<RT>>' + JSON.stringify({
     createValidateFn<Tag>()(createMockDataFn(tag)()),
   ],
   unionMocks: [${UNION_TYPES.map(mocksItself).join(', ')}],
+  textMocks: [${TEXT_TYPES.map(mocksItself).join(', ')}],
   listMocks: [${LIST_TYPES.map(mocksItself).join(', ')}],
   loopMocks: [${LOOP_TYPES.map(mocksItself).join(', ')}],
   boundMocks: [${BOUND_TYPES.map(mocksItself).join(', ')}],
@@ -532,6 +546,7 @@ describe.each(['default', 'allModules', 'allSingle'])('mion compile --emit-mode 
           enumMocks: [true, true],
           mocks: ['string', 'number', true, '12', 'Cannot mock this type: no value can satisfy it.', true],
           unionMocks: UNION_TYPES.map(() => true),
+          textMocks: TEXT_TYPES.map(() => true),
           listMocks: LIST_TYPES.map(() => true),
           loopMocks: LOOP_TYPES.map(() => true),
           boundMocks: BOUND_TYPES.map(() => true),

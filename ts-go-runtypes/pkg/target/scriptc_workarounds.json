@@ -312,5 +312,13 @@
     "capability": "SettlesAnswersFirst",
     "scope": "all",
     "why": "After a `typeof` test the compiler still sees the whole union, and some reads of it crash: `v?.[0]`, `v?.['0']`, `v?.['b-c']`. A mock function returns the answer first and hands the settings on as a constant of their own type."
+  },
+  {
+    "id": "case-type-untyped",
+    "bug": 42,
+    "scope": "scriptc",
+    "why": "scriptc holds `Uppercase<string>` as an untyped value, so the `Map<string, T>` a mock or a decoder builds does not cast to the user's `Map<Uppercase<string>, T>`. Nothing works around it: the type is the same as `string` to mion.",
+    "pins": ["scripts/core/scriptc-suites.mjs:features/textTypes"],
+    "guide": "A case type over an open text (`Uppercase<string>`) is not a string to scriptc: a `Map` or `Set` of one throws when a generated function returns it, and `code.length` does not build (`SC2020`)."
   }
 ]

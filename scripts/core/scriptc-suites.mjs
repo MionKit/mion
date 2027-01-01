@@ -38,9 +38,9 @@ const SUITES = [
   {name: 'validation/Tuple', noCompile: 0, noRun: 52},
   {name: 'validation/Circular', noCompile: 0, noRun: 32},
   {name: 'validation/Union', noCompile: 0, noRun: 84},
-  {name: 'validation/Utility', noCompile: 0, noRun: 80},
+  {name: 'validation/Utility', noCompile: 0, noRun: 84},
   {name: 'validation/TypeMappings', noCompile: 0, noRun: 12},
-  {name: 'validation/TemplateLiteral', noCompile: 0, noRun: 40},
+  {name: 'validation/TemplateLiteral', noCompile: 0, noRun: 44},
   {name: 'validation/Native', noCompile: 0, noRun: 48},
   {name: 'validation/Realworld', noCompile: 0, noRun: 24},
   {name: 'validation/DateTime', noCompile: 96, noRun: 36},
@@ -249,7 +249,7 @@ const SUITES = [
   {name: 'features/jsonRestoreNoMutation', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaClosedness', noCompile: 1, noRun: 0},
   {name: 'features/jsonSchemaDialectSpec', noCompile: 0, noRun: 0, solo: true},
-  {name: 'features/jsonSchemaDocSuite', noCompile: 323, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009), RangeError as a value (SC1090)'},
+  {name: 'features/jsonSchemaDocSuite', noCompile: 325, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009), RangeError as a value (SC1090)'},
   {name: 'features/jsonSchemaOutput.proto', noCompile: 0, noRun: 0},
   {name: 'features/jsonSchemaUnionWire', noCompile: 0, noRun: 0},
   {name: 'features/jsonShapeWire', noCompile: 0, noRun: 0},
@@ -313,7 +313,7 @@ const SUITES = [
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0},
   {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
-  {name: 'features/standardSchemaSuite', noCompile: 323, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009)'},
+  {name: 'features/standardSchemaSuite', noCompile: 325, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.5.1 SC2009)'},
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
   {name: 'features/symbolLiteralWire', noCompile: 0, noRun: 0},
   {name: 'features/templateKeyedRecordWire', noCompile: 0, noRun: 0},
@@ -327,6 +327,7 @@ const SUITES = [
   {name: 'features/uniqueItemsDeepValues', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsKinds', noCompile: 0, noRun: 0},
   {name: 'features/uniqueItemsFallback', noCompile: 3, noRun: 0, noCompileReason: 'typed Set/Map into the shared Set<unknown> helper (scriptc 0.5.1 SC1090, typed-set-as-unknown); --target scriptc hands it a copy'},
+  {name: 'features/textTypes', noCompile: 0, noRun: 1}, // case-type-untyped
   {name: 'features/transformSpellings', noCompile: 2, noRun: 0},
   {name: 'features/tupleLabels', noCompile: 0, noRun: 0},
   {name: 'features/tupleRestNotLastShortWire', noCompile: 0, noRun: 0},
@@ -451,6 +452,8 @@ const NO_RUN_TESTS = {
   'features/scriptcStrictClassSerializer': ['=a registered serialize owns the wire on static <T>() and reflection (val) forms'],
   // Without --target scriptc both classes print as plain types, and the value loses its class on the way in.
   'features/unionClassTargetParity': ['=a union with a class picks the same member on every target > two classes that accept the same object'],
+  // case-type-untyped: the mock's `Map<string, number>` does not cast to a Map keyed by `Uppercase<string>`.
+  'features/textTypes': ['=inside other types > a Map keyed by a case type'],
   'parse/CircularGuard': [
     '=catches wire Set<SetNode> cycle (static and reflection)',
     '=catches wire Map<string, MapNode> value cycle (static and reflection)',
