@@ -2,6 +2,7 @@
 type: fix
 spec: guidelines
 size: complex
+final-size: complex
 status: ready
 created: 2026-12-27
 ---
@@ -12,6 +13,8 @@ created: 2026-12-27
 
 `complex`: a check per key in every family that walks an index signature, the mock's keys, the JSON schema, and the disk
 cache version. Breaking: data with wrong keys starts to fail.
+
+Final size: `complex`, as planned.
 
 ## Order
 
