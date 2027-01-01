@@ -78,6 +78,7 @@ func TestEnumMembers_WithoutAValueAreRefused(t *testing.T) {
 		{"(input: string) => Later<Size>", word},
 		{"Repo<Size> & {size: Size}", word},
 		{"Nest<Size>", word},
+		{"{size: Size; gone: never}", word},
 		{"{size: Size; tree: Tree}", word},
 		{"Text", []string{"Text.B"}},
 		{"Lost", []string{"Lost.A", "Lost.B"}},
@@ -162,16 +163,18 @@ func TestEnumMembers_MessageNamesTheMemberAndItsPlace_Reflect(t *testing.T) {
 // A counted or known member is the plain number: same id, so same functions.
 func TestEnumMember_IsItsValue(t *testing.T) {
 	cases := map[string]string{
-		"Level.Low":                           "0",
-		"Level.High":                          "1",
-		"Half.B":                              "1.5",
-		"Size.One":                            "1",
-		"Level.Low & Brand":                   "0 & Brand",
-		"Level | null":                        "0 | 1 | null",
-		"string & {of: Level.Low}":            "string & {of: 0}",
-		"{k: Level.Low} | {k: Level.High}":    "{k: 0} | {k: 1}",
-		"[Level.Low, Level.High?]":            "[0, 1?]",
-		"{a: Level.Low & Brand; b: Size.One}": "{a: 0 & Brand; b: 1}",
+		"Level.Low":         "0",
+		"Level.High":        "1",
+		"Half.B":            "1.5",
+		"Size.One":          "1",
+		"Level.Low & Brand": "0 & Brand",
+		"Level | null":      "0 | 1 | null",
+		// TypeScript reduces the clash, so `k` is `never`.
+		"{at: {k: Level.Low} & {k: Level.High}}": "{at: {k: 0} & {k: 1}}",
+		"string & {of: Level.Low}":               "string & {of: 0}",
+		"{k: Level.Low} | {k: Level.High}":       "{k: 0} | {k: 1}",
+		"[Level.Low, Level.High?]":               "[0, 1?]",
+		"{a: Level.Low & Brand; b: Size.One}":    "{a: 0 & Brand; b: 1}",
 	}
 	for member, plain := range cases {
 		t.Run(member, func(t *testing.T) {
