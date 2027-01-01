@@ -1088,16 +1088,6 @@ func hasJSDocTag(symbol *ast.Symbol, name string) bool {
 	return false
 }
 
-// isDefaultLibFileName reports whether a file name is a TypeScript default lib
-// (`lib.es5.d.ts`, `lib.es2022.error.d.ts`, …) by its basename shape.
-func isDefaultLibFileName(fileName string) bool {
-	base := fileName
-	if i := strings.LastIndexAny(base, "/\\"); i >= 0 {
-		base = base[i+1:]
-	}
-	return strings.HasPrefix(base, "lib.") && strings.HasSuffix(base, ".d.ts")
-}
-
 // IsOptionalParameter reads both: the checker flags only a parameter it builds itself, for a union of functions.
 func IsOptionalParameter(symbol *ast.Symbol) bool {
 	parameter := ParameterDeclaration(symbol)
@@ -1344,7 +1334,7 @@ func LiteralString(tsType *checker.Type, typeChecker *checker.Checker) string {
 
 // TemporalInfoForType returns the reflection.TemporalInfo for a *checker.Type that resolves to a builtin
 // Temporal type (e.g. `Temporal.PlainDate`), or ok=false otherwise: a registry name inside the global `Temporal`
-// namespace, or inside one a module's `.d.ts` exports (an imported polyfill) when the type carries its standard tag.
+// namespace, or inside any other (an imported polyfill) when the type carries its standard tag.
 // Shared by the serialize-side projector and the structural-id computer.
 func TemporalInfoForType(typeChecker *checker.Checker, tsType *checker.Type) (reflection.TemporalInfo, bool) {
 	if tsType == nil {
@@ -1361,11 +1351,8 @@ func TemporalInfoForType(typeChecker *checker.Checker, tsType *checker.Type) (re
 	return info, true
 }
 
-// isTemporalPolyfill: a `.d.ts` type whose `[Symbol.toStringTag]` is this built-in's own, as every spec-true one declares.
+// isTemporalPolyfill: a type whose `[Symbol.toStringTag]` is this built-in's own, as every spec-true one declares.
 func isTemporalPolyfill(typeChecker *checker.Checker, tsType *checker.Type, info reflection.TemporalInfo) bool {
-	if !slices.ContainsFunc(tsType.Symbol().Declarations, inDeclarationFile) {
-		return false
-	}
 	tag := checker.Checker_getPropertyOfType(typeChecker, tsType, checker.Checker_getPropertyNameForKnownSymbolName(typeChecker, "toStringTag"))
 	if tag == nil {
 		return false
@@ -1375,7 +1362,7 @@ func isTemporalPolyfill(typeChecker *checker.Checker, tsType *checker.Type, info
 }
 
 // WrittenTemporalName is the `Temporal.<Name>` a type reference writes for a built-in, resolved or not.
-// A name inside the author's own `Temporal` namespace is not one.
+// A name inside a module's own `Temporal` namespace is not one. A global stub, even in a `.ts`, still is.
 func WrittenTemporalName(typeChecker *checker.Checker, typeRefNode *ast.Node) (string, bool) {
 	typeRef := typeRefNode.AsTypeReferenceNode()
 	if typeRef == nil || typeRef.TypeName == nil || !ast.IsQualifiedName(typeRef.TypeName) {
@@ -1394,7 +1381,7 @@ func WrittenTemporalName(typeChecker *checker.Checker, typeRefNode *ast.Node) (s
 	if namespace != nil {
 		namespace = checker.SkipAlias(namespace, typeChecker)
 	}
-	if namespace != nil && namespace.Flags&ast.SymbolFlagsNamespace != 0 && !IsGlobalBuiltIn(typeChecker, namespace, ast.SymbolFlagsNamespace) {
+	if namespace != nil && namespace.Flags&ast.SymbolFlagsNamespace != 0 && typeChecker.GetGlobalSymbol(namespace.Name, ast.SymbolFlagsNamespace, nil) != namespace {
 		return "", false
 	}
 	return reflection.TemporalNamespace + "." + qualified.Right.Text(), true

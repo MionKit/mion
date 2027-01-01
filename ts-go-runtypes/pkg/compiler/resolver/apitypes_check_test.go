@@ -117,6 +117,17 @@ func TestApiTypes_MissingMarkerIsOneError(t *testing.T) {
 	}
 }
 
+// A package file named like a TypeScript lib is the package's own.
+func TestApiTypes_AnApiFileNamedAsALibIsJudged(t *testing.T) {
+	diags := typesOnlyClientWith(t, typesOnlyPackageJSON, "string", constants.ClientRoutesBundle, nil, map[string]string{
+		typesPkgDir + "/index.d.ts":   "export * from './lib.api';\n",
+		typesPkgDir + "/lib.api.d.ts": typesOnlyApiDTS("string"),
+	}, []string{protocol.OpDump})
+	if apiTypesCodes(diags) != diagnostics.CodeApiMetaTypesNotBuiltByMion {
+		t.Fatalf("want one rpc-client-types-not-built-by-mion, got %+v", diags)
+	}
+}
+
 // TestApiTypes_MissingFieldIsOneError: no `mion.apiTypes` field at all.
 func TestApiTypes_MissingFieldIsOneError(t *testing.T) {
 	diags := typesOnlyClient(t, `{"name": "@acme/api-types", "types": "./index.d.ts"}`, "", "string", constants.ClientRoutesBundle)
