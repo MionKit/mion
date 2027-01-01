@@ -67,13 +67,16 @@ func readPartsOnly(resolve func(*reflection.RunType) *reflection.RunType) func(*
 	}
 }
 
-// memberPath writes the member as a type, which the message proposes: `Quoted["a-b"]` is no type.
 func memberPath(member typeid.EnumMember) string {
-	enum := typeid.EnumName(member.Declaration)
-	if scanner.IsIdentifierText(member.Name, core.LanguageVariantStandard) {
-		return enum + "." + member.Name
+	return enumMemberPath(typeid.EnumName(member.Declaration), member.Name)
+}
+
+// enumMemberPath writes the member as a type, which the message proposes: `Quoted["a-b"]` is no type.
+func enumMemberPath(enum, name string) string {
+	if scanner.IsIdentifierText(name, core.LanguageVariantStandard) {
+		return enum + "." + name
 	}
-	return "(typeof " + enum + ")[" + jsquote.Double(member.Name) + "]"
+	return "(typeof " + enum + ")[" + jsquote.Double(name) + "]"
 }
 
 func whyRefused(member typeid.EnumMember) string {

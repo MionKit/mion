@@ -25,9 +25,9 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	// The checks count generated samples, and a scan of the whole program can add types after the last call.
 	sess.enrichPatternSamples()
 	refTable := sess.cache.NodesView()
-	refused, joined, severalKeyRules, wrong := sess.checkFormats(refTable)
+	refused, joined, severalKeyRules, infinite, wrong := sess.checkFormats(refTable)
 	refusedMembers := sess.cache.RefusedEnumMembers()
-	if !refused && !joined && !severalKeyRules && len(wrong) == 0 && len(refusedMembers) == 0 {
+	if !refused && !joined && !severalKeyRules && !infinite && len(wrong) == 0 && len(refusedMembers) == 0 {
 		return nil
 	}
 	explained := map[string]bool{}
@@ -58,6 +58,9 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 		if severalKeyRules {
 			recorder.findings = append(recorder.findings, sess.keyRuleConflicts(root, refTable)...)
 		}
+		if infinite {
+			recorder.findings = append(recorder.findings, sess.infiniteValues(root, site.Demand, refTable)...)
+		}
 		enumProblems := enumsWithoutValues(root, refTable, refusedMembers)
 		if len(recorder.findings) == 0 && len(enumProblems) == 0 {
 			continue
@@ -77,8 +80,8 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	return out
 }
 
-// checkFormats flags a refused format, a refused join and several key rules; wrong has the other formats' problems by id.
-func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules bool, wrong map[string][]diskcache.CachedDiagnostic) {
+// checkFormats flags a refused format, a refused join, several key rules and an infinite number; wrong has the other formats' problems by id.
+func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules, infinite bool, wrong map[string][]diskcache.CachedDiagnostic) {
 	if sess.formatProblems == nil {
 		sess.formatProblems = map[string][]diskcache.CachedDiagnostic{}
 	}
@@ -91,6 +94,7 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 			refused = true
 		}
 		severalKeyRules = severalKeyRules || node.WrittenRule != nil
+		infinite = infinite || len(infiniteValuesOf(node)) > 0
 		findings, checked := sess.formatProblems[id]
 		if !checked {
 			recorder := newFormatProblemRecorder(sess, refTable)
@@ -109,7 +113,7 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 			wrong[id] = findings
 		}
 	}
-	return refused, joined, severalKeyRules, wrong
+	return refused, joined, severalKeyRules, infinite, wrong
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.

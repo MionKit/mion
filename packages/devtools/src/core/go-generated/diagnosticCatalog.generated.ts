@@ -284,6 +284,12 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'json-infinite-value': {
+    headline: '{name} is `{value}`, which JSON writes as `null`, so it cannot be read back. {fix}',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['name', 'value', 'fix'],
+  },
   'json-prepare-all-members-skipped-root': {
     headline:
       'Type `{type}` can never be encoded to JSON: every member is dropped ({members}), so the generated function will always fail.',

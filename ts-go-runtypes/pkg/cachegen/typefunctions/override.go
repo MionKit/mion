@@ -1,11 +1,13 @@
 package typefunctions
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -56,6 +58,24 @@ func overrideHashForTag(runType *reflection.RunType, tag string) string {
 		return ""
 	}
 	return runType.Overrides[opKey]
+}
+
+// WritesJSON reports a demand for a JSON encoder, decoder, parse or schema, or for one half of an encoder or decoder.
+func WritesJSON(tag, composedBy string) bool {
+	if composedBy != "" {
+		return true
+	}
+	op, _ := operations.ByFamilyTag(tag)
+	return slices.Contains([]string{"createPrepareForJsonFn", "createRestoreFromJsonFn", "createJsonSchemaFn"}, op.Factory)
+}
+
+// RunsOverride reports whether the user's own function replaces this entry of runType; a JSON encoder or decoder only at
+// the root, as does a parse of typed input.
+func RunsOverride(runType *reflection.RunType, tag string, options []string, composedBy string, isRoot bool) bool {
+	if isRoot {
+		return overrideHashForTag(runType, tag) != "" || composedByOverride(runType, composedBy)
+	}
+	return overrideHashForTag(runType, tag) != "" && !slices.Contains(options, constants.TypedInputOption)
 }
 
 // TransformsByOverride: the mock of a type with a format runs a user's transform on the whole value.
