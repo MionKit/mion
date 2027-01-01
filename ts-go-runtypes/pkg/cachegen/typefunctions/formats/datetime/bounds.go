@@ -146,6 +146,9 @@ func validateBound(bound, label, paramName string, kind boundKind, layout boundL
 	if !isValidLiteral(bound, kind, layout) {
 		return []string{label + ": `" + paramName + "` " + strconv.Quote(bound) + " is not a valid " + layoutLabel(kind, layout) + " value"}
 	}
+	if kind != dateKind && finerThanMs(bound) {
+		return []string{label + ": `" + paramName + "` " + strconv.Quote(bound) + " is finer than a millisecond: a limit is exact to the millisecond, so write at most 3 digits after the dot"}
+	}
 	return nil
 }
 

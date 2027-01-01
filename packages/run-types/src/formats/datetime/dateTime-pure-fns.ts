@@ -379,18 +379,26 @@ export const dateStrToMs = registerPureFnFactory(function () {
   };
 }, dateStrToMsId);
 
-// ms-of-day for a time value valid in `layout`; a tz is stripped and ignored (wall-clock comparison).
+// ms of the day in UTC for a time valid in `layout`. Empty layout: an hour-first time beside a date, where an offset
+// may move the date. With no date the day does not count, but a leap second still comes after 23:59:59.
 export const timeStrToMs = registerPureFnFactory(function () {
   return function _time_to_ms(value: string, layout: string): number {
     let body = value;
-    if (layout === 'ISO' || layout === 'HH:mm:ss[.mmm]TZ') {
-      if (body.endsWith('Z') || body.endsWith('z')) {
+    let offset = 0;
+    if (layout === '' || layout === 'ISO' || layout === 'HH:mm:ss[.mmm]TZ') {
+      const last = body.charCodeAt(body.length - 1);
+      if (last === 90 || last === 122) {
         body = body.substring(0, body.length - 1);
       } else {
         const plus = body.indexOf('+');
         const minus = body.lastIndexOf('-');
         const cut = plus !== -1 ? plus : minus;
-        if (cut > 0) body = body.substring(0, cut);
+        if (cut > 0) {
+          const minutes = Number(body.substring(cut + 1, cut + 3)) * 60 + Number(body.substring(cut + 4));
+          // False for a broken offset too: it only adds the format error.
+          if (minutes < 1440) offset = plus === -1 ? -minutes : minutes;
+          body = body.substring(0, cut);
+        }
       }
     }
     let hours = 0;
@@ -407,13 +415,21 @@ export const timeStrToMs = registerPureFnFactory(function () {
       mins = Number(parts[0]);
       secMs = Number(parts[1]) * 1000;
     } else {
-      // A dateTime reads every hour-first layout as 'ISO', so 'HH:mm' sends '14:30' here: absent segments are 0.
+      // 'HH:mm' beside a date sends '14:30' here: absent segments are 0.
       hours = Number(parts[0]);
       mins = parts[1] ? Number(parts[1]) : 0;
       if (parts[2]) {
         const secParts = parts[2].split('.');
-        secMs = Number(secParts[0]) * 1000 + (secParts[1] ? Number(secParts[1]) : 0);
+        const digits = secParts[1];
+        secMs = Number(secParts[0]) * 1000;
+        // `.5` is 500 ms, and digits after the third are dropped.
+        if (digits) secMs += Number(digits.length === 3 ? digits : (digits + '00').substring(0, 3));
       }
+    }
+    if (offset !== 0) {
+      mins += hours * 60 - offset;
+      hours = 0;
+      if (layout !== '') mins = (mins + 1440) % 1440;
     }
     return hours * 3600000 + mins * 60000 + secMs;
   };

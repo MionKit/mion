@@ -39,7 +39,7 @@ func TestMock_DateDraws(t *testing.T) {
 		{"a time", text, "time", nil, `mockTimeLayout(mockEpochMs(c.r,86399999,0),"ISO")`},
 		{"after a minute", text, "time", mockParams{"format": "HH:mm", "gt": "08:00"}, `mockTimeLayout(mockEpochMs(c.r,86340000,28860000),"HH:mm")`},
 		{"seconds", text, "time", mockParams{"format": "mm:ss", "max": "45:30"}, `mockTimeLayout(mockEpochMs(c.r,2730000,0),"mm:ss")`},
-		{"a time with a zone", text, "time", mockParams{"min": "10:30:00.123+01:30"}, `mockTimeLayout(mockEpochMs(c.r,86399999,37800123),"ISO")`},
+		{"a time with a zone", text, "time", mockParams{"min": "10:30:00.123+01:30"}, `mockTimeLayout(mockEpochMs(c.r,86399999,32400123),"ISO")`},
 		{"a time after now", text, "time", mockParams{"gt": "now"}, `mockTimeLayout(mockEpochMs(c.r,86399999,Math.max(0,rNow0(c.r.now())+1)),"ISO")`},
 		{"a date and time", text, "dateTime", nil, `mockDateLayout(mockEpochMs(c.r,253402214400000),"ISO")+"T"+mockTimeLayout(mockEpochMs(c.r,86399999,0),"ISO")`},
 		{"layouts", text, "dateTime", with(with(mockLayouts("DD-MM-YYYY", "HH:mm"), "splitChar", " "), "gt", "2020-01-01 10:30"), `mockDateTimeLayout(mockEpochMs(c.r,253402300740000,1577874660000),"DD-MM-YYYY"," ","HH:mm")`},

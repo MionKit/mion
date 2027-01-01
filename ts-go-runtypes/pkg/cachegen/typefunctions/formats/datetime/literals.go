@@ -1,6 +1,7 @@
 package datetime
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -50,7 +51,9 @@ func comparableLiteral(value string, kind boundKind, layout boundLayout) (float6
 	case dateKind:
 		return dateEpochMs(value, layout.date)
 	case timeKind:
-		return timeOfDayMs(value, layout.time)
+		ms, ok := timeOfDayMs(value, layout.time)
+		const dayMs = float64(day / time.Millisecond)
+		return math.Mod(ms+dayMs, dayMs), ok // the day an offset moves it to does not count
 	default:
 		return dateTimeEpochMs(value, layout)
 	}
@@ -168,15 +171,15 @@ func timeOfDayMs(value, layout string) (float64, bool) {
 }
 
 // isoTimeMs parses HH:mm:ss[.mmm], with an optional Z/±HH:mm tz when withTZ.
-// The tz offset is validated but NOT folded into the key: comparison is wall-clock, as on the JS side.
+// The result is in UTC, so an offset can move it outside the day. Only the tz layout takes any number of digits.
 func isoTimeMs(value string, withTZ bool) (float64, bool) {
-	body := value
+	body, offset := value, 0
 	if withTZ {
-		trimmed, ok := stripTimeZone(value)
+		trimmed, minutes, ok := stripTimeZone(value)
 		if !ok {
 			return 0, false
 		}
-		body = trimmed
+		body, offset = trimmed, minutes
 	}
 	parts := strings.Split(body, ":")
 	if len(parts) != 3 {
@@ -190,33 +193,37 @@ func isoTimeMs(value string, withTZ bool) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	secMs, ok := parseSecondsWithMs(parts[2])
+	secMs, ok := parseSecondsWithMs(parts[2], withTZ)
 	if !ok {
 		return 0, false
 	}
-	return float64(hours*3600000+mins*60000) + secMs, true
+	return float64(hours*3600000+(mins-offset)*60000) + secMs, true
 }
 
-func stripTimeZone(value string) (string, bool) {
+// stripTimeZone also gives the offset in minutes.
+func stripTimeZone(value string) (body string, offset int, ok bool) {
 	if strings.HasSuffix(value, "Z") || strings.HasSuffix(value, "z") {
-		return value[:len(value)-1], true
+		return value[:len(value)-1], 0, true
 	}
 	for _, sep := range []byte{'+', '-'} {
 		if idx := strings.LastIndexByte(value, sep); idx > 0 {
 			seg := strings.Split(value[idx+1:], ":")
 			if len(seg) != 2 {
-				return "", false
+				return "", 0, false
 			}
-			if _, ok := parseSegment(seg[0], 0, 23); !ok {
-				return "", false
+			hours, okHours := parseSegment(seg[0], 0, 23)
+			minutes, okMinutes := parseSegment(seg[1], 0, 59)
+			if !okHours || !okMinutes {
+				return "", 0, false
 			}
-			if _, ok := parseSegment(seg[1], 0, 59); !ok {
-				return "", false
+			offset = hours*60 + minutes
+			if sep == '-' {
+				offset = -offset
 			}
-			return value[:idx], true
+			return value[:idx], offset, true
 		}
 	}
-	return "", false
+	return "", 0, false
 }
 
 func fixedTimeMs(value string, segCount int, minutesFirst bool) (float64, bool) {
@@ -280,7 +287,7 @@ func parseSegment(seg string, lo, hi int) (int, bool) {
 	return n, true
 }
 
-func parseSecondsWithMs(seg string) (float64, bool) {
+func parseSecondsWithMs(seg string, anyDigits bool) (float64, bool) {
 	parts := strings.Split(seg, ".")
 	if len(parts) > 2 {
 		return 0, false
@@ -291,14 +298,11 @@ func parseSecondsWithMs(seg string) (float64, bool) {
 	}
 	ms := 0
 	if len(parts) == 2 {
-		if len(parts[1]) != 3 {
+		digits := parts[1]
+		if digits == "" || strings.Trim(digits, "0123456789") != "" || len(digits) != 3 && !anyDigits {
 			return 0, false
 		}
-		n, err := strconv.Atoi(parts[1])
-		if err != nil || n < 0 || n > 999 {
-			return 0, false
-		}
-		ms = n
+		ms = number((digits + "00")[:3])
 	}
 	return float64(secs*1000 + ms), true
 }
@@ -322,10 +326,21 @@ func dateTimeEpochMs(value string, layout boundLayout) (float64, bool) {
 
 // lenientTimeMs falls back to any other layout: a bound finer or coarser than the declared one still builds.
 func lenientTimeMs(value, declared string) (float64, bool) {
-	for _, layout := range []string{declared, "HH:mm:ss[.mmm]TZ", "HH:mm:ss[.mmm]", "HH:mm:ss", "HH:mm", "mm:ss", "HH"} {
+	for _, layout := range []string{declared, "HH:mm:ss[.mmm]TZ", "HH:mm", "mm:ss", "HH"} {
 		if ms, ok := timeOfDayMs(value, layout); ok {
 			return ms, true
 		}
 	}
-	return 0, false
+	return isoTimeMs(value+"Z", true) // no offset is UTC
+}
+
+// finerThanMs reads a valid literal: true when the digits after the third would change it.
+func finerThanMs(literal string) bool {
+	dot := strings.LastIndexByte(literal, '.') // the last one: `splitChar` can be a dot
+	if dot < 0 {
+		return false
+	}
+	fraction := literal[dot+1:]
+	digits := fraction[:len(fraction)-len(strings.TrimLeft(fraction, "0123456789"))]
+	return len(digits) > 3 && strings.Trim(digits[3:], "0") != ""
 }
