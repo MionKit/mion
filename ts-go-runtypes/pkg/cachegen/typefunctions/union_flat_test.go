@@ -121,8 +121,8 @@ func TestRestoreFromJsonModule_ObjectUnionDecodesFlat(t *testing.T) {
 	if !strings.Contains(out, "v.a=typeof v.a===\\'string\\'&&reBigWire.test(v.a)?BigInt(v.a):v.a") {
 		t.Errorf("expected bigint restore `v.a = typeof v.a === 'string' && reBigWire.test(v.a) ? BigInt(v.a) : v.a`; got:\n%s", out)
 	}
-	if !strings.Contains(out, "v.b=typeof v.b===\\'string\\'?new Date(v.b):v.b") {
-		t.Errorf("expected date restore `v.b = typeof v.b === 'string' ? new Date(v.b) : v.b`; got:\n%s", out)
+	if !strings.Contains(out, strings.ReplaceAll("v.b=typeof v.b==='string'?"+dateText("v.b")+":v.b", "'", "\\'")) {
+		t.Errorf("expected a date restore of `v.b`; got:\n%s", out)
 	}
 }
 
@@ -200,7 +200,7 @@ func TestRestoreFromJsonModule_PartialCollisionPairsEveryMember(t *testing.T) {
 	restore := unionEntry(t, renderModule(t, dump, "restoreFromJsonMutate"), "restoreFromJsonMutate")
 	for _, want := range []string{
 		"if(Array.isArray(v)&&v.length===2){const dec0=v[0];v=v[1];if(dec0===0){}",
-		"else if(dec0===1){v=typeof v==='string'?new Date(v):v}", "else if(dec0===2){}",
+		"else if(dec0===1){v=typeof v==='string'?" + dateText("v") + ":v}", "else if(dec0===2){}",
 	} {
 		if !strings.Contains(restore, want) {
 			t.Errorf("restore: want %q; got:\n%s", want, restore)
@@ -223,8 +223,8 @@ func TestRestoreFromJsonModule_PairedArmsKeepMemberText(t *testing.T) {
 		"const dec0=v[0];v=v[1];",
 		"if(-1===dec0){",
 		"else if(dec0===0){}",
-		"else if(dec0===1){v=typeof v==='string'?new Date(v):v}",
-		"v['%s']=typeof v['%s']==='string'?new Date(v['%s']):v['%s']",
+		"else if(dec0===1){v=typeof v==='string'?" + dateText("v") + ":v}",
+		"v['%s']=typeof v['%s']==='string'?" + dateText("v['%s']") + ":v['%s']",
 	} {
 		if !strings.Contains(restore, want) {
 			t.Errorf("restore: want %q; got:\n%s", want, restore)

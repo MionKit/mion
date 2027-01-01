@@ -175,7 +175,7 @@ func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
 		typed               bool
 	}{
 		{"mutate", "rj", "inheritedNum", "{v.toString=" + ownToStringRead + ";return v}", RestoreFromJsonEmitter{}, false},
-		{"mutate with work", "rj", "inheritedDate", "{if(" + ownToStringTest + "){v.toString=typeof v.toString==='string'?new Date(v.toString):v.toString}else v.toString=undefined;return v}", RestoreFromJsonEmitter{}, false},
+		{"mutate with work", "rj", "inheritedDate", "{if(" + ownToStringTest + "){v.toString=typeof v.toString==='string'?" + dateText("v.toString") + ":v.toString}else v.toString=undefined;return v}", RestoreFromJsonEmitter{}, false},
 		{"mutate required", "rj", "inheritedMaybe", "{v.toString=" + ownToStringRead + ";if(v.toString===null){v.toString=undefined}return v}", RestoreFromJsonEmitter{}, false},
 		{"mutate union", "rj", "inheritedUnion", "if(!" + ownToStringTest + "&&v.k==='a')v.toString=undefined", RestoreFromJsonEmitter{}, false},
 		{"mutate untagged union", "rj", "inheritedSubset", "if(!" + ownToStringTest + "&&!(typeof v.a==='number'&&!(v.b!==undefined))&&(typeof v.a==='number'&&typeof v.b==='number'&&(!" + ownToStringTest + "||typeof v.toString==='number')))v.toString=undefined", RestoreFromJsonEmitter{}, false},
@@ -183,13 +183,13 @@ func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
 		{"clone any beside", "rjs", "inheritedAnyFirst", "&&(" + ownToStringTest + "||" + ownToStringTest + ")))r0.c=undefined;", RestoreFromJsonCloneEmitter{}, false},
 		{"parse untagged union", "p", "inheritedSubset", "if(kept0!==undefined){if(fit0&&!('b' in kept0)&&!(Object.prototype.propertyIsEnumerable.call(kept0,'toString')&&kept0.toString!==undefined)){delete kept0.toString}v=kept0", ParseEmitter{}, false},
 		{"clone", "rjs", "inheritedNum", "const r0={toString:" + ownToStringRead + ",a:v.a};", RestoreFromJsonCloneEmitter{}, false},
-		{"clone with work", "rjs", "inheritedDate", "let p0=" + ownToStringRead + ";if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
+		{"clone with work", "rjs", "inheritedDate", "let p0=" + ownToStringRead + ";if(p0!==undefined){p0=typeof p0==='string'?" + dateText("p0") + ":p0}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"clone required", "rjs", "inheritedMaybe", "let p0=" + ownToStringRead + ";if(p0===null){p0=undefined}const r0={toString:p0,a:v.a};", RestoreFromJsonCloneEmitter{}, false},
 		{"clone union", "rjs", "inheritedUnion", "if(" + ownToStringTest + "){r0.toString=v.toString}else if(v.k==='a')r0.toString=undefined;", RestoreFromJsonCloneEmitter{}, false},
 		{"typed clone", "rjs", "inheritedNum", "return {toString:" + ownToStringRead + ",a:v.a} as T_inheritedNum}", RestoreFromJsonCloneEmitter{}, true},
 		{"typed clone with work", "rjs", "inheritedDate", "const el0=" + ownToStringRead + ";return {toString:el0===undefined?undefined:ctxFn0(el0),a:v.a} as T_inheritedDate}", RestoreFromJsonCloneEmitter{}, true},
 		{"compact", "cjr", "inheritedNum", "const r0={toString:v[0]===null?undefined:v[0],a:v[1]};", CompactFromJsonEmitter{}, false},
-		{"compact with work", "cjr", "inheritedDate", "let p0=v[0]===0?undefined:v[0];if(p0!==undefined){p0=typeof p0==='string'?new Date(p0):p0}const r0={toString:p0,a:v[1]};", CompactFromJsonEmitter{}, false},
+		{"compact with work", "cjr", "inheritedDate", "let p0=v[0]===0?undefined:v[0];if(p0!==undefined){p0=typeof p0==='string'?" + dateText("p0") + ":p0}const r0={toString:p0,a:v[1]};", CompactFromJsonEmitter{}, false},
 		{"compact union", "cjr", "inheritedUnion", "{r0.toString=v[1]}else if(v[0]==='a')r0.toString=undefined;", CompactFromJsonEmitter{}, false},
 		// The typeof tests come last: TypeScript refuses to compare a slot they narrowed with its marker.
 		{"typed compact untagged union", "cjr", "inheritedSubset", "else if(!(typeof u0[0]==='number'&&!(u0[1]!==undefined&&u0[1]!==null))&&(typeof u0[0]==='number'", CompactFromJsonEmitter{}, true},
@@ -210,7 +210,7 @@ func TestRestore_OrdinaryOptionalNameStaysMissing(t *testing.T) {
 		name, tag, id, want string
 		emitter             Emitter
 	}{
-		{"mutate with work", "rj", "ordinaryDate", "{if(v.held!==undefined){v.held=typeof v.held==='string'?new Date(v.held):v.held}return v}", RestoreFromJsonEmitter{}},
+		{"mutate with work", "rj", "ordinaryDate", "{if(v.held!==undefined){v.held=typeof v.held==='string'?" + dateText("v.held") + ":v.held}return v}", RestoreFromJsonEmitter{}},
 		{"clone", "rjs", "ordinaryNum", "const r0={a:v.a};if(v.held!==undefined){r0.held=v.held}", RestoreFromJsonCloneEmitter{}},
 		{"compact", "cjr", "ordinaryNum", "const r0={a:v[1]};if(v[0]!==undefined&&v[0]!==null){r0.held=v[0]}", CompactFromJsonEmitter{}},
 	} {

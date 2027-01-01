@@ -102,10 +102,15 @@ func transformedValue(node *ast.Node) string {
 }
 
 func onlyArgument(call *ast.Node) string {
-	if arguments := call.Arguments(); len(arguments) == 1 {
-		return valuePath(arguments[0])
+	arguments := call.Arguments()
+	if len(arguments) != 1 {
+		return ""
 	}
-	return ""
+	// A date text: `new Date(hasOffset?v:v+'Z')`.
+	if ast.IsConditionalExpression(arguments[0]) {
+		return valuePath(arguments[0].AsConditionalExpression().WhenTrue)
+	}
+	return valuePath(arguments[0])
 }
 
 // guardedValue is the value whose wire shape node checks.
@@ -170,6 +175,8 @@ func TestWireTransforms_ReadsTheProgramNotItsSpacing(t *testing.T) {
 	}{
 		{"v = new Date( v )", 1, []string{"new Date( v )"}},
 		{"v=new Date(v)", 1, []string{"new Date(v)"}},
+		{"v=new Date(v.endsWith('Z')||!r.test(v)?v:v+'Z')", 1, []string{"new Date(v.endsWith('Z')||!r.test(v)?v:v+'Z')"}},
+		{"v=typeof v==='string'?new Date(v.endsWith('Z')||!r.test(v)?v:v+'Z'):v", 1, nil},
 		{"v = typeof v === 'string' ? new Date(v) : v", 1, nil},
 		{"v=typeof v==='string'?new Date(v):v", 1, nil},
 		{"if(typeof v!=='string')throw 1;return BigInt(v as string)", 1, nil},

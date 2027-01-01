@@ -357,7 +357,7 @@ func emitClassParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 	switch rt.SubKind {
 	case reflection.SubKindDate:
 		date := ctx.element("d", v)
-		return statements(throwUnlessType(ctx, "string", v), "const ", date, "=new Date(", v, ");if(Number.isNaN(", date, ".getTime()))",
+		return statements(throwUnlessType(ctx, "string", v), "const ", date, "=", dateFromText(ctx, v), ";if(Number.isNaN(", date, ".getTime()))",
 			throwInvalidAt(ctx, "date", v), v, "=", date, ";")
 	case reflection.SubKindUrl:
 		return statements(throwUnlessType(ctx, "string", v), v, "=new URL(", v, ");")

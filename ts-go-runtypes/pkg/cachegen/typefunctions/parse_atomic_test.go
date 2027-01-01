@@ -176,7 +176,7 @@ func TestParseEmitter_WireConvertedAtomics(t *testing.T) {
 			t.Fatal("unexpected unsupported for Date")
 		}
 		guardIdx := strings.Index(code, "if(typeof v!=='string')throw utl.invalid('string',")
-		ctorIdx := strings.Index(code, "new Date(v)")
+		ctorIdx := strings.Index(code, dateText("v"))
 		nanIdx := strings.Index(code, "if(Number.isNaN(d0.getTime()))throw utl.invalid('date',")
 		if guardIdx < 0 || ctorIdx < 0 || nanIdx < 0 || !(guardIdx < ctorIdx && ctorIdx < nanIdx) {
 			t.Fatalf("Date must guard string before new Date(v) and check isNaN after, got:\n%s", code)

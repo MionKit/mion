@@ -62,16 +62,16 @@ func dateTupleTypes() map[string]*reflection.RunType {
 func TestStatementShape_DecodeUnionKeepsOneArrayGuard(t *testing.T) {
 	types := dateTupleTypes()
 	expectShapePin(t, "restoreFromJsonMutate", types["uni"], types,
-		"function pin(v){if(Array.isArray(v)){for(let i0=0;i0<v.length;i0++){v[i0]=typeof v[i0]==='string'?new Date(v[i0]):v[i0]}}return v}")
+		"function pin(v){if(Array.isArray(v)){for(let i0=0;i0<v.length;i0++){v[i0]=typeof v[i0]==='string'?"+dateText("v[i0]")+":v[i0]}}return v}")
 }
 
 func TestStatementShape_TupleRestoreGuardsItsArrayOnce(t *testing.T) {
 	types := dateTupleTypes()
 	expectShapePin(t, "restoreFromJsonMutate", types["tpr"], types,
-		"function pin(v){if(Array.isArray(v)){for(let i0=0;i0<v.length;i0++){v[i0]=typeof v[i0]==='string'?new Date(v[i0]):v[i0]}}return v}")
+		"function pin(v){if(Array.isArray(v)){for(let i0=0;i0<v.length;i0++){v[i0]=typeof v[i0]==='string'?"+dateText("v[i0]")+":v[i0]}}return v}")
 	expectShapePin(t, "restoreFromJsonMutate", types["tp2"], types,
-		"function pin(v){if(Array.isArray(v)){v[0]=typeof v[0]==='string'?new Date(v[0]):v[0];"+
-			"for(let i0=1;i0<v.length;i0++){v[i0]=typeof v[i0]==='string'?new Date(v[i0]):v[i0]}}return v}")
+		"function pin(v){if(Array.isArray(v)){v[0]=typeof v[0]==='string'?"+dateText("v[0]")+":v[0];"+
+			"for(let i0=1;i0<v.length;i0++){v[i0]=typeof v[i0]==='string'?"+dateText("v[i0]")+":v[i0]}}return v}")
 }
 
 // A tuple embeds its rest loop without the loop's own `return true`.
@@ -178,5 +178,5 @@ func TestStatementShape_ParseMutatePatternArmEndsTheLoop(t *testing.T) {
 		types[rt.ID] = rt
 	}
 	types["all"] = &reflection.RunType{ID: "all", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("any")}
-	expectShapePin(t, "parseMutate", objectOf("rec", makeRef("idx"), makeRef("all")), types, "function pin(v){if(!(typeof v==='object'&&v!==null&&!Array.isArray(v)&&Object.prototype.toString.call(v)==='[object Object]'))throw utl.invalid('object','$',utl.kindOf(v));for(const k0 in v){if(k0.length===9&&k0==='__proto__')throw new Error('[mion] Unsafe property name: '+k0);if(re0.test(k0)){let el0=v[k0];if(typeof el0!=='string')throw utl.invalid('string','$.'+k0,utl.kindOf(el0));const d0=new Date(el0);if(Number.isNaN(d0.getTime()))throw utl.invalid('date','$.'+k0,utl.kindOf(el0));el0=d0;v[k0]=el0}}return v}")
+	expectShapePin(t, "parseMutate", objectOf("rec", makeRef("idx"), makeRef("all")), types, "function pin(v){if(!(typeof v==='object'&&v!==null&&!Array.isArray(v)&&Object.prototype.toString.call(v)==='[object Object]'))throw utl.invalid('object','$',utl.kindOf(v));for(const k0 in v){if(k0.length===9&&k0==='__proto__')throw new Error('[mion] Unsafe property name: '+k0);if(re0.test(k0)){let el0=v[k0];if(typeof el0!=='string')throw utl.invalid('string','$.'+k0,utl.kindOf(el0));const d0="+dateText("el0")+";if(Number.isNaN(d0.getTime()))throw utl.invalid('date','$.'+k0,utl.kindOf(el0));el0=d0;v[k0]=el0}}return v}")
 }

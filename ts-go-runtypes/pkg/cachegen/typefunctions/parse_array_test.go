@@ -79,7 +79,7 @@ func TestParseEmitter_Arrays(t *testing.T) {
 		}
 		for _, want := range []string{
 			"!Array.isArray(v)",
-			"new Date(el0)",
+			dateText("el0"),
 			"utl.invalid('date',",
 			"v=r0",
 		} {
@@ -466,7 +466,7 @@ func TestParseEmitter_SetAndMap(t *testing.T) {
 			"!Array.isArray(v)",
 			"if(!Array.isArray(v))throw utl.invalid('array',",
 			"new Set()",
-			"new Date(el0)",
+			dateText("el0"),
 			"s0.add(el0)",
 			"v=s0",
 			"utl.invalid('formattedSet',",

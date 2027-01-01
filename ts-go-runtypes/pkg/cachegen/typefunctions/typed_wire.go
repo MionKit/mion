@@ -215,7 +215,11 @@ func typedBigintRestore(ctx *EmitContext, v *codenode.Accessor, of *codenode.TST
 }
 
 func typedStringRestore(ctx *EmitContext, v *codenode.Accessor, build string) RTCode {
-	return RTCode{Node: codenode.Code("if(typeof ", v, "==='string')return "+build, v, ");", throwInvalidAt(ctx, "string", v)), Type: CodeRB}
+	return typedTextRestore(ctx, v, codenode.Code(build, v, ")"))
+}
+
+func typedTextRestore(ctx *EmitContext, v *codenode.Accessor, restored *codenode.Node) RTCode {
+	return RTCode{Node: codenode.Code("if(typeof ", v, "==='string')return ", restored, ";", throwInvalidAt(ctx, "string", v)), Type: CodeRB}
 }
 
 // typedWireRestoreVisitor emits non-mutating W_<id> -> T_<id> restore bodies so v stays statically typed.
@@ -262,7 +266,7 @@ func typedWireRestoreVisitor(rt *reflection.RunType, ctx *EmitContext, v *codeno
 		}
 		switch rt.SubKind {
 		case reflection.SubKindDate:
-			return typedStringRestore(ctx, v, "new Date(")
+			return typedTextRestore(ctx, v, dateFromText(ctx, v))
 		case reflection.SubKindUrl:
 			return typedStringRestore(ctx, v, "new URL(")
 		case reflection.SubKindMap, reflection.SubKindSet:
@@ -955,7 +959,7 @@ func emitTypedWireClassParse(rt *reflection.RunType, ctx *EmitContext, v *codeno
 	switch rt.SubKind {
 	case reflection.SubKindDate:
 		date := ctx.element("d", v)
-		return checkedRead(codenode.Code(throwUnlessType(ctx, "string", v), "const ", date, "=new Date(", v, ");if(Number.isNaN(", date, ".getTime()))",
+		return checkedRead(codenode.Code(throwUnlessType(ctx, "string", v), "const ", date, "=", dateFromText(ctx, v), ";if(Number.isNaN(", date, ".getTime()))",
 			throwInvalidAt(ctx, "date", v)), identityExpr(date))
 	case reflection.SubKindUrl:
 		return checkedRead(throwUnlessType(ctx, "string", v), expr("new URL(", v, ")"))

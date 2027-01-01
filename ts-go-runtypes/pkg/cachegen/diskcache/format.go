@@ -95,7 +95,8 @@ import "encoding/json"
 // v72 reads a branded Date, URL, Map, Set, Temporal type, list or tuple as its base, and an own type with the key names of a
 // typed array as data: an older entry holds an object with every method, or drops the value. It
 // also casts a template field in typed output: an older entry prints text that TypeScript refuses.
-const FormatVersion = 72
+// v75 reads a date text without an offset as UTC: an older entry reads it in the zone of the machine.
+const FormatVersion = 75
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string
