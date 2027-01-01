@@ -92,6 +92,24 @@ func TestChain_RegExpNative(t *testing.T) {
 	}
 }
 
+// An own type under a built-in's name prints as the author's: never `RT.set(...)` or a refused class.
+func TestChain_OwnTypesNamedAsNatives(t *testing.T) {
+	for _, own := range []struct{ source, builder, typed string }{
+		{"export class Map {\n  k = 'a';\n}\nexport type Held = {m: Map; list: Map[]};\n", "RT.classType(Map)", "m: Map"},
+		{"export interface Map {k: string}\nexport type Held = {m: Map; list: Map[]};\n", "getRunType<Map>()", "m: Map"},
+		{"export interface Set {one: string}\nexport type Held = {s: Set};\n", "getRunType<Set>()", "s: Set"},
+		{"export interface Date {day: string}\nexport type Held = {d: Date};\n", "getRunType<Date>()", "d: Date"},
+	} {
+		builderForm := convertAndCheckIDs(t, own.source, convert.TargetBuilders)
+		if !strings.Contains(builderForm, own.builder) {
+			t.Errorf("want %s in the builder form:\n%s", own.builder, builderForm)
+		}
+		if typeForm := convertAndCheckIDs(t, builderForm, convert.TargetType); !strings.Contains(typeForm, own.typed) {
+			t.Errorf("want %s in the type form:\n%s", own.typed, typeForm)
+		}
+	}
+}
+
 func TestAliasedEnumImport_Refused(t *testing.T) {
 	sources := map[string]string{
 		"colors.ts": "export enum Color {Red, Green}\n",

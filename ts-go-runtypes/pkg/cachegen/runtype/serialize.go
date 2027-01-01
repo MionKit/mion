@@ -952,36 +952,37 @@ func (cache *Cache) projectClass(tsType *checker.Type, node *reflection.RunType)
 		node.ClassRef = &reflection.ClassRef{Builtin: typeid.NativeUrlName}
 		return
 	}
-	var symbolName string
+	var nativeName string
 	if symbol := tsType.Symbol(); symbol != nil {
-		symbolName, node.Readonly = typeid.NativeClassName(cache.typeChecker, tsType)
-		node.TypeName = symbolName
-		switch symbolName {
+		nativeName, node.Readonly = typeid.NativeClassName(cache.typeChecker, tsType)
+		node.TypeName = nativeName
+		switch nativeName {
 		case "Date":
-			node.ClassRef = &reflection.ClassRef{Builtin: symbolName}
+			node.ClassRef = &reflection.ClassRef{Builtin: nativeName}
 			node.SubKind = reflection.SubKindDate
 		case "Map":
-			node.ClassRef = &reflection.ClassRef{Builtin: symbolName}
+			node.ClassRef = &reflection.ClassRef{Builtin: nativeName}
 			node.SubKind = reflection.SubKindMap
 		case "Set":
-			node.ClassRef = &reflection.ClassRef{Builtin: symbolName}
+			node.ClassRef = &reflection.ClassRef{Builtin: nativeName}
 			node.SubKind = reflection.SubKindSet
 		case "RegExp":
-			node.ClassRef = &reflection.ClassRef{Builtin: symbolName}
+			node.ClassRef = &reflection.ClassRef{Builtin: nativeName}
 		default:
+			node.TypeName = symbol.Name
 			// The BUILTIN name: the footer's `globalThis.<name>` is undefined for a subclass (`MyBytes extends Uint8Array`).
 			if builtin, ok := typeid.NotDataBuiltinOf(cache.typeChecker, cache.environment, tsType); ok {
 				node.ClassRef = &reflection.ClassRef{Builtin: builtin, Binary: typeid.IsBinaryBuiltin(cache.typeChecker, tsType)}
 				node.SubKind = reflection.SubKindNonSerializable
 			} else {
-				node.ClassRef = &reflection.ClassRef{Name: symbolName}
+				node.ClassRef = &reflection.ClassRef{Name: symbol.Name}
 			}
 		}
 	}
 	// GetTypeArguments panics on a plain interface (the lib.d.ts Date one), hence the ObjectFlagsReference guard.
 	if tsType.ObjectFlags()&checker.ObjectFlagsReference != 0 {
 		if typeArguments := cache.typeChecker.GetTypeArguments(tsType); len(typeArguments) > 0 {
-			switch symbolName {
+			switch nativeName {
 			case "Map":
 				cache.appendMapArguments(node, typeArguments)
 			case "Set":

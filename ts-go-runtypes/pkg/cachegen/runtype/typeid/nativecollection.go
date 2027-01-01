@@ -2,29 +2,32 @@ package typeid
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// NativeClassName is the symbol's name, but the lib's `ReadonlyMap` / `ReadonlySet` are a readonly "Map" / "Set".
-// An author's own type of that name, or a merge of theirs that adds members, keeps it: it is not a Map or Set.
+// NativeClassName names the global Map, Set, Date or RegExp behind tsType, "" for any other type: the lib's `ReadonlyMap`
+// / `ReadonlySet` are a readonly "Map" / "Set". Any `.d.ts` may declare the global, as a polyfill does on an older `lib`.
 func NativeClassName(typeChecker *checker.Checker, tsType *checker.Type) (name string, readonly bool) {
 	symbol := tsType.Symbol()
 	if symbol == nil {
 		return "", false
 	}
-	name, readonly = strings.CutPrefix(symbol.Name, "Readonly")
-	if readonly && (name == "Map" || name == "Set") && slices.ContainsFunc(symbol.Declarations, inBundledLib) &&
-		declaredBy(typeChecker, tsType, symbol, inDeclarationFile) {
-		return name, true
+	switch symbol.Name {
+	case "Map", "Set", "Date", "RegExp":
+		name = symbol.Name
+	case "ReadonlyMap":
+		name, readonly = "Map", true
+	case "ReadonlySet":
+		name, readonly = "Set", true
+	default:
+		return "", false
 	}
-	return symbol.Name, false
-}
-
-func inBundledLib(declaration *ast.Node) bool {
-	return isPlatformDeclaration(declaration, nil)
+	if typeChecker.GetGlobalSymbol(symbol.Name, ast.SymbolFlagsType, nil) != symbol || !slices.ContainsFunc(symbol.Declarations, inDeclarationFile) {
+		return "", false
+	}
+	return name, readonly
 }
 
 // KeepClassMember picks one class from kept (nil at first) and member, nil when ambiguous.
