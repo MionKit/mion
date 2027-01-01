@@ -45,9 +45,19 @@ interface Y {
 
 ## Direction
 
-The places follow one fixed order, taken from the same text the id is made of. Plan how a new optional property moves the
-places, and where the source order of the keys must stay (mocks, keyed JSON text, typed output). The implementer plans
-the details.
+The places follow the sorted member texts the id is made of (`memberID` in `typeid/typeid.go`), the same order
+`client-and-server-number-union-members-differently` gives the union members: required keys by name, then optional keys
+by name.
+
+- A new optional key moves only the optional keys with a later name. A new required key moves the later names and every
+  optional one. Another type for a key moves nothing.
+- Names sort by bytes, so `Z` comes before `a`.
+
+Only the compact places change. The text order of keyed JSON, errors, mocks, schema and reflection also follows the first
+type seen, but no value is swapped there, and the written order is what people expect to read. A seeded mock of `X` can
+differ between two builds for this reason: say so in the plan.
+
+The implementer plans the details.
 
 ## Docs
 
