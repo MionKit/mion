@@ -73,7 +73,6 @@ func TestGlobalBuiltIn_OwnTypesAreReadByTheirMembersReflect(t *testing.T) {
 	assertOwnBuiltIns(t, valueCall)
 }
 
-// A merge into the global namespace or interface keeps the built-in.
 func TestGlobalBuiltIn_AMergeKeepsTheBuiltIn(t *testing.T) {
 	for typeText, merge := range map[string]string{
 		"Promise<string>":     "interface Promise<T> {k: string}",
@@ -89,7 +88,7 @@ func TestGlobalBuiltIn_AMergeKeepsTheBuiltIn(t *testing.T) {
 	}
 }
 
-// Ids of the real ones: a cached file is found by its id, so these texts only change with the cache version.
+// A cached file is found by its id, so these texts only change with the cache version.
 func TestGlobalBuiltIn_IDsOfTheRealOnes(t *testing.T) {
 	want := map[string]string{
 		"Promise<string>": "19:0:5", "PromiseLike<string>": "19:0:5", "URL": "2005",
@@ -117,7 +116,6 @@ func TestGlobalBuiltIn_IDsOfTheRealOnes(t *testing.T) {
 
 var temporalNames = []string{"Instant", "ZonedDateTime", "PlainDate", "PlainTime", "PlainDateTime", "PlainYearMonth", "PlainMonthDay", "Duration"}
 
-// temporalModule is a package exporting its own Temporal namespace; tagOf gives the tag text of each type.
 func temporalModule(declared string, tagOf func(name string) string) map[string]string {
 	body := "export namespace Temporal {\n"
 	for _, name := range temporalNames {
@@ -130,7 +128,7 @@ func temporalModule(declared string, tagOf func(name string) string) map[string]
 	return map[string]string{"polyfill.d.ts": body + "}\n"}
 }
 
-// The standard tag makes an imported type the built-in, in every place a type can stand.
+// The standard `[Symbol.toStringTag]` makes an imported type the built-in.
 func TestGlobalBuiltIn_ImportedTemporalPolyfill(t *testing.T) {
 	const brands = `declare const __rtFormatName: unique symbol;
 declare const __rtFormatParams: unique symbol;
@@ -157,7 +155,6 @@ type Limited<N extends string> = {readonly [__rtFormatName]?: N; readonly [__rtF
 	}
 }
 
-// Without the tag, or with the tag of another type, a package's Temporal is its own.
 func TestGlobalBuiltIn_ImportedTemporalWithoutItsTag(t *testing.T) {
 	for label, tagOf := range map[string]func(string) string{
 		"no tag": func(string) string { return "" },

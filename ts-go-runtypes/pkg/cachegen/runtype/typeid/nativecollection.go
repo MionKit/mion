@@ -30,13 +30,13 @@ func NativeClassName(typeChecker *checker.Checker, tsType *checker.Type) (name s
 	return name, readonly
 }
 
-// IsGlobalBuiltIn: symbol is the global of its name and a `.d.ts` declares it, as a polyfill does on an older `lib`.
-// Every built-in known by name is asked through here. Compare the name first: the lookup is the slow part.
+// IsGlobalBuiltIn accepts any `.d.ts`, not only the lib: a polyfill declares the global on an older `lib`.
+// Every built-in known by name goes through here. Compare the name first: the lookup is slow.
 func IsGlobalBuiltIn(typeChecker *checker.Checker, symbol *ast.Symbol, meaning ast.SymbolFlags) bool {
 	return typeChecker.GetGlobalSymbol(symbol.Name, meaning, nil) == symbol && slices.ContainsFunc(symbol.Declarations, inDeclarationFile)
 }
 
-// IsNativePromise reports the global Promise or PromiseLike. Only a type reference has the type argument callers read.
+// IsNativePromise covers PromiseLike too, and only a type reference: callers read its type argument.
 func IsNativePromise(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	symbol := tsType.Symbol()
 	return symbol != nil && reflection.IsPromiseSymbol(symbol.Name) && tsType.ObjectFlags()&checker.ObjectFlagsReference != 0 && IsGlobalBuiltIn(typeChecker, symbol, ast.SymbolFlagsType)

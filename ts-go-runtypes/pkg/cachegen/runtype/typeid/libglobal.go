@@ -85,8 +85,8 @@ func IsBundledLibFile(fileName string) bool {
 	return strings.HasPrefix(tspath.NormalizePath(fileName), bundledLibPrefix)
 }
 
-// DeclaredInLib: the file is one the compiler loads as its lib, a replacement (`libReplacement`) included.
-// The declaration's own symbol holds only that file's declarations, so the question is per file.
+// DeclaredInLib: the compiler loads the file as its lib, a replacement (`libReplacement`) included.
+// The declaration's own symbol holds only that file's declarations, so the answer is per file.
 func DeclaredInLib(typeChecker *checker.Checker, declaration *ast.Node) bool {
 	return typeChecker.IsLibSymbolForHoverVerbosity(declaration.Symbol())
 }

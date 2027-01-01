@@ -502,25 +502,12 @@ func outsideSetDiags(prog *program.Program, typeChecker *checker.Checker, marker
 	return diags
 }
 
-// writtenTypeRefDiags walks one declaration's WRITTEN type syntax once, classifying every type
-// reference into the silent-any refusal that owns it, the convert twin of
-// resolver/unresolved_name_guard.go. Converting a degraded declaration would cement the destroyed
-// type into the rewritten source, so both families error instead:
-//
-//   - Temporal (CodeTemporalNotLoaded): a qualified `Temporal.<KnownName>` reference that resolved
-//     to any any-flavored type, the signature of a tsconfig lib without ESNext.Temporal.
-//     Syntax-based because with the lib missing the resolved type IS plain `any`, so the written
-//     name is the only evidence of intent (resolver/temporal_guard.go says why this predicate is
-//     stricter than its sibling's).
-//   - Unresolved name (convert-unresolved-type-name): any other reference that resolved to the checker's ERROR type, the
-//     `any` the author never wrote. A written `any` and a resolved `type Loose = any` are the true
-//     `any` intrinsic, which marker.IsErrorLikeAny rejects by construction.
-//
-// The families return separately so the caller keeps its precedence: a Temporal hit refuses the
-// declaration with the lib-specific message alone.
+// writtenTypeRefDiags is the twin of resolver/unresolved_name_guard.go: converting would write the degraded `any` to the source.
+// Without the Temporal lib the type is a plain `any`: only the written name shows the intent (see resolver/temporal_guard.go).
+// Any other `any` the author wrote is legal: marker.IsErrorLikeAny accepts only the checker's error type.
+// The two lists stay apart because a Temporal hit refuses the declaration with its own message alone.
 func writtenTypeRefDiags(typeChecker *checker.Checker, decl *declaration, currentFile string) (temporalDiags, unresolvedDiags []Diagnostic) {
-	// marker.EachWrittenTypeRef follows each reference into the declaration it names, so a degraded
-	// name one declaration deeper refuses its referrer too: converting would cement the same `any`.
+	// It follows each reference into its declaration, so a degraded name one level deeper refuses its referrer too.
 	marker.EachWrittenTypeRef(typeChecker, decl.Stmt, func(node *ast.Node, via []string) {
 		reached := ""
 		if len(via) > 0 {
