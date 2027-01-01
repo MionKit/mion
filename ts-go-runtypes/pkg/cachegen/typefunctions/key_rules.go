@@ -22,12 +22,12 @@ type KeyRuleConflict struct {
 // A signature with no WrittenRule is its object's only one.
 func ConflictingKeyRules(object *reflection.RunType, resolve RefResolver) *KeyRuleConflict {
 	type keyRule struct {
+		member  *reflection.RunType
 		written *reflection.WrittenRule
 		index   *reflection.RunType
 		check   string
 		valueID string
 	}
-	var members []*reflection.RunType
 	var rules []keyRule
 	for _, ref := range object.Children {
 		member := resolve(ref)
@@ -35,14 +35,15 @@ func ConflictingKeyRules(object *reflection.RunType, resolve RefResolver) *KeyRu
 			continue
 		}
 		if index, value := resolve(member.Index), resolve(member.Child); index != nil && value != nil {
-			members = append(members, member)
-			rules = append(rules, keyRule{member.WrittenRule, index, keyCheckName(index), value.ID})
+			rules = append(rules, keyRule{member, member.WrittenRule, index, keyCheckName(index), value.ID})
 		}
 	}
 	slices.SortFunc(rules, func(a, b keyRule) int {
 		return cmp.Or(cmp.Compare(a.written.Key, b.written.Key), cmp.Compare(a.written.Value, b.written.Value))
 	})
+	members := make([]*reflection.RunType, 0, len(rules))
 	for i, rule := range rules {
+		members = append(members, rule.member)
 		for _, other := range rules[i+1:] {
 			switch {
 			case rule.valueID == other.valueID:
