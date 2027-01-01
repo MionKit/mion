@@ -6,7 +6,7 @@ status: ready
 created: 2027-01-01
 ---
 
-# Two text key rules in one object are both read as "every key"
+# Of two text key rules in one object, only the first is used
 
 ## Size
 
@@ -26,12 +26,15 @@ What mion cannot honour is a build error, never a wrong check (owner, 2026-12-31
 Found while planning the text types work, 2027-01-01:
 
 ```ts
-type T = {[k: string]: number | string; [k: Uppercase<string>]: number};
+type T = {[k: Uppercase<string>]: number; [k: string]: number | string};
 createValidateFn<T>()({ab: 'x'}); // false, should be true: only upper case keys need a number
+type S = {[k: string]: number | string; [k: Uppercase<string>]: number};
+createValidateFn<S>()({AB: 'x'}); // true, should be false
 ```
 
 - Two branded string keys (`string & {__brand: 'x'}`) in one object have this bug today.
-- mion reads each of these keys as plain text, so each rule is asked of every key.
+- mion reads each of these keys as plain text, and no key reaches the second rule (`orderIndexSignatures` in
+  `typefunctions/kinds.go`).
 - Its mocks fail, and its typed output has the same key twice.
 
 ## Direction
