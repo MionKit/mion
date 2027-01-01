@@ -2,8 +2,9 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+status: done
 created: 2026-12-26
+final-size: complex
 ---
 
 # An object with a required `never` member accepts any object
@@ -12,6 +13,7 @@ created: 2026-12-26
 
 `complex`: a small change in the validator, but it changes what a documented rule means, in Go and in the `DataOnly<T>`
 type, and every family that picks a union member follows it.
+Final: complex, as sized. About 1,300 lines added, two thirds of them tests and docs.
 
 ## Order
 
@@ -124,7 +126,7 @@ arm of a union that has a live one; `{k: 'x'} & {k: 'y'}` is read as `{k: never}
   id starts with `clash:`, so a union still orders it as the empty object TypeScript makes of it.
 - **JSON schema**: `a: {not: {}}` and `a` in `required`; `Record<string, never>` gives `additionalProperties: {not: {}}`.
 - **Beside members that are not data**: `{a: never; f(): void}` is refused, not skipped as an object that holds no data.
-- **Disk cache** version 67.
+- **Disk cache** version 68.
 - **Tests**: every kind and call shape in `test/features/neverMember.test.ts`, with all parse strategies; two rows in
   `test/suites/validation`; the messages in `only_data_types_test.go`.
 
