@@ -2,7 +2,8 @@
 type: feature
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-10
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-10
 ## Size
 
 `complex`: a breaking change that crosses the Go generator, the router, the client and the docs.
+
+Final: `complex`, as planned. Most of the work was in the callers, not in the generator.
 
 ## Order
 
@@ -59,26 +62,32 @@ change touched, review its report against the code, and commit it as its own com
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
 
-## Plan: parse does the rewrites (approved 2027-01-01)
+## What shipped
 
-1. `parse.go`, `typed_wire.go`: the rewrite goes between the base check and the rules. In a template joined to a format, it
-   goes between the `typeof` check and the regex.
-2. Unions, after #1005: a member with a rewrite is tried last, each in its own arm, as a value a plain member takes stays
-   as written. `TF.Lowercase | 'ABC'` keeps `'ABC'`, and gives `'abx'` for `'ABX'`.
-3. `formattransform.go`: the rewrite leaves a value of another shape alone.
+1. `parse.go`, `typed_wire.go`: the rewrite sits between the base check and the rules. In a template joined to a format, it
+   sits between the `typeof` check and the regex.
+2. Unions: a member with a rewrite is tried last (`rewritingMembersLast`), as a value a plain member takes stays as
+   written. `TF.Lowercase | 'ABC'` keeps `'ABC'`, and gives `'abx'` for `'ABX'`. Only the try order moves, no number in the
+   JSON. A named class keeps its place, or its plain base class would take its values.
+3. `formattransform.go`: the live rewrite leaves a value of another shape alone. In a union it rewrites a key that only a
+   larger member declares.
 4. Router: parse is the path. Listing all errors decodes the untouched JSON, rewrites a copy, then lists. Mapped params mix
    JSON and live values, which parse does not read: they are decoded, rewritten on a copy and validated. The target route's
    type decides, so a mapped value is rewritten too.
 5. Client: it checks a rewritten copy and never changes the caller's params. It sends the value as written when that is
    valid, else the rewritten copy, as the encoder cannot place an invalid value in a union.
-6. Returns are never rewritten: with `validateServerResponses` the client decodes and validates them.
-7. The public `createFormatTransformFn` is removed (owner, 2027-01-01). The function stays inside for mocks, listed errors,
-   mapped params and the client.
+6. Returns are never rewritten and load no parse function: with `validateServerResponses` the client decodes and validates
+   them.
+7. The public `createFormatTransformFn` is removed. The function stays inside for mocks, listed errors, mapped params and
+   the client.
+8. `mutate` decode leaves a value of another shape alone, in its own commit.
+9. A type with `overrideFormatTransform` keeps its function under every `numberMode` and natively.
 
-Limits, to document:
+Limits:
 
 - `replace` runs twice when the client had to send the rewritten copy.
 - `TF.Lowercase | string`: `string` takes every value as written.
 - Two objects told apart only after the rewrite (`{a: CleanEmail} | {b: CleanEmail}`): parse reads them, the client's check
-  and mapped params refuse the value with a validation error. They never pass it on unrewritten. When both fit, parse
-  takes the first that fits once rewritten, the live check the one valid as written.
+  and mapped params refuse the value. When both fit, parse takes the first that fits once
+  rewritten, the live check the one valid as written.
+- Headers are never rewritten.
