@@ -4,12 +4,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// finalizeUnion runs once, when the outermost type is complete: it buckets children into simple /
-// object-like / any, reorders the object-like bucket so superset shapes precede their subset equivalents
-// (otherwise a union member is unreachable at validate time), records that order in SafeUnionChildren, and
-// fills UnionDiscriminators with per-member refs to the chosen discriminator property, the slot at index i
-// being parallel to SafeUnionChildren[i] and nil for a non-object member.
-// SafeUnionChildren shares the same ref pointers as Children, which point at canonical entries in cache.nodes.
+// finalizeUnion runs once the outermost type is complete. Supersets go before their subsets, or are never reached.
+// UnionDiscriminators[i] belongs to SafeUnionChildren[i], nil for a non-object; SafeUnionChildren reuses Children's refs.
 func (cache *Cache) finalizeUnion(node *reflection.RunType) {
 	if len(node.Children) <= 1 {
 		// Degenerate union: nothing to reorder, nothing to discriminate.
@@ -58,7 +54,7 @@ func (cache *Cache) splitUnionItems(children []*reflection.RunType) (simpleItems
 
 // sortUnreachableTypes groups object-like members whose property type-id sets are subset-related, then sorts
 // each group descending by property count so the most-specific shape validates first.
-// Unrelated members keep their declaration order.
+// Unrelated members keep their order.
 func (cache *Cache) sortUnreachableTypes(objectRefs []*reflection.RunType) []*reflection.RunType {
 	if len(objectRefs) <= 1 {
 		return objectRefs

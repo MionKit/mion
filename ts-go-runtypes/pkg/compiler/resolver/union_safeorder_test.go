@@ -74,7 +74,7 @@ getRunTypeId<T>();
 	}
 }
 
-// ---- safe-order: unrelated members keep declaration order ------------------
+// ---- safe-order: unrelated members keep their order ------------------
 
 func TestUnion_UnrelatedObjects_KeepTheirOrder(t *testing.T) {
 	const code = `import {getRunTypeId} from '@mionjs/run-types';

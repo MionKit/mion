@@ -11,11 +11,9 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// Parallel marker scan, the two-phase split of dispatchScanFilesSerial. Phase 1 fans the checker-bound
-// analysis across the Program's checker pool, one goroutine per checker group: a single checker is NEVER
-// shared between goroutines, concurrency comes from N checkers, which is tsgo's own supported parallel-check
-// mode. Phase 2 replays the captured results on the dispatch goroutine in exact request order, so hash-dict
-// interning, and therefore every wire id, is identical to a serial scan of the same request.
+// Parallel twin of dispatchScanFilesSerial. Phase 1 analyzes across the Program's checker pool, one goroutine per
+// checker group: a checker is NEVER shared between goroutines, which is tsgo's own supported parallel-check mode.
+// Phase 2 replays the results on the dispatch goroutine in exact request order, so every wire id matches a serial scan.
 
 // scanGroup is one checker's slice of a parallel scan.
 type scanGroup struct {

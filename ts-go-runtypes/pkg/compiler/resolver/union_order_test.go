@@ -44,7 +44,7 @@ func unionOrders(t *testing.T, session *resolver.Session, files ...string) map[s
 	return orders
 }
 
-// A union inside its own members is finished only with the outermost type, so the type projected first decides nothing.
+// A union inside its own members is finished with the outermost type, so which type comes first decides nothing.
 func TestUnionOrder_SameFromEveryEntry(t *testing.T) {
 	for name, program := range map[string]struct {
 		declarations string

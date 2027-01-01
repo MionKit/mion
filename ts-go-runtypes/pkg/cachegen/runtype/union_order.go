@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// sortMembers sorts a union's members by id text: the union's id is the same texts, so equal ids always mean equal orders.
+// sortMembers sorts by id text: the union's id is built from the same texts, so equal ids mean equal orders.
 func (cache *Cache) sortMembers(members []*reflection.RunType) {
 	slices.SortStableFunc(members, func(left, right *reflection.RunType) int {
 		return compareIDTexts(cache.byID[left.ID], cache.byID[right.ID])

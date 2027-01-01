@@ -75,7 +75,7 @@ const die = (msg, code = 1) => {
 // ⚠ A *_SOAK_MS soak is time-boxed: contention silently buys less coverage, so never run two at once.
 // Count runs (every `--quick` block) have fixed coverage, so they may share a runner.
 //
-// ⚠ MION_FUZZ_ITER drives convert, convertcli, apiids, apitypes and unionorder: exported in a shell it widens all five.
+// ⚠ Several lanes read MION_FUZZ_ITER: exported in a shell it widens them all.
 // The tier blocks set it per lane, so `--quick` / `--soak` never collide.
 const FUZZ = {
   unit: {config: 'packages/run-types/test/fuzz/vitest.fuzz-unit.config.ts'},

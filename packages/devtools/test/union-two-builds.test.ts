@@ -1,5 +1,5 @@
 // A client and a server built apart read each other's JSON, whatever each build loaded or encoded first.
-// Every build runs in a Node process of its own: in one process they share functions by type id, which hides a difference.
+// Each build runs in its own Node process: in one process they share functions by type id, which hides a difference.
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -18,11 +18,11 @@ import (
 // FlatLayout is the pre-computed flat-union layout; iterating it should be the only structural work an emitter does.
 type FlatLayout struct {
 	// AtomicMembers are the members on per-member dispatch: atomics, indexed objects, classes with a non-default SubKind.
-	// Order is the order they are tried in, not their numbers.
+	// In the order they are tried, not by number.
 	AtomicMembers []FlatAtomic
-	// ObjectMembers are the mergeable object/class members, in member order minus the atomics.
+	// ObjectMembers are the mergeable object/class members, in the order they are tried.
 	ObjectMembers []FlatObject
-	// MergedProps is the deduplicated property list across ObjectMembers, ordered by first appearance in member number order.
+	// MergedProps is the deduplicated property list of ObjectMembers, by first appearance in WireIndex order.
 	MergedProps []FlatMergedProp
 	// NeedsDiscriminator: every arm is written `[index, value]`, the merged object as `[-1, merged]`, as two arms
 	// decode one JSON kind differently (needsDiscriminator).
@@ -104,7 +104,7 @@ type FlatMergedProp struct {
 	Placeholder string
 	// EnumGuard: some member guards the key (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
 	EnumGuard bool
-	// NeedsDiscriminator: every candidate is `[candidateIndex, value]`, as two decode one JSON kind differently.
+	// NeedsDiscriminator: every candidate is `[WireIndex, value]`, as two decode one JSON kind differently.
 	NeedsDiscriminator bool
 	// RestoresKeyIn lists the ObjectMembers whose restore writes its key back when JSON dropped it (restoresKey).
 	RestoresKeyIn []int
@@ -123,7 +123,7 @@ type FlatPropCandidate struct {
 	Arm unionArm
 	// Members lists the ObjectMembers declaring it.
 	Members []int
-	// WireIndex is the candidate's number in `[index, value]`, while its place in Candidates is the order it is tried in.
+	// WireIndex is the candidate's number in `[index, value]`; Candidates is in the order they are tried.
 	WireIndex int
 }
 
@@ -158,8 +158,7 @@ func buildFlatLayoutForm(rt *reflection.RunType, ctx *EmitContext, form wireForm
 // layoutUnion builds the layout; kindsOnly leaves out what WireKinds does not depend on.
 func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report, kindsOnly bool) FlatLayout {
 	layout := FlatLayout{}
-	// DataOnly-strip members so `Date | symbol` lays out as `Date`; an all-stripped union keeps its members
-	// and falls through to the alwaysThrow path (union_strip.go).
+	// `Date | symbol` lays out as `Date`; an all-stripped union keeps its members, to alwaysThrow (union_strip.go).
 	children := unionSurvivors(rt, ctx)
 	if report {
 		children = dataOnlyUnionMembers(rt, ctx)
@@ -310,7 +309,7 @@ type atomicDispatchArm struct {
 
 // atomicEncodeDispatch returns the class lookup prologue and the atomic arms every flat JSON encoder shares, in this order:
 //
-//  1. Registered classes by EXACT constructor: tells two same-shape classes apart, whatever the checker's member order.
+//  1. Registered classes by EXACT constructor: tells two same-shape classes apart, whatever the member order.
 //     Under scriptc, only when an arm before the class's own could take the instance.
 //  2. Non-class members by structural guard.
 //  3. Classes by structural guard: an unregistered class, a subclass instance or a plain object of that shape.
@@ -552,14 +551,8 @@ func (layout FlatLayout) hasIndexSignatureMember(ctx *EmitContext) bool {
 	return false
 }
 
-// buildMergedProps groups every object member's non-static, non-function-like properties by name, ordered
-// by the first appearance of each name across ObjectMembers, taken in the order of their numbers.
-// Required is set only when EVERY member declares the property non-optionally, which lets the emit drop the
-// per-property `=== undefined` guard. Two members carrying the same canonical child id collapse to a single
-// candidate (dedupe by ChildRef.ID).
-// discValueByMember, when non-nil, is parallel to objectMembers and holds each member's discriminant JS
-// literal; a candidate accumulates the values of every member that declared it, so the encoders can
-// dispatch by discriminant instead of re-validating the prop value.
+// buildMergedProps groups the object members' properties by name, in WireIndex order; one child id is one candidate.
+// discValueByMember is nil or parallel to objectMembers.
 func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByMember []string, report bool) []FlatMergedProp {
 	indexByName := make(map[string]int)
 	presentInMember := make(map[string][]bool)
@@ -567,7 +560,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	restoresKeyIn := make(map[string][]int)
 	strippedByName := make(map[string]bool)
 	var merged []FlatMergedProp
-	// The number order gives the slots and the candidates their places; the candidates then go back to the order they are tried in.
+	// WireIndex order numbers the slots and the candidates; the candidates then go back to the order they are tried in.
 	wireOrder := make([]int, len(objectMembers))
 	for i := range wireOrder {
 		wireOrder[i] = i
