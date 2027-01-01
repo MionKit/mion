@@ -71,9 +71,9 @@ func collectParseSubWrapSlots(ctx *EmitContext, layout FlatLayout) []parseSubWra
 			continue
 		}
 		candByID := make(map[string]int, len(mp.Candidates))
-		for idx, cand := range mp.Candidates {
+		for _, cand := range mp.Candidates {
 			if cand.ChildRef != nil {
-				candByID[cand.ChildRef.ID] = idx
+				candByID[cand.ChildRef.ID] = cand.WireIndex
 			}
 		}
 		subSlots = append(subSlots, parseSubWrapSlot{
@@ -163,7 +163,7 @@ func emitEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout Flat
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
-		body.text("case " + strconv.Itoa(member.OriginalIndex) + ":{")
+		body.text("case " + strconv.Itoa(member.WireIndex) + ":{")
 		if childRT.IsEmpty() {
 			body.add(v, "=", value, ";")
 		} else {

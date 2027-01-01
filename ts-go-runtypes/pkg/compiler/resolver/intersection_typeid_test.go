@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
@@ -68,6 +69,15 @@ getRunTypeId(held);
 `)
 	if len(ids) != 2 || ids[0] != ids[1] {
 		t.Errorf("want one id for both shapes, got %v", ids)
+	}
+	written := twoSiteIDs(t, `import {getRunTypeId} from '@mionjs/run-types';
+type T = {held: {k: never}};
+const held = null as unknown as T;
+getRunTypeId<T>();
+getRunTypeId(held);
+`)
+	if !slices.Equal(ids, written) {
+		t.Errorf("a clash is read as `{k: never}`, so it shares that id: got %v, want %v", ids, written)
 	}
 }
 

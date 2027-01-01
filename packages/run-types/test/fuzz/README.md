@@ -534,6 +534,13 @@ API (`KEEP_n_`) or not (`POISON_n_`, often importing a fake heavy package).
 Each oracle has a negative control in the same file, and a coverage test fails when the generator
 stops writing one of the positions. Replay with `MION_FUZZ_SEED`, widen with `MION_FUZZ_ITER`.
 
+### `unionorder`: two builds number a union's members alike
+
+A Go lane (`ts-go-runtypes/pkg/compiler/resolver/union_order_fuzz_test.go`). Each iteration writes random unions and
+the interfaces they hold, one file per type, every interface with the same name. Three builds of it differ only in the
+order of imports, first uses and written members: every union gets the same id and the same member order.
+Replay with `MION_FUZZ_SEED`, widen with `MION_FUZZ_ITER`.
+
 ## Running
 
 The `miondevx` front door builds the binary first, then runs the suite:
@@ -542,7 +549,7 @@ The `miondevx` front door builds the binary first, then runs the suite:
 pnpm miondevx core fuzz <lane…> [--quick|--soak]
 #   lane ∈   unit | value | types | nondata | roundtrip | jsonsize | typedemit | cloning | elision |
 #            secjson | secformat | secgen | sechttp |
-#            sidecar | patterngen | convert | convertcli | apiids | apitypes | drizzletypes | all
+#            sidecar | patterngen | convert | convertcli | apiids | apitypes | unionorder | drizzletypes | all
 #   --quick  the PR + main tier: a fixed count per lane (what ci.yml runs)
 #   --soak   the release tier: the long soak knobs (see the miondevx.mjs FUZZ table)
 ```

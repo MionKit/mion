@@ -283,7 +283,7 @@ func wireUnionText(w *typeprint.Walk, layout FlatLayout, objects []string) (stri
 			if err != nil {
 				return "", err
 			}
-			arms = append(arms, fmt.Sprintf("[%d, %s]", atomic.OriginalIndex, text.bare))
+			arms = append(arms, fmt.Sprintf("[%d, %s]", atomic.WireIndex, text.bare))
 			continue
 		}
 		text, err := typeprint.Print(w, atomic.Resolved)
@@ -327,7 +327,7 @@ func wireMergedKeyedText(w *typeprint.Walk, emit *EmitContext, layout FlatLayout
 // wireMergedPropText always has a candidate: buildFlatLayout opens a merged property only with a resolved one.
 func wireMergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) {
 	var arms []string
-	for subIndex, candidate := range prop.Candidates {
+	for _, candidate := range prop.Candidates {
 		if !prop.NeedsDiscriminator {
 			candText, err := typeprint.Print(w, candidate.Resolved)
 			if err != nil {
@@ -340,7 +340,7 @@ func wireMergedPropText(w *typeprint.Walk, prop FlatMergedProp) (string, error) 
 		if err != nil {
 			return "", err
 		}
-		arms = append(arms, fmt.Sprintf("[%d, %s]", subIndex, candText.bare))
+		arms = append(arms, fmt.Sprintf("[%d, %s]", candidate.WireIndex, candText.bare))
 	}
 	return strings.Join(arms, " | "), nil
 }

@@ -44,8 +44,8 @@ func TestBuildFlatLayout_AtomicOnly(t *testing.T) {
 		t.Fatalf("expected 3 AtomicMembers, got %d", len(layout.AtomicMembers))
 	}
 	for i, m := range layout.AtomicMembers {
-		if m.OriginalIndex != i {
-			t.Errorf("AtomicMembers[%d].OriginalIndex = %d, want %d", i, m.OriginalIndex, i)
+		if m.WireIndex != i {
+			t.Errorf("AtomicMembers[%d].WireIndex = %d, want %d", i, m.WireIndex, i)
 		}
 	}
 	if layout.NeedsDiscriminator || !layout.RoundTripsRaw {
@@ -76,8 +76,8 @@ func TestBuildFlatLayout_MixedAtomicAndObject(t *testing.T) {
 	if len(layout.AtomicMembers) != 1 || layout.AtomicMembers[0].Resolved.ID != "str" {
 		t.Fatalf("expected single AtomicMembers={str}, got %+v", layout.AtomicMembers)
 	}
-	if layout.AtomicMembers[0].OriginalIndex != 0 {
-		t.Errorf("expected str at OriginalIndex 0, got %d", layout.AtomicMembers[0].OriginalIndex)
+	if layout.AtomicMembers[0].WireIndex != 0 {
+		t.Errorf("expected str at WireIndex 0, got %d", layout.AtomicMembers[0].WireIndex)
 	}
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obj" {
 		t.Fatalf("expected single ObjectMembers={obj}, got %+v", layout.ObjectMembers)
@@ -237,8 +237,8 @@ func TestBuildFlatLayout_IndexSigFallsBackToAtomic(t *testing.T) {
 	if len(layout.AtomicMembers) != 1 || layout.AtomicMembers[0].Resolved.ID != "obI" {
 		t.Fatalf("expected indexed object in AtomicMembers, got %+v", layout.AtomicMembers)
 	}
-	if layout.AtomicMembers[0].OriginalIndex != 0 {
-		t.Errorf("expected OriginalIndex=0 (preserves SafeUnionChildren position), got %d", layout.AtomicMembers[0].OriginalIndex)
+	if layout.AtomicMembers[0].WireIndex != 0 {
+		t.Errorf("expected WireIndex=0 (preserves SafeUnionChildren position), got %d", layout.AtomicMembers[0].WireIndex)
 	}
 	if len(layout.ObjectMembers) != 1 || layout.ObjectMembers[0].Resolved.ID != "obB" {
 		t.Fatalf("expected non-indexed object in ObjectMembers, got %+v", layout.ObjectMembers)

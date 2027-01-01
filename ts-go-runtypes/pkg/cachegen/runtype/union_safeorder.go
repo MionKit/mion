@@ -1,11 +1,10 @@
 package runtype
 
 import (
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// finalizeUnion runs once after a union's children are serialized: it buckets children into simple /
+// finalizeUnion runs once, when the outermost type is complete: it buckets children into simple /
 // object-like / any, reorders the object-like bucket so superset shapes precede their subset equivalents
 // (otherwise a union member is unreachable at validate time), records that order in SafeUnionChildren, and
 // fills UnionDiscriminators with per-member refs to the chosen discriminator property, the slot at index i
@@ -122,15 +121,12 @@ func (cache *Cache) sortUnreachableTypes(objectRefs []*reflection.RunType) []*re
 	return result
 }
 
-// clashes reports `{k: 'x'} & {k: 'y'}`, ordered as TypeScript's empty object: the order sets the member numbers.
-func (cache *Cache) clashes(id string) bool { return typeid.IsClash(cache.byID[id]) }
-
 // propertyTypeIDSet returns the set of property type-ids on an object-like canonical node, a property's
 // type-id being the id of its child type.
 func (cache *Cache) propertyTypeIDSet(ref *reflection.RunType) map[string]struct{} {
 	out := make(map[string]struct{})
 	canonical := cache.nodes[ref.ID]
-	if canonical == nil || cache.clashes(ref.ID) {
+	if canonical == nil {
 		return out
 	}
 	for _, childRef := range canonical.Children {
@@ -175,7 +171,7 @@ func (cache *Cache) tryMarkSharedNameDiscriminator(node *reflection.RunType, obj
 	byName := make(map[string][]discriminatorAssignment)
 	for _, ref := range objectRefs {
 		canonical := cache.nodes[ref.ID]
-		if canonical == nil || cache.clashes(ref.ID) {
+		if canonical == nil {
 			return false
 		}
 		for _, childRef := range canonical.Children {
@@ -250,7 +246,7 @@ func (cache *Cache) tryMarkUniquePropDiscriminator(node *reflection.RunType, obj
 	memberTypeIDs := make([]map[string]struct{}, len(objectRefs))
 	for i, ref := range objectRefs {
 		canonical := cache.nodes[ref.ID]
-		if canonical == nil || cache.clashes(ref.ID) {
+		if canonical == nil {
 			continue
 		}
 		ids := make(map[string]struct{})

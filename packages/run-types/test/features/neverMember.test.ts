@@ -290,9 +290,9 @@ describe('a union never picks an arm that has no value', () => {
   it('keeps the numbers of the other arms', () => {
     type Clash = {k: 'x'} & {k: 'y'};
     const clash = createJsonEncoderFn<Clash | string | Date | bigint>();
-    expect(clash(new Date(0))).toBe('[2,"1970-01-01T00:00:00.000Z"]');
+    expect(clash(new Date(0))).toBe('[3,"1970-01-01T00:00:00.000Z"]');
     const lists = createJsonEncoderFn<Date[] | {a: never; z: string}[] | bigint[]>();
-    expect(lists([new Date(0)])).toBe('[1,["1970-01-01T00:00:00.000Z"]]');
+    expect(lists([new Date(0)])).toBe('[2,["1970-01-01T00:00:00.000Z"]]');
     const compact = createJsonEncoderFn<{a: never} | {a: string; x?: Date}>(undefined, {strategy: 'compact'});
     expect(compact({a: 'q'})).toBe('["q",0]');
     expect(createJsonEncoderFn<{a: never; c: string}[] | {d: string}>()({d: 'q'})).toBe('{"d":"q"}');

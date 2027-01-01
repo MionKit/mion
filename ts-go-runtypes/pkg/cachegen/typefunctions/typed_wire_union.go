@@ -53,7 +53,7 @@ func typedRawArmGuard(member FlatAtomic, ctx *EmitContext) (wireGuard, bool) {
 // bareKindShared reports another member writing one of member's JSON kinds.
 func bareKindShared(layout FlatLayout, member FlatAtomic) bool {
 	for _, other := range layout.AtomicMembers {
-		if other.OriginalIndex != member.OriginalIndex && other.Arm.kinds&member.Arm.kinds != 0 {
+		if other.WireIndex != member.WireIndex && other.Arm.kinds&member.Arm.kinds != 0 {
 			return true
 		}
 	}
@@ -154,7 +154,7 @@ func emitTypedWireUnionParseArms(rt *reflection.RunType, ctx *EmitContext, v *co
 			if !ok {
 				return wireRead{}, false
 			}
-			body.add("if(", index, "==="+strconv.Itoa(member.OriginalIndex)+"){", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
+			body.add("if(", index, "==="+strconv.Itoa(member.WireIndex)+"){", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
 			body.writeRead(read, setResult, member.Ref, ";break "+label+"}", ctx)
 		}
 		if len(layout.ObjectMembers) > 0 {
@@ -217,7 +217,7 @@ func emitTypedWireUnionRestoreArms(rt *reflection.RunType, ctx *EmitContext, v *
 				return RTCode{Type: CodeNS}
 			}
 			read := wireRead{value: value}
-			body.add("if(", index, "==="+strconv.Itoa(member.OriginalIndex)+"){", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
+			body.add("if(", index, "==="+strconv.Itoa(member.WireIndex)+"){", unionPairLengthCheck(ctx, wire), bindArmPayload(local, wire.At(1), read))
 			body.writeRead(read, "return ", member.Ref, "}", ctx)
 		}
 		if len(layout.ObjectMembers) > 0 {

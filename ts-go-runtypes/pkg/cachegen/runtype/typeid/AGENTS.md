@@ -78,3 +78,10 @@ Read before changing what counts as data or what enters a structural type id.
   and `mion convert` report whichever twin was projected first.
 - `ReadonlyMap` / `ReadonlySet` = the Map / Set kind + `readonly`.
 - New readonly position → projection + id together, through one shared predicate (`typeid.IsReadonlyCollection`).
+
+## The id text is a JSON format
+
+- A union's members are numbered in the JSON by the order of their id texts (`fixedOrder` in
+  [union_order.go](../union_order.go)). Respelling any id, or adding a salt to a digest, can renumber stored JSON and
+  breaks older clients. `TestUnionOrder_Pinned` notices. On purpose → a breaking change: `!` commit, release note.
+- Only the short hash made from the text may hold the mion version.

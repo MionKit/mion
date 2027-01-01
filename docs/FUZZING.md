@@ -158,7 +158,7 @@ All suites run through the internal CLI: `pnpm miondevx core fuzz <lane…>
 [scripts/miondevx.mjs](../scripts/miondevx.mjs), which is the single source of truth for the
 lane list and every budget. Lanes: `unit | value | types | nondata | roundtrip |
 jsonsize | typedemit | cloning | elision | sidecar | patterngen | convert |
-convertcli | apiids | apitypes | drizzletypes | all`, plus the `sec*` security
+convertcli | apiids | apitypes | unionorder | drizzletypes | all`, plus the `sec*` security
 lanes.
 
 Name several lanes in one invocation (`pnpm miondevx core fuzz types value --quick`)
@@ -189,7 +189,7 @@ result on any runner.
   typedemit and the `sec*` lanes. A count run is the first N rounds of a soak on
   the same seed.
 - **`MION_FUZZ_ITER`** sets the fixed count of convert, convertcli, apiids,
-  apitypes and drizzletypes.
+  apitypes, unionorder and drizzletypes.
 - **Resolver compiles**: a soak flags a compile slower than 10 s; a count run
   only guards against a hang (240 s) and then fails with the seed, never skips
   the type.
