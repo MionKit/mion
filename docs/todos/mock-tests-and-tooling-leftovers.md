@@ -18,7 +18,7 @@ After the breaking release (owner, 2026-12-31).
 
 ## Intent
 
-Nine small gaps, none changes what a user gets.
+Ten small gaps, none changes what a user gets.
 
 ## Context
 
@@ -42,6 +42,10 @@ Checked on `main`, 2026-12-30.
    2027-01-01). Find out why no CI lane shows it, fix them and run them in a lane.
 9. **The behaviour check runs in UTC**, so it said "same" when dates without an offset changed from local time to UTC
    (2027-01-01). Run it in a zone that is not UTC, and with a half hour offset.
+10. **The behaviour check ran out of memory once in CI** (2027-01-01, #1005): 1516 of 1536 MB after 403 s, in
+    `functions` mode at type `t37`, seed `68a365dbeabe0a0617192ef26003a336`. Eleven runs of that seed did not repeat it
+    (308 MB at most), and base and head use the same. `t37` takes 340 of the 360 seconds, and its values print as
+    texts of up to 10 MB. Hash them in pieces, and save a memory snapshot near the limit.
 
 ## Direction
 
@@ -57,5 +61,6 @@ Docs: none, because nothing a user sees changes.
 - Two close entry seeds share no seed.
 - Both new fuzz rules ran in a long run with no failure left.
 - The behaviour check, run between the commits before and after the `numberMode` fix, reports the change.
+- No single type takes most of the time of the behaviour check.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
