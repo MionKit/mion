@@ -13,6 +13,9 @@ import (
 //go:linkname checkerFilterType github.com/microsoft/typescript-go/internal/checker.(*Checker).filterType
 func checkerFilterType(typeChecker *checker.Checker, tsType *checker.Type, keep func(*checker.Type) bool) *checker.Type
 
+//go:linkname checkerIntersectionProperties github.com/microsoft/typescript-go/internal/checker.(*Checker).getPropertiesOfUnionOrIntersectionType
+func checkerIntersectionProperties(typeChecker *checker.Checker, tsType *checker.Type) []*ast.Symbol
+
 //go:linkname checkerModifiersType github.com/microsoft/typescript-go/internal/checker.(*Checker).getModifiersTypeFromMappedType
 func checkerModifiersType(typeChecker *checker.Checker, mapped *checker.Type) *checker.Type
 

@@ -45,12 +45,20 @@
     "value",
     "max"
   ],
+  "data-only-types-no-value": [
+    "verdict",
+    "positions"
+  ],
   "data-only-types-non-data": [
     "type",
     "positions"
   ],
   "data-proto-property-dropped": [
     "property"
+  ],
+  "data-type-has-no-value": [
+    "verdict",
+    "positions"
   ],
   "drizzle-type-not-allowed": [
     "position"

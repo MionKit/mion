@@ -120,6 +120,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['value', 'max'],
   },
+  'data-only-types-no-value': {
+    headline:
+      '{verdict}: {positions}. Validate refuses every such object and parse throws. Two joined types that disagree on a member also make it `never`.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['verdict', 'positions'],
+  },
   'data-only-types-non-data': {
     headline: '{type} holds values that are not data: {positions}. `onlyDataTypes` refuses them instead of skipping them.',
     level: 'devError',
@@ -131,6 +138,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     level: 'warning',
     family: 'runtype',
     slots: ['property'],
+  },
+  'data-type-has-no-value': {
+    headline:
+      '{verdict}: {positions}. Validate refuses every such object and parse throws. Two joined types that disagree on a member also make it `never`.',
+    level: 'warning',
+    family: 'runtype',
+    slots: ['verdict', 'positions'],
   },
   'drizzle-mixed-types': {
     headline:

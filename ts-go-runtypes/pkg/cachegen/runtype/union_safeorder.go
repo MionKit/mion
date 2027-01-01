@@ -1,6 +1,7 @@
 package runtype
 
 import (
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
@@ -121,12 +122,15 @@ func (cache *Cache) sortUnreachableTypes(objectRefs []*reflection.RunType) []*re
 	return result
 }
 
+// clashes reports `{k: 'x'} & {k: 'y'}`, ordered as the empty object TypeScript makes of it: member numbers depend on it.
+func (cache *Cache) clashes(id string) bool { return typeid.IsClash(cache.byID[id]) }
+
 // propertyTypeIDSet returns the set of property type-ids on an object-like canonical node, a property's
 // type-id being the id of its child type.
 func (cache *Cache) propertyTypeIDSet(ref *reflection.RunType) map[string]struct{} {
 	out := make(map[string]struct{})
 	canonical := cache.nodes[ref.ID]
-	if canonical == nil {
+	if canonical == nil || cache.clashes(ref.ID) {
 		return out
 	}
 	for _, childRef := range canonical.Children {
@@ -171,7 +175,7 @@ func (cache *Cache) tryMarkSharedNameDiscriminator(node *reflection.RunType, obj
 	byName := make(map[string][]discriminatorAssignment)
 	for _, ref := range objectRefs {
 		canonical := cache.nodes[ref.ID]
-		if canonical == nil {
+		if canonical == nil || cache.clashes(ref.ID) {
 			return false
 		}
 		for _, childRef := range canonical.Children {
@@ -246,7 +250,7 @@ func (cache *Cache) tryMarkUniquePropDiscriminator(node *reflection.RunType, obj
 	memberTypeIDs := make([]map[string]struct{}, len(objectRefs))
 	for i, ref := range objectRefs {
 		canonical := cache.nodes[ref.ID]
-		if canonical == nil {
+		if canonical == nil || cache.clashes(ref.ID) {
 			continue
 		}
 		ids := make(map[string]struct{})

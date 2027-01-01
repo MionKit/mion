@@ -452,7 +452,7 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout F
 }
 
 func hasParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
-	return rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 ||
+	return neverMember(rt, ctx) != nil || rt.FormatAnnotation != nil || len(rt.Contains) > 0 || len(rt.PatternProps) > 0 ||
 		slices.ContainsFunc(rt.PropNames, func(names *reflection.RunType) bool { return !isNoopForValidate(names, ctx) })
 }
 

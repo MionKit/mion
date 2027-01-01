@@ -70,12 +70,12 @@ func TestDiagExamples_TriggerTheirCode(t *testing.T) {
 	}
 }
 
-// marker-tuple-rest-not-last needs fixedTuples, data-only-types-non-data needs onlyDataTypes.
+// marker-tuple-rest-not-last needs fixedTuples, the data-only-types-* codes need onlyDataTypes.
 // marker-scriptc-* and scriptc-* alone need TargetScriptc.
 func exampleOptionsFor(code string) func(*program.Options, *resolver.Options) {
 	return func(_ *program.Options, resolverOpts *resolver.Options) {
 		resolverOpts.FixedTuples = true
-		resolverOpts.OnlyDataTypes = code == diagnostics.CodeOnlyDataTypesNonData
+		resolverOpts.OnlyDataTypes = code == diagnostics.CodeOnlyDataTypesNonData || code == diagnostics.CodeOnlyDataTypesNoValue
 		if code == diagnostics.CodeMarkerScriptcMutateStrategy || code == diagnostics.CodeMarkerScriptcAnyOrUnknown ||
 			code == diagnostics.CodeMarkerScriptcClassNotImportable || code == diagnostics.CodeMarkerScriptcClassRegistrationsDiffer ||
 			code == diagnostics.CodeMarkerScriptcClassWireAny ||

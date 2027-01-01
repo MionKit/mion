@@ -63,7 +63,7 @@ func TestMockUnion_Arms(t *testing.T) {
 		{`enum E {A, B} type T = E & {__brand: 'x'};`, "2", nil},
 		{`type T = string | symbol;`, "1", []string{diagnostics.CodeMKUnionMemberDropped}},
 		{`type T = {a: {b: never}} | string;`, "1", nil},
-		{`type T = {a: never} | {b: never};`, "2", nil},
+		{`type T = {a: never} | {b: never};`, "2", []string{diagnostics.CodeTypeHasNoValue}},
 		{`type T = {a: string} & ({b: 1} | {c: 2});`, "2", nil},
 		{`type T = (string | number) & {__brand: 'x'};`, "2", nil},
 	} {

@@ -114,6 +114,9 @@ func applyParsePostConstraints(rt *reflection.RunType, ctx *EmitContext, base RT
 	}
 	code := base
 	after := func(check RTCode) { code = joinedCodes([]RTCode{fullStopCode(code), check}, "") }
+	if refuse := refuseNeverMember(rt, ctx, ctx.Accessor()); refuse != nil {
+		code = statements(refuse, code.Node)
+	}
 	if check := parseFormatCheck(rt, ctx, ctx.Accessor()); check != nil {
 		after(statements("if(", codenode.Not(check), ")", throwInvalidAt(ctx, rt.FormatAnnotation.Name, ctx.Accessor())))
 	}
@@ -493,7 +496,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 
 	reportIndexDrops(rt, ctx)
 
-	signatures := liveIndexSignatures(rt, ctx)
+	signatures := parsedIndexSignatures(rt, ctx)
 	slots := collectCompactDeclaredSlots(rt, ctx)
 
 	hasRealIndexSig := false
@@ -631,6 +634,10 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	}
 	arms, ok := compileIndexLoopArms(signatures, ctx, rules, func(sig *reflection.RunType) (compiled indexLoopArm, hasWork, ok bool) {
 		compiled = indexLoopArm{guard: indexSignatureKeyGuard(sig, ctx, key), code: copied}
+		if isNeverValue(sig.Child, ctx) {
+			compiled.code = codenode.Code(throwInvalidAt(ctx, "never", accessor))
+			return compiled, true, true
+		}
 		local, childRT, ok := compileParseChild(ctx, sig.Child, "el", accessor)
 		if !ok || childRT.IsEmpty() {
 			return compiled, false, ok

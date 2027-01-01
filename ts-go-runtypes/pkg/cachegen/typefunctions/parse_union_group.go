@@ -29,7 +29,7 @@ func hasPostConstraintCheck(rt *reflection.RunType, ctx *EmitContext) bool {
 		if !hasParsePostConstraints(node, ctx) {
 			return false
 		}
-		if len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0 {
+		if neverMember(node, ctx) != nil || len(node.Contains) > 0 || len(node.PatternProps) > 0 || len(node.PropNames) > 0 {
 			return true
 		}
 		emitter, ok := formats.LookupForRunType(node)
@@ -352,6 +352,9 @@ func emitPostConstraintPredicate(rt *reflection.RunType, ctx *EmitContext, targe
 
 	reportInvalidParams(rt, ctx)
 	var checks predicates
+	if neverMember(rt, ctx) != nil {
+		checks.add(codenode.False())
+	}
 	checks.add(codenode.Group(parseFormatCheck(rt, ctx, target)))
 	for position := range rt.Contains {
 		checks.add(codenode.Group(emitParseContainsPredicate(ctx, rt, position, target)))

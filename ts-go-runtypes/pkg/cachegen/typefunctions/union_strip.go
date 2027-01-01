@@ -59,6 +59,9 @@ func strippedPropertyDrop(resolved *reflection.RunType, name string, ctx *EmitCo
 	if !isStrippedUnionMember(resolved, ctx) {
 		return false
 	}
+	if resolved.Kind == reflection.KindNever {
+		return !ctx.refusesNever()
+	}
 	if isCallableValue(resolved, ctx) {
 		ctx.EmitDiagnosticSlot(SlotFunctionPropDropped, name)
 	} else {
@@ -80,6 +83,9 @@ func nonDataDropArgs(label string, resolved *reflection.RunType, ctx *EmitContex
 func indexSignatureValueDrop(signature, resolved *reflection.RunType, ctx *EmitContext) bool {
 	if !isStrippedUnionMember(resolved, ctx) {
 		return false
+	}
+	if resolved.Kind == reflection.KindNever {
+		return !ctx.refusesNever()
 	}
 	if isCallableValue(resolved, ctx) {
 		ctx.EmitDiagnosticSlot(SlotFunctionPropDropped, indexSignatureText(signature, ctx.ResolveRef))

@@ -3,7 +3,9 @@ package typeid
 import (
 	"slices"
 	"strconv"
+	"strings"
 
+	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -178,18 +180,44 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			return collectionID(int(reflection.KindTuple), ids, true) + readonlyBit(AllReadonlyCollections(computer.typeChecker, restMembers)) + rulesKey
 		}
 		// Not through objectID: an intersection is no Reference or TupleType, and GetTypeArguments crashes on one.
-		ids := computer.memberIDs(tsType, false)
+		properties, clashes := IntersectionProperties(computer.typeChecker, tsType)
+		ids := computer.memberIDsOf(tsType, properties, false)
 		// With its call signatures, `func & {props}` shares the id of the type-first `{(): r; props}`, as their nodes match.
 		if callSignatures := computer.typeChecker.GetSignaturesOfType(tsType, checker.SignatureKindCall); len(callSignatures) > 0 {
 			for _, signature := range callSignatures {
 				ids = append(ids, computer.signatureID(signature, reflection.KindCallSignature, ""))
 			}
 		}
-		return collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false) + rulesKey
+		id := collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false) + rulesKey
+		if clashes {
+			return clashPrefix + id
+		}
+		return id
 	}
 
 	return strconv.Itoa(int(reflection.KindUnknown))
 }
+
+// IntersectionProperties also finds the keys that clash: TypeScript gives `{k: 'x'} & {k: 'y'}` no property at all.
+// It is read as `{k: never}`, so a union keeps its member and the error names the key.
+func IntersectionProperties(typeChecker *checker.Checker, tsType *checker.Type) (properties []*ast.Symbol, clashes bool) {
+	properties = typeChecker.GetPropertiesOfType(tsType)
+	if len(properties) > 0 || tsType.Flags()&checker.TypeFlagsIntersection == 0 {
+		return properties, false
+	}
+	for _, property := range checkerIntersectionProperties(typeChecker, tsType) {
+		if property.Flags&ast.SymbolFlagsOptional == 0 && typeChecker.GetTypeOfSymbol(property).Flags()&checker.TypeFlagsNever != 0 {
+			properties = append(properties, property)
+		}
+	}
+	return properties, len(properties) > 0
+}
+
+// clashPrefix keeps a clash apart from a written `{k: never}`: a union orders the two differently.
+const clashPrefix = "clash:"
+
+// IsClash reports a structural id of an object whose keys clash (IntersectionProperties).
+func IsClash(structural string) bool { return strings.HasPrefix(structural, clashPrefix) }
 
 // liftedRules are the id parts of the rules one or more objects carry as sentinel properties.
 type liftedRules struct {

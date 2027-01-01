@@ -88,7 +88,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _01 = Expect<Equal<DataOnly<URL>, URL>>;
       type _02 = Expect<Equal<DataOnly<{link: URL; name: string}>, {link: URL; name: string}>>;
       `,
-      233
+      226
     );
   });
 
@@ -129,7 +129,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _01 = Expect<Equal<DataOnly<Buffer>, never>>;
       type _02 = Expect<Equal<DataOnly<{id: number; blob: Buffer}>, {id: number}>>;
       `,
-      271
+      266
     );
   });
 
@@ -142,7 +142,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _04 = Expect<Equal<DataOnly<Temporal.Duration>, Temporal.Duration>>;
       type _05 = Expect<Equal<DataOnly<{at: Temporal.Instant; name: string}>, {at: Temporal.Instant; name: string}>>;
       `,
-      347
+      340
     );
   });
 
@@ -183,7 +183,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       // a function-typed value collapses the value type to never:
       type _07 = Expect<Equal<DataOnly<Map<string, () => void>>, Map<string, never>>>;
       `,
-      1873
+      1866
     );
   });
 
@@ -202,7 +202,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       // PROOF the method key is gone from the projected child — it cannot be accessed:
       type _06 = Expect<Equal<'greet' extends keyof DataOnly<WithMethod> ? true : false, false>>;
       `,
-      2934
+      2925
     );
   });
 
@@ -215,7 +215,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _04 = Expect<Equal<DataOnly<(() => void)[]>, never[]>>;
       type _05 = Expect<Equal<DataOnly<{a: string; fn: () => void}[]>, {a: string}[]>>;
       `,
-      977
+      972
     );
   });
 
@@ -253,7 +253,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _14 = Expect<Equal<DataOnly<{[k: string]: Promise<1> | undefined}>, {[k: string]: undefined}>>;
       type _15 = Expect<Equal<DataOnly<{[k: \`x-\${string}\`]: Promise<1> | undefined}>, {[k: \`x-\${string}\`]: undefined}>>;
       `,
-      3070
+      2942
     );
   });
 
@@ -275,14 +275,14 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _01 = Expect<Equal<DataOnly<C>, {a: number; readonly g: number}>>;
       type _02 = Expect<Equal<DataOnly<{c: C}>, {c: {a: number; readonly g: number}}>>;
       `,
-      653
+      641
     );
   });
 
-  it('never members, __proto__ and symbol index keys dropped; never items kept as never', () => {
+  it('__proto__ and symbol index keys dropped; never members and items kept as never', () => {
     check(
       `
-      type _01 = Expect<Equal<DataOnly<{a: string; n: never}>, {a: string}>>;
+      type _01 = Expect<Equal<DataOnly<{a: string; n: never}>, {a: string; n: never}>>;
       // An optional never reads as undefined, so it stays.
       type _06 = Expect<Equal<DataOnly<{a: string; d?: never}>, {a: string; d?: undefined}>>;
       type _02 = Expect<Equal<DataOnly<{a: string; __proto__: string}>, {a: string}>>;
@@ -290,7 +290,27 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _04 = Expect<Equal<DataOnly<{x: never[]; y: [number, never]}>, {x: never[]; y: [number, never]}>>;
       type _05 = Expect<Equal<DataOnly<Map<symbol, string>>, Map<never, string>>>;
       `,
-      1507
+      1462
+    );
+  });
+
+  it('never members kept: nested, class, recursive, joined, and in a generic whose argument is not known yet', () => {
+    check(
+      `
+      type _01 = Expect<Equal<DataOnly<{a: {b: never}; c?: {d: never}}>, {a: {b: never}; c?: {d: never}}>>;
+      class Dead { a!: never; n = 1; m(): void {} }
+      type _02 = Expect<Equal<DataOnly<Dead>, {a: never; n: number}>>;
+      interface Loop { n: number; next?: Loop; dead?: {x: never; r: Loop} }
+      type _03 = Expect<Equal<keyof DataOnly<Loop>, 'n' | 'next' | 'dead'>>;
+      type _04 = Expect<Equal<NonNullable<DataOnly<Loop>['dead']>['x'], never>>;
+      type _05 = Expect<Equal<DataOnly<{id: string; n: string} & {id: number; n: string}>, {id: never; n: string}>>;
+      function read<T extends {n: number}>(row: DataOnly<T & {a: never}>): number { return row.n; }
+      type Box<V> = {v: V; f: () => void};
+      type _06 = Expect<Equal<DataOnly<Box<never>>, {v: never}>>;
+      type _07 = Expect<Equal<DataOnly<Record<string, never>>, Record<string, never>>>;
+      type _08 = Expect<Equal<DataOnly<{a: never} | {b: string; s: symbol}>, {a: never} | {b: string}>>;
+      `,
+      3145
     );
   });
 
@@ -304,7 +324,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _03 = Expect<Equal<DataOnly<{a: string; r: Record<string, symbol>}>, {a: string; r: {}}>>;
       type _04 = Expect<Equal<DataOnly<{s: symbol}>, {}>>;
       `,
-      870
+      854
     );
   });
 
@@ -323,7 +343,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _06 = Expect<Equal<DataOnly<{a: {f: () => void}; g: () => void}, 2>, {a: {f: () => void}}>>;
       type _07 = Expect<Equal<DataOnly<{a: [[[[[[[[[[[[[[[[[[symbol]]]]]]]]]]]]]]]]]]}, 20>['a'][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0], [never]>>;
       `,
-      5421
+      5336
     );
   });
 
@@ -336,7 +356,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _04 = Expect<Equal<DataOnly<string | number>, string | number>>;
       type _05 = Expect<Equal<DataOnly<{a: string} | {b: number}>, {a: string} | {b: number}>>;
       `,
-      395
+      390
     );
   });
 
@@ -346,7 +366,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _01 = Expect<Equal<DataOnly<{a: string} & {b: number}>, {a: string; b: number}>>;
       type _02 = Expect<Equal<DataOnly<{a: string} & {fn: () => void}>, {a: string}>>;
       `,
-      389
+      380
     );
   });
 
@@ -358,7 +378,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _02 = Expect<Assignable<LinkedList, DataOnly<LinkedList>>>;
       type _03 = Expect<Equal<DataOnly<LinkedList>['value'], number>>;
       `,
-      909
+      876
     );
   });
 
@@ -371,7 +391,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _02 = Expect<Equal<DataOnly<NodeB>['y'], number>>;
       type _03 = Expect<Assignable<DataOnly<NodeA>, NodeA>>;
       `,
-      1717
+      1656
     );
   });
 
@@ -382,7 +402,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       type _01 = Expect<Equal<keyof DataOnly<Tree>, 'name' | 'children'>>;
       type _02 = Expect<Equal<DataOnly<Tree>['children'], DataOnly<Tree>[]>>;
       `,
-      719
+      704
     );
   });
 
@@ -452,7 +472,7 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
       // (Map values recurse), so assert the Map shape, not the raw value type.
       type _04 = Expect<DataOnly<Deep>['bag']['index'] extends Map<string, any> ? true : false>;
       `,
-      3723
+      3611
     );
   });
 });

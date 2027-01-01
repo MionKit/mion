@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // =========================================================================
@@ -47,6 +48,28 @@ getRunTypeId<AB_eq>();
 	}
 	if ids[0] != ids[1] {
 		t.Fatalf("A&B (%q) must share id with the flat equivalent (%q)", ids[0], ids[1])
+	}
+}
+
+// Objects that disagree on a literal keep the key as `never`, also when one of them is read as another type first.
+func TestTypeID_Intersection_LiteralClash_KeepsTheKey(t *testing.T) {
+	for _, clash := range []string{
+		"{k: 'x'} & {k: 'y'}",
+		"Readonly<{k: 'x'}> & {k: 'y'}",
+		"{[K in 'k']: 'x'} & {k: 'y'; id: `a-${string}`}",
+	} {
+		for _, use := range []string{"getRunTypeId<T>();", "const v = null as unknown as T;\ngetRunTypeId(v);"} {
+			r, holder := resolveInline(t, "import {getRunTypeId} from '@mionjs/run-types';\ntype T = {held: "+clash+"};\n"+use+"\n")
+			nodes := dump(r)
+			held := deref(nodes, deref(nodes, holder.Children[0]).Child)
+			if held.Kind != reflection.KindObjectLiteral || len(held.Children) != 1 {
+				t.Errorf("%s, %s: want an object with the key `k`, got %+v", clash, use, held)
+				continue
+			}
+			if key := deref(nodes, held.Children[0]); key.Name != "k" || deref(nodes, key.Child).Kind != reflection.KindNever {
+				t.Errorf("%s, %s: want `k: never`, got %+v", clash, use, key)
+			}
+		}
 	}
 }
 
