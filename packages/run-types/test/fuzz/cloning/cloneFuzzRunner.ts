@@ -1,4 +1,4 @@
-// Feeds valid mocks, extras mocks (also strict-validated) and junk (robustness only) into each compiled clone.
+// Feeds valid mocks, extras mocks (also strict-validated) and junk (never throws, same verdict) into each compiled clone.
 // A seeded `Math.random` replays a violation from its `seed`; no framework or I/O, so it also runs as a soak
 // (runCloneFuzzBudgeted).
 
@@ -140,9 +140,36 @@ function cloneFuzzOneIteration(target: CloneFuzzTarget, seed: number, out: Clone
     }
   }
 
-  // --- junk pass (type-blind random data; only the robustness check applies) ---
-  const junk = randomJunk(0);
-  push(out, checkCloneRobustness(target, junk, {seed, phase: 'junk'}));
+  // --- junk pass: random data, and the valid value with one nested value gone or swapped ---
+  for (const junk of [randomJunk(0), breakValue(valid)]) {
+    push(out, checkCloneRobustness(target, junk, {seed, phase: 'junk'}));
+  }
+}
+
+/** A copy with one random key or item deleted, cut off or replaced by junk. **/
+function breakValue(valid: unknown): unknown {
+  const value = deepCopyValue(valid);
+  const slots: Array<[Record<string, unknown>, string]> = [];
+  const collect = (node: unknown): void => {
+    if (node === null || typeof node !== 'object') return;
+    if (node instanceof Map || node instanceof Set) {
+      for (const entry of node.values()) collect(entry);
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      slots.push([node as Record<string, unknown>, key]);
+      collect((node as Record<string, unknown>)[key]);
+    }
+  };
+  collect(value);
+  if (slots.length === 0) return randomJunk(0);
+  const [parent, key] = slots[Math.floor(Math.random() * slots.length)];
+  const choice = Math.random();
+  if (choice < 0.3) delete parent[key];
+  else if (choice < 0.4 && Array.isArray(parent)) parent.length = Number(key);
+  else if (choice < 0.5 && Array.isArray(parent)) parent.push(randomJunk(0));
+  else parent[key] = randomJunk(0);
+  return value;
 }
 
 /** The O15/O16/O17 battery over one conforming value. The pre-clone snapshot

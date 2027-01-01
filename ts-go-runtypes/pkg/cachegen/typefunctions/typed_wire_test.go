@@ -469,7 +469,7 @@ func TestTypedWire_TupleShapesStayTyped(t *testing.T) {
 			"(v:[T_stup[0]|null,(T_stup[1]|null)?,...(T_stup[2]|null)[]]):[W_stup[0]|null,W_stup[1]|null,(W_stup[2][number]|null)[]]{",
 			"(v.slice(2) as (T_dat|null)[]).map(function(e0:T_dat|null)",
 		}},
-		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v:T_ptup):T_ptup{return v.slice() as T_ptup}"}},
+		{"ruk", RemoveUnknownKeysEmitter{}, plainTuple, []string{"function ruk_ptup(v:T_ptup):T_ptup{return Array.isArray(v)?v.slice() as T_ptup:v}"}},
 	} {
 		t.Run(tc.tag+"/"+tc.rt.ID, func(t *testing.T) {
 			walker := newTypedWireTestWalker(tc.rt, tc.tag, tc.emitter, refs)
@@ -519,7 +519,7 @@ func TestTypedWire_RecordShapesStayTyped(t *testing.T) {
 	}{
 		{"pjs", PrepareForJsonCloneEmitter{}, mixed, []string{"const _r:W_mix={a:v.a.toISOString()};", "_r[k0]=(v[k0] as Date).toISOString()"}, []string{"_r[k0]=v[k0].toISOString()"}},
 		{"pjs", PrepareForJsonCloneEmitter{}, byNumber, []string{"_r[k0 as `${number}`]=(v[k0 as `${number}`] as Date).toISOString()"}, []string{"_r[k0]=v[k0].toISOString()"}},
-		{"ruk", RemoveUnknownKeysEmitter{}, strRec, []string{"function ruk_srec(v:T_srec):T_srec{const _r:T_srec={a:v.a};", "_r[k0]=v[k0]!}"}, []string{"const _r={a:v.a};", "_r[k0]=v[k0]}"}},
+		{"ruk", RemoveUnknownKeysEmitter{}, strRec, []string{"||Object.prototype.toString.call(v)!=='[object Object]')", "return v;const _r:T_srec={a:v.a};", "_r[k0]=v[k0]!}"}, []string{"const _r={a:v.a};", "_r[k0]=v[k0]}"}},
 		{"rjs", RestoreFromJsonCloneEmitter{}, mixed, []string{"const r0:T_mix={a:ctxFn0(v)};", "function(el0:W_dat,k0:string)", "const el0=v[k0]!;r0[k0]=ctxFn1(el0,k0)"}, nil},
 		{"prs", ParseEmitter{strategy: parseStrategyClone}, byNumber, []string{"const r0:T_byn={};", "const el0=v[k0 as `${number}`]!;", "r0[k0 as `${number}`]=d0;"}, []string{"const el0=v[k0];", "r0[k0]=d0;"}},
 	} {

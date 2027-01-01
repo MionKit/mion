@@ -332,14 +332,16 @@ a naive reference interpreter walks the reflected RunType graph and the
 compiled clone must agree with it on every conforming value. Three input
 streams per target: a **valid** mock, an **extras** mutation (the same mock
 decorated with undeclared keys, so the value stays valid while the clone must
-strip every one), and type-blind **junk** for robustness only.
+strip every one), and **junk**: random data, or a valid mock with one key or
+item deleted, cut off or swapped.
 
 - `cloneOracle.ts` — **O15** clone-reference (`deepEqual(clone(v), referenceClone(schema, v))`),
   **O16** clone-isolation (the input still deep-equals its pre-clone snapshot,
   the clone shares no mutable object reference with it, and an object-typed
   root keeps the input root's prototype), **O17** clone-consistency
   (`validate(clone(v))` holds, `clone(clone(v))` is stable, and on the extras
-  stream the `{checkUnknowns: true}` validator accepts `clone(v)`).
+  stream the `{checkUnknowns: true}` validator accepts `clone(v)`; on junk the
+  clone never throws and `validate(clone(v)) === validate(v)`).
 - `referenceClone.ts` — the reference interpreter: mirrors the Go emitter's
   per-kind arms in
   [`remove_unknown_keys.go`](../../../../ts-go-runtypes/pkg/cachegen/typefunctions/remove_unknown_keys.go)

@@ -235,6 +235,8 @@ type safePropEmit struct {
 	presenceGuard *codenode.Node
 	// dropUndefined: a required prop written in the literal, its key dropped when undefined, so later keys keep their place.
 	dropUndefined bool
+	// keptWhen keeps the key of an undefined dropUndefined prop.
+	keptWhen *codenode.Node
 }
 
 func (builder *codeBuilder) ifPresent(prop safePropEmit) {
@@ -331,18 +333,38 @@ func indexedCopyStart(rt *reflection.RunType, props []safePropEmit, ctx *EmitCon
 	if looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
 		return codenode.Code(codenode.Annotation(ctx.AnyType(), false), "=", literal)
 	}
-	return copyStart(literal, rt, ctx)
+	return copyStart(literal, rt, props, ctx)
 }
 
 // copyStart is `:T={…}`.
-func copyStart(literal *codenode.Node, rt *reflection.RunType, ctx *EmitContext) *codenode.Node {
+func copyStart(literal *codenode.Node, rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) *codenode.Node {
 	of := cloneType(rt, ctx)
 	if of == nil {
 		of = ctx.AnyType()
 	} else {
+		if losesRequiredKey(props) {
+			// scriptc refuses to delete a key its type requires (SC1090).
+			of = codenode.GenericType("Partial", of)
+		}
 		literal = inheritedCast(literal, of, rt, ctx)
 	}
 	return codenode.Code(codenode.Annotation(of, false), "=", literal)
+}
+
+// The wire type declares such a key optional already, so only a copy that keeps the key for a present `undefined` counts.
+func losesRequiredKey(props []safePropEmit) bool {
+	return slices.ContainsFunc(props, func(prop safePropEmit) bool { return prop.keptWhen != nil })
+}
+
+// wholeCopy casts a copy declared Partial back to its type, where its reader is typed.
+func wholeCopy(result *codenode.Accessor, rt *reflection.RunType, props []safePropEmit, ctx *EmitContext) *codenode.Accessor {
+	if !losesRequiredKey(props) || ctx.IsRoot() && ctx.walker.useLooseInner() {
+		return result
+	}
+	if of := cloneType(rt, ctx); of != nil {
+		return result.As(of, 0)
+	}
+	return result
 }
 
 // inheritedCast casts the literal where it can not be `of`. Its local still names the type: scriptc refuses a later
@@ -521,7 +543,7 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx 
 		}
 		clone.add("const ", result, codenode.Annotation(typeAny, false), "=", requiredPropLiteral(dynamic), ";")
 	} else {
-		clone.add("const ", result, copyStart(requiredPropLiteral(props), rt, ctx), ";")
+		clone.add("const ", result, copyStart(requiredPropLiteral(props), rt, props, ctx), ";")
 	}
 	for _, p := range props {
 		if !p.optional {
@@ -530,14 +552,23 @@ func buildSafeObjectCloneCode(rt *reflection.RunType, props []safePropEmit, ctx 
 		clone.ifPresent(p)
 		clone.add(result.Member(p.name, p.isSafeName), "=", p.code.Node, ";")
 	}
-	for _, p := range props {
-		if p.dropUndefined {
-			key := result.Member(p.name, p.isSafeName)
-			clone.add("if(", key, "===undefined)delete ", key, ";")
-		}
-	}
-	clone.add("return ", result, ";")
+	clone.dropUndefinedKeys(result, props)
+	clone.add("return ", wholeCopy(result, rt, props, ctx), ";")
 	return clone.done(CodeRB)
+}
+
+func (builder *codeBuilder) dropUndefinedKeys(result *codenode.Accessor, props []safePropEmit) {
+	for _, p := range props {
+		if !p.dropUndefined {
+			continue
+		}
+		key := result.Member(p.name, p.isSafeName)
+		isUndefined := codenode.Code(key, "===undefined")
+		if p.keptWhen != nil && isInheritedPropertyName(p.name) {
+			isUndefined = nil
+		}
+		builder.add("if(", allOf(isUndefined, codenode.Not(p.keptWhen)), ")delete ", key, ";")
+	}
 }
 
 // keyedWriteReorders reports whether rt's keyed compact wire writes an optional member after a required one declared

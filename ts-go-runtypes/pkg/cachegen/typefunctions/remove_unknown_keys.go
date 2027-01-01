@@ -10,6 +10,9 @@ import (
 // class copy keeps the prototype but never runs the constructor, so `#private` fields refuse (unknown-keys-private-fields). A symbol-keyed
 // property refuses (unknown-keys-symbol-key): the code cannot name the symbol, and copying every own symbol would keep undeclared
 // ones; a `[k: symbol]: V` signature declares them all. `overrideRemoveUnknownKeys<T>()` is the escape hatch.
+// A value of another kind is handed back as it is, so it never throws and validate answers the same before and after.
+// Not promised: a key no signature takes is dropped as unknown, a value that contains itself overflows as in validate,
+// and a getter of a class is left to the prototype, so a plain object loses its own key of that name.
 // No key-count gate: on V8, `Object.keys(x).length === N` costs more than the rebuild (1.6x slower).
 type RemoveUnknownKeysEmitter struct {
 	shared sharedValuesMode
@@ -85,17 +88,17 @@ func (emitter RemoveUnknownKeysEmitter) EmitVisitor(rt *reflection.RunType, ctx 
 			return emitter.emitNativeIterable(rt, ctx, v)
 		case reflection.SubKindDate:
 			// Dates are mutable (setTime & friends), so always re-wrap.
-			return expr("new Date(", ctx.methodOwner(v, typeDate), ".getTime())")
+			return copyIf(instanceOf(v, "Date"), expr("new Date(", ctx.methodOwner(v, typeDate), ".getTime())"), v, ctx)
 		case reflection.SubKindUrl:
 			// Mutable (every component has a setter), so always re-wrap.
-			return expr("new URL(", v, ".href)")
+			return copyIf(instanceOf(v, "URL"), expr("new URL(", v, ".href)"), v, ctx)
 		case reflection.SubKindNonSerializable:
 			code, _ := emitter.shareValue(rt, ctx)
 			return code
 		}
 		if info, ok := reflection.TemporalInfoBySubKind(rt.SubKind); ok {
 			// Immutable, but still a fresh instance: `clone(x).field !== x.field` must hold for every object-typed field.
-			return expr("globalThis."+info.Builtin+".from(", v, ")")
+			return copyIf(instanceOf(v, info.Builtin), expr("globalThis."+info.Builtin+".from(", v, ")"), v, ctx)
 		}
 		return RTCode{Type: CodeS}
 
@@ -309,6 +312,10 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			return RTCode{Type: CodeNS}
 		}
 		shared.code = code
+		if !resolved.Optional && isNoopForValidate(resolved.Child, ctx) {
+			// validate refuses the missing key but takes `undefined`.
+			shared.dropUndefined, shared.keptWhen = true, namedPropertyInTest(resolved.Name, v)
+		}
 		props = append(props, shared)
 	}
 
@@ -322,11 +329,11 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 			typeRT = nil
 		}
 		// A key matching no signature is dropped: sharing it would break clone(x) !== x.
-		return emitter.buildIndexObject(typeRT, v, start, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx)
+		return handBackOthers(rt, v, emitter.buildIndexObject(typeRT, v, start, props, collectSiblingNamedKeys(rt, ctx), indexSigs, ctx), ctx)
 	}
 	if len(props) == 0 {
 		// The exact shape is `{}` whatever v holds.
-		return RTCode{Node: textNode("return{}"), Type: CodeRB}
+		return handBackOthers(rt, v, RTCode{Node: textNode("return{}"), Type: CodeRB}, ctx)
 	}
 	cloneRT := rt
 	if hasOmittedProp {
@@ -336,9 +343,56 @@ func (emitter RemoveUnknownKeysEmitter) emitObject(rt *reflection.RunType, ctx *
 	clone := buildSafeObjectCloneCode(cloneRT, props, ctx)
 	if clone.Type == CodeRB {
 		// The mixed-optionality accumulator already returns.
-		return clone
+		return handBackOthers(rt, v, clone, ctx)
 	}
-	return wrapped("return ", clone, "", CodeRB)
+	return handBackOthers(rt, v, wrapped("return ", clone, "", CodeRB), ctx)
+}
+
+// copyIf hands v back when it is not of the kind copied. A union arm runs behind its own guard.
+func copyIf(ofKind *codenode.Node, copied RTCode, v *codenode.Accessor, ctx *EmitContext) RTCode {
+	if ctx.ParentIsUnion() {
+		return copied
+	}
+	return expr(codenode.Group(ofKind, "?", copied.Node, ":", v))
+}
+
+// handBackOthers returns what validate refuses by kind before a copy makes an object of it.
+func handBackOthers(rt *reflection.RunType, v *codenode.Accessor, body RTCode, ctx *EmitContext) RTCode {
+	if body.Type == CodeNS || ctx.ParentIsUnion() {
+		return body
+	}
+	other := codenode.Code("typeof ", v, "!=='object'||", v, "===null")
+	if copyNeedsBrandGuard(rt, ctx) {
+		other = codenode.Code(other, "||Object.prototype.toString.call(", v, ")!=='[object Object]'")
+	}
+	var guarded codeBuilder
+	guarded.add("if(", other, ")return ", v, ";", body.Node)
+	return guarded.done(CodeRB)
+}
+
+// copyNeedsBrandGuard is objectNeedsBrandGuard read from the members emitObjectValidate checks.
+func copyNeedsBrandGuard(rt *reflection.RunType, ctx *EmitContext) bool {
+	contributes, allOptional, hasIndexSig, arrayProof := false, true, false, false
+	for _, child := range rt.Children {
+		member := ctx.ResolveRef(child)
+		if member == nil || member.IsStatic || isMethodMember(member.Kind) || reflection.IsUnsafePropertyName(member.Name) {
+			continue
+		}
+		if member.Kind == reflection.KindIndexSignature {
+			hasIndexSig = true
+			continue
+		}
+		value := ctx.ResolveRef(member.Child)
+		if value == nil || isStrippedUnionMember(value, ctx) || member.Optional && isNoopForValidate(value, ctx) {
+			continue
+		}
+		contributes = true
+		if !member.Optional {
+			allOptional = false
+			arrayProof = arrayProof || !arrayCarriesName(member.Name)
+		}
+	}
+	return objectNeedsBrandGuard(contributes, allOptional, hasIndexSig, arrayProof)
 }
 
 // buildIndexObject assigns declared props after the index loop so they win any clash.
@@ -403,6 +457,10 @@ func (emitter RemoveUnknownKeysEmitter) buildIndexObject(typeRT *reflection.RunT
 			v, ",", symbolKey, "))", result.Index(symbolKey), "=", symbolValue.Node, "}")
 	}
 	writePropAssignmentsCode(&builder, result, props, requiredFirst)
+	builder.dropUndefinedKeys(result, props)
+	if requiredFirst {
+		result = wholeCopy(result, typeRT, props, ctx)
+	}
 	builder.add("return ", result)
 	return builder.done(CodeRB)
 }
@@ -420,7 +478,7 @@ func (emitter RemoveUnknownKeysEmitter) elementCode(child *reflection.RunType, a
 // emitArray always returns a fresh array, even when elements clone to themselves: arrays are mutable.
 func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if rt.Child == nil {
-		return expr(v, ".slice()")
+		return copyIf(isArray(v), expr(v, ".slice()"), v, ctx)
 	}
 	item := ctx.element("e", nil)
 	elem, ok := emitter.elementCode(rt.Child, item, "array elements", ctx)
@@ -428,9 +486,9 @@ func (emitter RemoveUnknownKeysEmitter) emitArray(rt *reflection.RunType, ctx *E
 		return RTCode{Type: CodeNS}
 	}
 	if isIdentityOf(ctx, elem, item) {
-		return expr(v, ".slice()")
+		return copyIf(isArray(v), expr(v, ".slice()"), v, ctx)
 	}
-	return expr(v, ".map(", itemFunction(item, nil, nil, elem.Node, ctx), ")")
+	return copyIf(isArray(v), expr(v, ".map(", itemFunction(item, nil, nil, elem.Node, ctx), ")"), v, ctx)
 }
 
 // itemFunction needs result in a spread `.map`: TS would infer an array there, not a tuple.
@@ -448,7 +506,7 @@ func itemFunction(item *codenode.Accessor, of, result *codenode.TSType, elem *co
 // emitTuple always returns a fresh array; optional slots keep `undefined`, no JSON `null` placeholder.
 func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if len(rt.Children) == 0 {
-		return asTypeOfCode(rt, expr(v, ".slice()"), ctx)
+		return copyIf(isArray(v), asTypeOfCode(rt, expr(v, ".slice()"), ctx), v, ctx)
 	}
 	var parts []RTCode
 	anyTransform := false
@@ -505,23 +563,28 @@ func (emitter RemoveUnknownKeysEmitter) emitTuple(rt *reflection.RunType, ctx *E
 		parts = append(parts, elem)
 	}
 	if !anyTransform {
-		return asTypeOfCode(rt, expr(v, ".slice()"), ctx)
+		return copyIf(isArray(v), asTypeOfCode(rt, expr(v, ".slice()"), ctx), v, ctx)
 	}
 	if len(parts) == 0 {
-		return asTypeOfCode(rt, expr(v, ".slice()"), ctx)
+		return copyIf(isArray(v), asTypeOfCode(rt, expr(v, ".slice()"), ctx), v, ctx)
 	}
 	literal := wrapped("[", commaCodes(parts), "]", CodeE)
+	ofKind := isArray(v)
+	if lengthFails := tuple.LengthFails(v); lengthFails != nil {
+		// The literal would cut a tuple that is too long.
+		ofKind = allOf(ofKind, codenode.Not(lengthFails))
+	}
 	if hasOptional {
 		// The literal has N slots, turning `[4n]` into `[4n, undefined]`: absent trailing optionals must stay absent.
 		// A rest only fills once every optional is present, so the input length still bounds the copy.
-		return asTypeOfCode(rt, expr(literal.Node, ".slice(0,", v, ".length)"), ctx)
+		return copyIf(ofKind, asTypeOfCode(rt, expr(literal.Node, ".slice(0,", v, ".length)"), ctx), v, ctx)
 	}
 	if !ctx.IsRoot() {
 		// TS reads a literal with no contextual type as an array, and refuses a loose `any` in a `never` member.
 		// The root returns `any`, so it needs no cast, and scriptc refuses a cast to a rest tuple.
-		return asTypeOfCode(rt, literal, ctx)
+		literal = asTypeOfCode(rt, literal, ctx)
 	}
-	return literal
+	return copyIf(ofKind, literal, v, ctx)
 }
 
 // emitUnion refuses object members (unknown-keys-object-union): with no arm discrimination it could keep unknown keys.
@@ -627,10 +690,13 @@ func (emitter RemoveUnknownKeysEmitter) emitNativeIterable(rt *reflection.RunTyp
 		entryParts = append(entryParts, part)
 	}
 	if !anyTransform || len(entryParts) == 0 {
-		return expr("new "+ctor+"(", v, ")")
+		return copyIf(instanceOf(v, ctor), expr("new "+ctor+"(", v, ")"), v, ctx)
 	}
 	result := ctx.element("_c", v)
 	var builder codeBuilder
+	if !ctx.ParentIsUnion() {
+		builder.add("if(", codenode.Not(instanceOf(v, ctor)), ")return ", v, ";")
+	}
 	builder.add("const ", result, "=new "+ctor, codenode.TypeArguments(typeArgs...), "();")
 	write := ".add("
 	if isMap {

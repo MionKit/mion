@@ -2,8 +2,8 @@
 //
 // Same philosophy as value/fuzzOracle.ts: every check derives from a property
 // the library must uphold, never from a hand-written expected output. The
-// clone contract is checked over CONFORMING values only (`validate(v)` true —
-// the mock stream and the extras stream are both valid by construction):
+// strong oracles run over CONFORMING values only (`validate(v)` true — the
+// mock stream and the extras stream are both valid by construction):
 //
 //   STRONG (metamorphic, model-based)
 //     O15 clone-reference   deepEqual(clone(v), referenceClone(schema, v)) —
@@ -17,10 +17,8 @@
 //                           deep-equals clone(v), and (extras stream) the
 //                           strict validator accepts clone(v)
 //
-//   ROBUSTNESS (junk stream)
-//     clone's contract does NOT cover non-conforming input — it may return
-//     garbage or throw. The only hard requirement checked is that a throw is
-//     a real Error (no non-Error throws); hangs are the suite timeout's job.
+//   ROBUSTNESS (junk stream, conforming or not)
+//     clone never throws, and validate(clone(v)) === validate(v).
 //
 // Pure module: no vitest imports, so the runner also works as a standalone
 // soak. `deepEqual` is implemented locally (Node's isDeepStrictEqual treats
@@ -179,25 +177,20 @@ export function checkCloneConsistency(
   return null;
 }
 
-/** Robustness (junk stream, deliberately minimal): clone's contract covers
- *  conforming values only, so on junk that FAILS validate it may return
- *  anything or throw — the only violation recorded is a non-Error throw.
- *  Conforming junk is skipped (the valid stream owns that ground); a hang
- *  is caught by the suite timeout, not here. **/
+/** O17 on any value: clone never throws, and validate answers the same before and after it. **/
 export function checkCloneRobustness(target: CloneFuzzTarget, junk: unknown, ctx: CloneCheckCtx): CloneViolation | null {
+  let before: boolean;
   try {
-    if (target.validate(junk) === true) return null;
+    before = target.validate(junk);
   } catch {
     return null; // validate totality is the value fuzzer's O3, not re-checked here
   }
   try {
-    target.clone(junk);
+    if (target.validate(target.clone(junk)) === before) return null;
+    return violation('O17', target, ctx, `validate said ${before} before the clone and ${!before} after it`, junk);
   } catch (err) {
-    if (!(err instanceof Error)) {
-      return violation('O17', target, ctx, `clone threw a NON-Error on junk input: ${String(err)}`, junk);
-    }
+    return violation('O17', target, ctx, `clone threw on junk input: ${errMsg(err)}`, junk);
   }
-  return null;
 }
 
 // ─────────────────────────── deep equality ───────────────────────────

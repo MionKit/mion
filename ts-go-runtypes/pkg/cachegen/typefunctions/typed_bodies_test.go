@@ -87,13 +87,13 @@ func TestValidateLoops_RunOnlyWhenAnEntryCanFail(t *testing.T) {
 	})
 }
 
-func TestRemoveUnknownKeysLoops_NameAnUnreadVariableWithAnUnderscore(t *testing.T) {
-	empty, kept := objectOf("o1"), objectOf("o2", &reflection.RunType{Kind: reflection.KindPropertySignature, Name: "a", IsSafeName: true, Child: &reflection.RunType{ID: "s1", Kind: reflection.KindString}})
+func TestRemoveUnknownKeysLoops_ReadEachEntry(t *testing.T) {
+	empty := objectOf("o1")
 	expectTypedBodies(t, []typedBodyRow{
-		{"unread Set", collectionOf("e1", reflection.SubKindSet, empty), "removeUnknownKeys", "for(const _e0 of v)", "for(const e0 of v)"},
-		{"read Set", collectionOf("e2", reflection.SubKindSet, kept), "removeUnknownKeys", "for(const e0 of v)", "for(const e0 of v)"},
-		{"unread Map", collectionOf("m1", reflection.SubKindMap, empty, empty), "removeUnknownKeys", "for(const _e0 of v)", "for(const e0 of v)"},
-		{"Map read by its value", collectionOf("m2", reflection.SubKindMap, empty, kept), "removeUnknownKeys", "for(const e0 of v)", "for(const e0 of v)"},
+		sameBody("Set", collectionOf("e1", reflection.SubKindSet, empty), "removeUnknownKeys", "if(!(v instanceof Set))return v;"),
+		sameBody("Set", collectionOf("e1", reflection.SubKindSet, empty), "removeUnknownKeys", "for(const e0 of v)"),
+		sameBody("Map", collectionOf("m1", reflection.SubKindMap, empty, empty), "removeUnknownKeys", "if(!(v instanceof Map))return v;"),
+		sameBody("Map", collectionOf("m1", reflection.SubKindMap, empty, empty), "removeUnknownKeys", "for(const e0 of v)"),
 	})
 }
 
@@ -301,7 +301,7 @@ func TestUnknownKeysCopies_WriteTheirAny(t *testing.T) {
 		{Kind: reflection.KindProperty, Name: "opt", IsSafeName: true, Optional: true, Child: str}}}
 	expectTypedBodies(t, []typedBodyRow{
 		{"array item", &reflection.RunType{ID: "a1", Kind: reflection.KindArray, Child: date}, "removeUnknownKeys",
-			"v.map(function(e0:any){return new Date(", "v.map(function(e0){return new Date("},
+			"v.map(function(e0:any){return (e0 instanceof Date?new Date(", "v.map(function(e0){return (e0 instanceof Date?new Date("},
 		{"rest item", tuple, "removeUnknownKeys", "...(v.slice(0) as T_d1[]).map(function(e0:T_d1):T_d1{return ", "...v.slice(0).map(function(e0){return "},
 		{"copy with a shared method", objectOf("o1", optional, method), "removeUnknownKeys", "const _r:any={", "const _r={"},
 		{"copy of its own type", objectOf("o2", optional), "removeUnknownKeys", "const _r:T_o2={", "const _r={"},

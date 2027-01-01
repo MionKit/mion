@@ -103,10 +103,13 @@ func TestSharedHelpers_WriteTheirTypeInTypedOutputOnly(t *testing.T) {
 			return nullOrItsWire(v, expr("f(", v, ")"), named, ctx).Node
 		}, "v===null?null:f(v)", "(v===null?null:f(v)) as W_o1|null"},
 		{"copyStart, inherited name", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
-			return copyStart(textNode("{a:1}"), inherited, ctx)
+			return copyStart(textNode("{a:1}"), inherited, nil, ctx)
 		}, "={a:1}", ":T_i1={a:1} as unknown as T_i1"},
+		{"copyStart, a required key it may lose", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
+			return copyStart(textNode("{a:1}"), named, []safePropEmit{{name: "a", keptWhen: textNode("x")}}, ctx)
+		}, "={a:1}", ":Partial<T_o1>={a:1}"},
 		{"copyStart", nil, func(ctx *EmitContext, _ *codenode.Accessor) *codenode.Node {
-			return copyStart(textNode("{a:1}"), named, ctx)
+			return copyStart(textNode("{a:1}"), named, nil, ctx)
 		}, "={a:1}", ":T_o1={a:1}"},
 	}
 	for _, row := range rows {
