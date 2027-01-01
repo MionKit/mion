@@ -89,7 +89,7 @@ getRunTypeId<{a: number; b: string}>();
 	}
 }
 
-// An override is filed and looked up by the type mion reads the written one as.
+// Overrides are keyed by the type as read, not as written.
 func TestOverride_ReachesATypeReadAsAnother(t *testing.T) {
 	header := "import {getRunTypeId, overrideValidate} from '@mionjs/run-types';\ntype Id = `id-${string}` & {readonly __brand: 'Id'};\n"
 	for typeText, twin := range map[string]string{"Partial<Id>": "Id", "`x-${Id}`": "`x-id-${string}`"} {

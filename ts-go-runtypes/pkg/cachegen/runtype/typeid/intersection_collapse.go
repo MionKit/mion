@@ -296,8 +296,7 @@ func IsBuiltinClassMember(typeChecker *checker.Checker, member *checker.Type) bo
 	return builtinClassNamesID[className]
 }
 
-// textBase is the text both collapse passes keep for templates and case types, nil when there is none.
-// A node holds one pattern: two templates are plain text, since keeping one would depend on the written order.
+// textBase is plain text for two templates: a node holds one pattern, and picking one would follow the written order.
 func textBase(typeChecker *checker.Checker, members []*checker.Type) *checker.Type {
 	var base *checker.Type
 	templates := 0
@@ -316,7 +315,7 @@ func textBase(typeChecker *checker.Checker, members []*checker.Type) *checker.Ty
 	return base
 }
 
-// PrimaryMember is the primitive, literal or text an intersection narrows, nil when its members are all objects.
+// PrimaryMember is the literal, primitive or text an intersection narrows, nil without one.
 func PrimaryMember(typeChecker *checker.Checker, members []*checker.Type) *checker.Type {
 	var primitive *checker.Type
 	for _, member := range members {
@@ -333,7 +332,6 @@ func PrimaryMember(typeChecker *checker.Checker, members []*checker.Type) *check
 	return textBase(typeChecker, members)
 }
 
-// brandedPrimitive is the primitive under a brand, nil for any other type.
 func brandedPrimitive(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
 	if tsType.Flags()&checker.TypeFlagsIntersection == 0 {
 		return nil
@@ -341,8 +339,7 @@ func brandedPrimitive(typeChecker *checker.Checker, tsType *checker.Type) *check
 	return PrimaryMember(typeChecker, tsType.AsUnionOrIntersectionType().Types())
 }
 
-// Readable is the type both walks read tsType as: a template or a case type without the brands inside it,
-// the source of a mapped type over a branded primitive, and tsType itself for the rest.
+// Readable is the type both walks read tsType as: `x-${Id}` without the brand of `Id`, `Partial<Id>` as `Id`.
 func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
 	switch flags := tsType.Flags(); {
 	case flags&checker.TypeFlagsTemplateLiteral != 0:
@@ -365,8 +362,7 @@ func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type 
 	return tsType
 }
 
-// IndexKey is the type both walks read the key of an index signature as. Branded literals alone in a template would make
-// it one text, which no key rule is: each stays open, `x-${'red' & Brand}` as `x-${string}`.
+// IndexKey is the index key both walks read: no key rule is a single text, so `x-${'red' & Brand}` is `x-${string}`.
 func IndexKey(typeChecker *checker.Checker, keyType *checker.Type) *checker.Type {
 	if !isLiteralFlags(unbranded(typeChecker, keyType).Flags()) {
 		return keyType
@@ -384,7 +380,6 @@ func IndexKey(typeChecker *checker.Checker, keyType *checker.Type) *checker.Type
 
 type typeReader func(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type
 
-// readEach reads every type, and reports whether one changed.
 func readEach(typeChecker *checker.Checker, types []*checker.Type, read typeReader) ([]*checker.Type, bool) {
 	out := make([]*checker.Type, len(types))
 	for i, tsType := range types {
@@ -402,11 +397,11 @@ func unbranded(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type
 	return readable
 }
 
-// mappedSource gives `Partial<Id>` back as `Id`: TypeScript does it for a plain primitive, and maps a branded one to its methods.
-// Only where the source fits the mapped type: `{[K in keyof T]: boolean}` stays the object it is.
+// mappedSource reads `Partial<Id>` as `Id`: TypeScript keeps a plain primitive, but maps a branded one to its methods.
+// Only where the source fits the mapped type: `{[K in keyof T]: boolean}` stays an object.
 func mappedSource(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
 	source := Readable(typeChecker, checkerModifiersType(typeChecker, tsType))
-	// The form as written: TypeScript keeps a primitive only when the keys are `keyof T` of a type parameter.
+	// TypeScript keeps a primitive only when the written keys are `keyof T` of a type parameter.
 	written := tsType.Target()
 	if written == nil || brandedPrimitive(typeChecker, source) == nil || checkerHomomorphicVariable(typeChecker, written) == nil {
 		return tsType

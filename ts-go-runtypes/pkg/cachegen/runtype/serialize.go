@@ -502,7 +502,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	}
 	if readable := typeid.Readable(cache.typeChecker, tsType); readable != tsType {
 		id := cache.assignID(readable)
-		// The files that declare the type as written: an edit there can change what it is read as.
+		// An edit to the files of the type as written can change what it is read as.
 		cache.recordDeclFiles(id, tsType)
 		return id
 	}
