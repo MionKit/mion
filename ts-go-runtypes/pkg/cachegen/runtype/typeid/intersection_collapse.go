@@ -31,7 +31,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		case memberFlags&checker.TypeFlagsAny != 0,
 			memberFlags&checker.TypeFlagsUnknown != 0:
 			// identity under &
-		case isLiteralFlags(memberFlags):
+		case IsLiteralFlags(memberFlags):
 			if literalMember == nil {
 				literalMember = member
 				continue
@@ -59,7 +59,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 	}
 
 	if literalMember != nil && primitiveMember != nil {
-		if !literalExtendsPrimitiveFlags(literalMember.Flags(), primitiveMember.Flags()) {
+		if !LiteralExtendsPrimitiveFlags(literalMember.Flags(), primitiveMember.Flags()) {
 			return strconv.Itoa(int(reflection.KindNever))
 		}
 	}
@@ -345,7 +345,7 @@ func textBase(typeChecker *checker.Checker, members []*checker.Type) *checker.Ty
 func PrimaryMember(typeChecker *checker.Checker, members []*checker.Type) *checker.Type {
 	var primitive *checker.Type
 	for _, member := range members {
-		if isLiteralFlags(member.Flags()) {
+		if IsLiteralFlags(member.Flags()) {
 			return member
 		}
 		if primitive == nil && isPrimitiveBaseFlags(member.Flags()) {
@@ -394,7 +394,7 @@ func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type 
 func IndexKey(typeChecker *checker.Checker, keyType *checker.Type) *checker.Type {
 	stringType := typeChecker.GetStringType()
 	switch flags := keyType.Flags(); {
-	case !isLiteralFlags(unbranded(typeChecker, keyType).Flags()):
+	case !IsLiteralFlags(unbranded(typeChecker, keyType).Flags()):
 		return keyType
 	case flags&checker.TypeFlagsIntersection != 0:
 		members, _ := readEach(typeChecker, keyType.AsUnionOrIntersectionType().Types(), IndexKey)
@@ -447,8 +447,8 @@ func mappedSource(typeChecker *checker.Checker, tsType *checker.Type) *checker.T
 	return source
 }
 
-// isLiteralFlags counts an enum member without a value: TypeFlagsEnum is never the whole enum.
-func isLiteralFlags(flags checker.TypeFlags) bool {
+// IsLiteralFlags counts an enum member without a value: TypeFlagsEnum is never the whole enum.
+func IsLiteralFlags(flags checker.TypeFlags) bool {
 	return flags&checker.TypeFlagsEnum != 0 ||
 		flags&checker.TypeFlagsStringLiteral != 0 ||
 		flags&checker.TypeFlagsNumberLiteral != 0 ||
@@ -457,7 +457,7 @@ func isLiteralFlags(flags checker.TypeFlags) bool {
 }
 
 func isPrimitiveBaseFlags(flags checker.TypeFlags) bool {
-	if isLiteralFlags(flags) {
+	if IsLiteralFlags(flags) {
 		return false
 	}
 	return flags&checker.TypeFlagsString != 0 ||
@@ -473,7 +473,7 @@ func samePrimitiveBaseFlags(a, b checker.TypeFlags) bool {
 	return (a & mask) == (b & mask)
 }
 
-func literalExtendsPrimitiveFlags(literal, primitive checker.TypeFlags) bool {
+func LiteralExtendsPrimitiveFlags(literal, primitive checker.TypeFlags) bool {
 	switch {
 	case literal&checker.TypeFlagsStringLiteral != 0:
 		return primitive&checker.TypeFlagsString != 0

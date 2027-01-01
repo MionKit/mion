@@ -38,7 +38,7 @@ func SplitMetadata(typeChecker *checker.Checker, members []*checker.Type) (kept,
 // isMetadataBase reports a member every other object member of its intersection is metadata of.
 func isMetadataBase(typeChecker *checker.Checker, member *checker.Type) bool {
 	flags := member.Flags()
-	return isLiteralFlags(flags) || isPrimitiveBaseFlags(flags) || IsBuiltinClassMember(typeChecker, member) ||
+	return IsLiteralFlags(flags) || isPrimitiveBaseFlags(flags) || IsBuiltinClassMember(typeChecker, member) ||
 		checker.Checker_isArrayOrTupleType(typeChecker, member)
 }
 

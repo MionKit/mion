@@ -1290,11 +1290,11 @@ func (cache *Cache) projectEnum(tsType *checker.Type, node *reflection.RunType) 
 	members := typeid.EnumMembers(cache.typeChecker, tsType)
 	node.EnumVal = make(map[string]any, len(members))
 	node.Values = make([]any, 0, len(members))
+	if slices.ContainsFunc(members, typeid.EnumMember.IsRefused) {
+		node.RefusedEnum = typeid.EnumKey(tsType, members)
+	}
 	allString, allNumber := true, true
 	for _, member := range members {
-		if member.IsRefused() {
-			node.RefusedEnum = typeid.EnumKey(tsType, members)
-		}
 		if member.Value == nil {
 			continue
 		}
@@ -1327,16 +1327,19 @@ func (cache *Cache) RefusedEnumMembers() map[string][]typeid.EnumMember {
 	refused := map[string][]typeid.EnumMember{}
 	collect := func(computer *typeid.Computer) {
 		for key, members := range computer.RefusedMembers() {
-			for _, member := range members {
-				if !slices.ContainsFunc(refused[key], func(known typeid.EnumMember) bool { return known.Declaration == member.Declaration }) {
-					refused[key] = append(refused[key], member)
-				}
-			}
+			refused[key] = append(refused[key], members...)
 		}
 	}
 	collect(cache.idComputer)
 	for _, computer := range cache.foreignComputers {
 		collect(computer)
+	}
+	// The computers come in no fixed order, and the message lists each place.
+	for _, members := range refused {
+		slices.SortFunc(members, func(left, right typeid.EnumMember) int {
+			leftFile, rightFile := ast.GetSourceFileOfNode(left.Declaration).FileName(), ast.GetSourceFileOfNode(right.Declaration).FileName()
+			return cmp.Or(cmp.Compare(leftFile, rightFile), left.Declaration.Pos()-right.Declaration.Pos())
+		})
 	}
 	return refused
 }

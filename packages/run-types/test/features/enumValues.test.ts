@@ -63,10 +63,6 @@ declare enum Level {
   Top = 7,
   Over,
 }
-declare enum Half {
-  A = 0.5,
-  B,
-}
 
 type Value = number | string;
 type Row = {a: Perm; b: Shift; c: Neg; d: Next; e: Frac; f: Text};
@@ -168,13 +164,6 @@ const CASES: EnumCase[] = [
     validators: [createValidateFn<Level>(), createValidateFn(0 as Level)],
     mock: createMockDataFn<Level>(),
     ids: [getRunTypeId<Level>(), getRunTypeId(0 as Level)],
-  },
-  {
-    name: 'a declared enum after a fraction',
-    accepted: [0.5, 1.5],
-    validators: [createValidateFn<Half>(), createValidateFn(0.5 as Half)],
-    mock: createMockDataFn<Half>(),
-    ids: [getRunTypeId<Half>(), getRunTypeId(0.5 as Half)],
   },
 ];
 

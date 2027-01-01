@@ -3,7 +3,7 @@ type: fix
 spec: guidelines
 size: complex
 final-size: complex
-status: ready
+status: done
 created: 2026-12-27
 ---
 
@@ -12,6 +12,8 @@ created: 2026-12-27
 ## Size
 
 `complex`: a new build error, which can stop a build that passes today. The code around it is small.
+
+Final size: `complex`, as sized.
 
 ## Order
 
@@ -67,7 +69,7 @@ details.
 
 ## Limits
 
-Such an enum cannot be used until its member has a plain value.
+Such an enum cannot be used whole until its member has a plain value. `Exclude<Size, Size.Word>` builds.
 
 ## Docs
 
@@ -105,10 +107,10 @@ The plan, plus:
 - A dev server runs a file again when a const that an enum value is read from changes in another file.
 - The message names the way out for an enum of a package: `Exclude<Size, Size.Word>`.
 - With the error lowered to a warning, a function accepts only the members with a known value.
-- No cache version change: every type whose function changed has a new id.
+- No cache version change: every type whose function changed has a new id. One exception changes no check: an enum
+  declared in two files can list its values in another order, which only a mock with `enumIndex` shows.
+- Two enums of the same name and values share one type, so the error points to both declarations.
+- `string & {of: Level.Low}` is a brand, as `string & {of: 0}` is.
 
-Left as it was: `string & {of: Level.Low}` is refused as an object joined with a primitive, while `{of: Size.One}` is a
-brand.
-
-Speed, 50 enums of 200 members, one scan, before and after: known values 51 to 59 ms and 50 to 60 ms, `declare enum`
-67 to 73 ms and 36 to 47 ms. Same for both in a union with `null`.
+Speed, 50 enums of 200 members, one scan, before and after: known values 51 to 59 ms and 53 to 55 ms, `declare enum`
+68 to 73 ms and 46 to 47 ms. In a union with `null`: 88 to 93 ms and 88 to 99 ms, 40 to 48 ms and 42 to 48 ms.

@@ -97,14 +97,15 @@ func addEnumValueFiles(into map[string]struct{}, typeChecker *checker.Checker, e
 		if !ast.IsIdentifier(node) {
 			return node.ForEachChild(followValue)
 		}
-		symbol := typeChecker.GetSymbolAtLocation(node)
-		if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias != 0 {
-			symbol = typeChecker.GetAliasedSymbol(symbol)
-		}
-		if symbol != nil && !followed[symbol] {
+		// Import by import: an edit to a file that only passes the const on can change the value too.
+		for symbol := typeChecker.GetSymbolAtLocation(node); symbol != nil && !followed[symbol]; {
 			followed[symbol] = true
 			addSymbolFiles(into, symbol)
-			followDeclarations(symbol)
+			if symbol.Flags&ast.SymbolFlagsAlias == 0 {
+				followDeclarations(symbol)
+				break
+			}
+			symbol = checker.Checker_getImmediateAliasedSymbol(typeChecker, symbol)
 		}
 		return false
 	}
