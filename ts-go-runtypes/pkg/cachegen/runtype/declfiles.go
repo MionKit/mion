@@ -60,7 +60,7 @@ func (cache *Cache) recordDeclFiles(id string, tsType *checker.Type) {
 // recordNested records the files of the types below a known type: assignID returns before it reads them.
 func (cache *Cache) recordNested(visited []*checker.Type) {
 	cache.recordVisited(visited)
-	// A phantom argument can name a new type each time (`interface X<T> {x: Phantom<X<T[]>>}`): each shape is followed once.
+	// A phantom argument can name a new type each time (`interface X<T> {x: Phantom<X<T[]>>}`): follow each shape once.
 	followed := map[string]bool{}
 	for len(visited) > 0 {
 		related := cache.relatedTypes(visited[0])
@@ -90,7 +90,7 @@ func (cache *Cache) recordVisited(visited []*checker.Type) {
 	}
 }
 
-// relatedTypes returns the types a node refers to and its id does not hold: alias arguments, bases, implemented interfaces.
+// relatedTypes returns the types a node refers to and its id does not hold.
 func (cache *Cache) relatedTypes(tsType *checker.Type) []*checker.Type {
 	var related []*checker.Type
 	if alias := checker.Type_alias(tsType); alias != nil && !isBuilderInternalAlias(alias.Symbol(), cache.markerOpts) {

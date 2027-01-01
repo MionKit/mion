@@ -7,7 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 )
 
-// A dev server keeps one computer per edit, so a list that outlives its call would grow for the whole session.
+// A dev server keeps one computer until the next edit: a list outliving its call would grow with each walk.
 func TestComputeVisited_HandsOverEachTypeOnceAndKeepsNone(t *testing.T) {
 	typeChecker, types := exportedTypes(t, `
 export type Leaf = {k: string};
