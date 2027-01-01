@@ -127,7 +127,7 @@ func (state scanState) silentAnyMemberDiag(memberType *checker.Type, memberSymbo
 	}
 	// marker-temporal-lib-missing: a builtin Temporal name may never mean `any`, intrinsic included.
 	if typeNode != nil && ast.IsTypeReferenceNode(typeNode) {
-		if temporalName, isTemporal := temporalQualifiedName(typeNode); isTemporal && temporalDegradedToAny(memberType) {
+		if temporalName, isTemporal := typeid.WrittenTemporalName(state.scanChecker, typeNode); isTemporal && temporalDegradedToAny(memberType) {
 			return diagnostics.NewWithRelated(diagnostics.CodeTemporalNotLoaded, site, []string{temporalName}, related...), true
 		}
 	}

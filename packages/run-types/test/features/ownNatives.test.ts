@@ -1,9 +1,11 @@
-// The type decides, never its name: an own `Map`, `Set`, `Date` or `RegExp` follows its members in every function.
+// The type decides, never its name: an own type named as a built-in follows its members in every function.
 import {describe, expect, it} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonSchemaFn, createValidateFn, getRunTypeId} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as Own from '../support/ownNatives.ts';
-import {Map as OwnMapClass, Set as OwnSetClass} from '../support/ownNativeClass.ts';
+import type {URL as PackageUrl} from '../support/packageUrl.d.ts';
+import type {Note} from '../support/lib.notes.d.ts';
+import {Chunk, Map as OwnMapClass, Promise as OwnPromiseClass, Set as OwnSetClass} from '../support/ownNativeClass.ts';
 
 type Held = {
   map: Own.Map<string, number>;
@@ -81,5 +83,74 @@ describe('own types named as built-in classes', () => {
     expect(text).not.toContain('date-time');
     expect(JSON.stringify(createJsonSchemaFn<Places>()())).toContain('"val"');
     expect(JSON.stringify(createJsonSchemaFn<Either>()())).toContain('"val"');
+  });
+});
+
+type Named = {
+  promise: Own.Promise<number>;
+  like: Own.PromiseLike;
+  frame: Own.Frame;
+  day: Own.Temporal.PlainDate;
+  page: PackageUrl;
+};
+const named: Named = {promise: {val: 1}, like: {key: 'a'}, frame: {size: 1, label: 'x'}, day: {day: 'mon'}, page: {page: 'home'}};
+
+describe('own types named as a Promise, a buffer, a Temporal type or a URL', () => {
+  it('validate by their members, in both call shapes', () => {
+    const isNamed = createValidateFn<Named>();
+    expect(isNamed(named)).toBe(true);
+    expect(createValidateFn(named)(named)).toBe(true);
+    expect(getRunTypeId(named)).toBe(getRunTypeId<Named>());
+    expect(isNamed({...named, promise: {val: 'x'}})).toBe(false);
+    expect(isNamed({...named, like: {}})).toBe(false);
+    expect(isNamed({...named, frame: {size: 1}})).toBe(false);
+    expect(isNamed({...named, day: {day: 1}})).toBe(false);
+    expect(isNamed({...named, page: {page: 1}})).toBe(false);
+  });
+
+  it('a class too', () => {
+    const promise = new OwnPromiseClass();
+    const chunk = new Chunk();
+    expect(createValidateFn<OwnPromiseClass>()(promise)).toBe(true);
+    expect(createValidateFn(promise)(promise)).toBe(true);
+    expect(createValidateFn<Chunk>()(chunk)).toBe(true);
+    expect(createValidateFn(chunk)(chunk)).toBe(true);
+    expect(createJsonEncoderFn<Chunk>()(chunk)).toBe('{"label":"x","size":1}');
+  });
+
+  it('round-trip as plain objects', () => {
+    const text = createJsonEncoderFn<Named>()(named);
+    expect(text).toBe(
+      '{"promise":{"val":1},"like":{"key":"a"},"frame":{"label":"x","size":1},"day":{"day":"mon"},"page":{"page":"home"}}'
+    );
+    expect(createJsonDecoderFn<Named>()(text!)).toEqual(named);
+  });
+
+  it('mock plain objects', () => {
+    const value = createMockDataFn<Named>()();
+    expect(createValidateFn<Named>()(value)).toBe(true);
+    expect(typeof value.day.day).toBe('string');
+    expect(typeof value.page.page).toBe('string');
+  });
+
+  it('read as objects by the JSON schema', () => {
+    const text = JSON.stringify(createJsonSchemaFn<Named>()());
+    for (const member of ['val', 'key', 'size', 'label', 'day', 'page']) expect(text).toContain(`"${member}":{`);
+    expect(text).not.toContain('"format"');
+  });
+});
+
+class NoteOfGetter implements Note {
+  title = 'a';
+  get text() {
+    return 'b';
+  }
+}
+
+describe('a type of a file named like a TypeScript lib', () => {
+  it('keeps an optional key that is not an own one in JSON', () => {
+    expect(createJsonEncoderFn<Note>()(new NoteOfGetter())).toBe('{"title":"a","text":"b"}');
+    const note: Note = new NoteOfGetter();
+    expect(createJsonEncoderFn(note)(note)).toBe('{"title":"a","text":"b"}');
   });
 });

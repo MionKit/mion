@@ -14,9 +14,9 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/program"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // RefTarget is how one converted declaration is referenced from another's printed output. Only
@@ -526,7 +526,7 @@ func writtenTypeRefDiags(typeChecker *checker.Checker, decl *declaration, curren
 		if len(via) > 0 {
 			reached = " (reached via '" + strings.Join(via, "' > '") + "')"
 		}
-		if temporalName, isTemporal := temporalRefName(node); isTemporal {
+		if temporalName, isTemporal := typeid.WrittenTemporalName(typeChecker, node); isTemporal {
 			refType := checker.Checker_getTypeFromTypeNode(typeChecker, node)
 			if refType != nil && checker.Type_flags(refType)&checker.TypeFlagsAny != 0 {
 				temporalDiags = append(temporalDiags, Diagnostic{Code: CodeTemporalNotLoaded, Severity: SeverityError, File: currentFile, Decl: declLabel(decl),
@@ -567,27 +567,6 @@ func writtenRefName(typeRefNode *ast.Node) (string, bool) {
 		return "", false
 	}
 	return render(typeRef.TypeName)
-}
-
-// temporalRefName returns the qualified spelling when a TypeReference names a builtin Temporal type,
-// meaning `Temporal.<Name>` with <Name> in the registry.
-func temporalRefName(typeRefNode *ast.Node) (string, bool) {
-	typeRef := typeRefNode.AsTypeReferenceNode()
-	if typeRef == nil || typeRef.TypeName == nil || !ast.IsQualifiedName(typeRef.TypeName) {
-		return "", false
-	}
-	qualified := typeRef.TypeName.AsQualifiedName()
-	if qualified == nil || qualified.Left == nil || qualified.Right == nil {
-		return "", false
-	}
-	if qualified.Left.Kind != ast.KindIdentifier || qualified.Left.Text() != reflection.TemporalNamespace {
-		return "", false
-	}
-	typeName := qualified.Right.Text()
-	if _, ok := reflection.TemporalInfoByName(typeName); !ok {
-		return "", false
-	}
-	return reflection.TemporalNamespace + "." + typeName, true
 }
 
 // isConvertibleTargetDecl reports whether a referenced declaration is one the converter WOULD

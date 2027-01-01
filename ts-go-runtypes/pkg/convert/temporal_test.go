@@ -99,3 +99,14 @@ func TestTemporalAnyGuard_AllTargets(t *testing.T) {
 		}
 	}
 }
+
+// An `any` in the author's own `Temporal` namespace is theirs, not a missing lib.
+func TestTemporalGuard_IgnoresTheAuthorsOwnNamespace(t *testing.T) {
+	source := "namespace Temporal {export type Instant = any}\nexport type Meeting = {at: Temporal.Instant};\n"
+	output, diags := convertOne(t, source, convert.Options{Target: convert.TargetBuilders})
+	for _, diagnostic := range diags {
+		if diagnostic.Code == convert.CodeTemporalNotLoaded {
+			t.Errorf("an own namespace must not ask for the Temporal lib: %+v\n%s", diagnostic, output)
+		}
+	}
+}

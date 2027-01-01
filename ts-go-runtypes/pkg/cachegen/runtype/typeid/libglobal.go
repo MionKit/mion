@@ -82,7 +82,13 @@ func isPlatformDeclaration(declaration *ast.Node, environment Environment) bool 
 
 // IsBundledLibFile is true only for the bundled tsgo lib, not a package file merely named like a default lib.
 func IsBundledLibFile(fileName string) bool {
-	return IsDefaultLibFileName(fileName) && strings.HasPrefix(tspath.NormalizePath(fileName), bundledLibPrefix)
+	return isDefaultLibFileName(fileName) && strings.HasPrefix(tspath.NormalizePath(fileName), bundledLibPrefix)
+}
+
+// DeclaredInLib: the file is one the compiler loads as its lib, a replacement (`libReplacement`) included.
+// The declaration's own symbol holds only that file's declarations, so the question is per file.
+func DeclaredInLib(typeChecker *checker.Checker, declaration *ast.Node) bool {
+	return typeChecker.IsLibSymbolForHoverVerbosity(declaration.Symbol())
 }
 
 // InsideGlobalAugmentation: declared in a `declare global` block.
@@ -175,7 +181,7 @@ func NotDataBuiltinOf(typeChecker *checker.Checker, environment Environment, tsT
 
 // IsBinaryBuiltin reports a binary type NotDataBuiltinOf takes whole: a view, a raw buffer or a raw-buffer subclass.
 func IsBinaryBuiltin(typeChecker *checker.Checker, tsType *checker.Type) bool {
-	if symbol := tsType.Symbol(); symbol != nil && reflection.IsBinaryRootSymbol(symbol.Name) {
+	if isBinaryRoot(typeChecker, tsType) {
 		return true
 	}
 	_, root := BinaryRootBaseOf(typeChecker, tsType)

@@ -3,6 +3,7 @@ package routerrules
 import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/runtype/typeid"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/marker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
@@ -154,7 +155,9 @@ func unionArms(tsType *checker.Type) []*checker.Type {
 
 // derivesFromError walks the base-class chain looking for the global Error.
 func (scope *fileScope) derivesFromError(arm *checker.Type) bool {
-	return scope.derivesFrom(arm, func(symbol *ast.Symbol) bool { return symbol.Name == errorBaseName })
+	return scope.derivesFrom(arm, func(symbol *ast.Symbol) bool {
+		return symbol.Name == errorBaseName && typeid.IsGlobalBuiltIn(scope.typeChecker, symbol, ast.SymbolFlagsType)
+	})
 }
 
 // derivesFromRpcError requires RpcError declared by `@mionjs/core`, so a same-named user class never passes.

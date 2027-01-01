@@ -259,7 +259,7 @@ func (stripper *Stripper) spell(member *checker.Type, argumentNodes []*ast.Node)
 // globalClassName names a builtin class base a use site reaches without an import: Date, URL, RegExp, Temporal.<X>.
 // Map and Set carry element types, which may hold brands, so they stay as written.
 func (stripper *Stripper) globalClassName(member *checker.Type) (string, bool) {
-	if _, ok := typeid.TemporalInfoForType(member); ok {
+	if _, ok := typeid.TemporalInfoForType(stripper.checker, member); ok {
 		return reflection.TemporalNamespace + "." + member.Symbol().Name, true
 	}
 	if !typeid.IsBuiltinClassMember(stripper.checker, member) {

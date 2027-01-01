@@ -309,10 +309,10 @@ func containsIDKey(childID string, minCount, maxCount float64) string {
 
 // IsBuiltinClassMember reports a brandable builtin class, for both collapse passes.
 func IsBuiltinClassMember(typeChecker *checker.Checker, member *checker.Type) bool {
-	if _, ok := TemporalInfoForType(member); ok {
+	if _, ok := TemporalInfoForType(typeChecker, member); ok {
 		return true
 	}
-	if IsNativeUrl(member) {
+	if IsNativeUrl(typeChecker, member) {
 		return true
 	}
 	className, _ := NativeClassName(typeChecker, member)
