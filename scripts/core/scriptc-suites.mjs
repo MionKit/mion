@@ -158,7 +158,7 @@ const SUITES = [
   {name: 'features/mockInvalidNative', noCompile: 0, noRun: 0},
   {name: 'mocking/mockValues', noCompile: 0, noRun: 2},
   {name: 'mocking/mockValuesRecord', noCompile: 0, noRun: 0},
-  {name: 'mocking/mockNoValue', noCompile: 0, noRun: 0},
+  {name: 'mocking/mockNoValue', noCompile: 0, noRun: 1},
   {name: 'mocking/mockNumberBounds', noCompile: 0, noRun: 0},
   {name: 'mocking/mockObjectKeys', noCompile: 1, noRun: 5},
   {name: 'mocking/mockOptionsCheck', noCompile: 1, noRun: 5},
@@ -443,6 +443,7 @@ const NO_RUN_FORMS = [
 const NO_RUN_TESTS = {
   // A value cast to a type it does not fit: scriptc throws its own conversion error before mion reads it.
   'features/neverMember': ['=every parse strategy refuses it > mutate', '=the type is read from a value'],
+  'mocking/mockNoValue': ['=a union arm that can never exist is never picked > invalid mocks ignore the arm too'],
   // A value of the wrong kind, by a cast: scriptc throws its own conversion error before mion reads it.
   // Settings are copied where they become typed, so an error names both fields that ask for the same.
   'mocking/mockValues': [

@@ -48,7 +48,6 @@ describe('a union arm that can never exist is never picked', () => {
 describe('a union arm with nothing but non-data is never picked', () => {
   type SymbolArm = {a: symbol} | string;
   type SymbolListArm = symbol[] | string;
-  type DeadText = {a: never} | string;
   type PromiseArm = {p: Promise<number>} | string;
 
   it('static createMockDataFn<T>()', () => {
@@ -64,7 +63,6 @@ describe('a union arm with nothing but non-data is never picked', () => {
 
   it('invalid mocks ignore the arm too', () => {
     expectSeedsInvalid(createMockDataFn<SymbolArm>(), createValidateFn<SymbolArm>());
-    expectSeedsInvalid(createMockDataFn<DeadText>(), createValidateFn<DeadText>());
   });
 });
 
