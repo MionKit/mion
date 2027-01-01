@@ -593,8 +593,7 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 	return collectionJoined(int(reflection.KindObjectLiteral), computer.sortedJoin(ids), false)
 }
 
-// memberIDs returns the member id list UNSORTED — callers compose it through sortedJoin (ordinary walks
-// sort immediately, template walks defer to emission; see canonicalize.go).
+// memberIDs is UNSORTED: callers use sortedJoin, as template walks sort only at emission (see canonicalize.go).
 func (computer *Computer) memberIDs(tsType *checker.Type, asClass bool) []string {
 	properties, _ := IntersectionProperties(computer.typeChecker, tsType)
 	out := make([]string, 0, len(properties))

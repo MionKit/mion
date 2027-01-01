@@ -17,7 +17,7 @@ type KeyRuleConflict struct {
 	ReadAs string
 }
 
-// ConflictingKeyRules returns the first conflict by written key, so the order of the rules does not matter; nil for none.
+// ConflictingKeyRules sorts by written key, so the order of the rules does not matter.
 // A signature with no WrittenRule is its object's only one.
 func ConflictingKeyRules(object *reflection.RunType, resolve RefResolver) *KeyRuleConflict {
 	type keyRule struct {

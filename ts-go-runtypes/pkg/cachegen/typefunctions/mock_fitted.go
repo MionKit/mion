@@ -13,8 +13,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// mockFittedTemplate draws a text that fits a template and the template's own format, which fits says, or throws.
-// Texts of the format and of the template take turns: a UUID in `${string}-${string}` needs the first, `id-${string}` the second.
+// mockFittedTemplate draws a text that fits a template and its format, or throws. The two draws take turns:
+// a UUID in `${string}-${string}` needs the format's, `id-${string}` the template's.
 func mockFittedTemplate(template *reflection.RunType, fits func(text *codenode.Accessor) *codenode.Node, ctx *EmitContext) RTCode {
 	asString := *template
 	asString.Kind, asString.Literal = reflection.KindString, nil
@@ -29,8 +29,7 @@ func mockFittedTemplate(template *reflection.RunType, fits func(text *codenode.A
 	return expr(ctx.UsePureFn(purefnids.MockFittedText), "(()=>", ofFormat.Node, ",()=>", ofTemplate, ",", isFit, ",", quoteJS(templateText(template)), ")")
 }
 
-// mockFreeTexts draws each `${string}` of a template. A plain string format draws it, with the characters it allows and
-// its length limits less the fixed text.
+// mockFreeTexts draws each `${string}`; a string format gives its characters, and its length limits less the fixed text.
 func mockFreeTexts(template *reflection.RunType, ctx *EmitContext) func() *codenode.Node {
 	texts, placeholders, _ := schemadoc.TemplateParts(template)
 	fixed, free, drawn := utf8.RuneCountInString(strings.Join(texts, "")), 0, 0

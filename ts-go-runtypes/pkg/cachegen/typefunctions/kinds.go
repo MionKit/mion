@@ -149,8 +149,7 @@ func indexSignatureKeyRegex(rt *reflection.RunType, ctx *EmitContext) (string, b
 	return "", false
 }
 
-// The ranks of indexSignatureTier, narrowest first. A patternProperties entry gives its type to every key it matches,
-// whatever the object's own signatures say, as in validate.
+// Narrowest first; patternProperties beats the object's own signatures for every key it matches, as in validate.
 const (
 	tierPatternProp = iota
 	tierTemplate
@@ -236,7 +235,7 @@ type indexLoopArm struct{ guard, code *codenode.Node }
 type indexLoopArms struct {
 	guarded  []indexLoopArm
 	catchAll *indexLoopArm
-	// refusesRest: every key needs one of the type's own guarded signatures, and there is no catch-all.
+	// refusesRest: the type's own signatures are all guarded, so a key no arm takes is refused.
 	refusesRest bool
 	// keyFormat is the type's one own key format, if it has just one, so the error names it.
 	keyFormat *reflection.RunType
@@ -257,8 +256,8 @@ func withoutIdleTail(signatures []*reflection.RunType, isIdle func(sig *reflecti
 	return signatures
 }
 
-// compileIndexLoopArms compiles only the signatures the loop writes, in orderIndexSignatures order; false for one with
-// no emit. isIdle reports a signature whose arm writes nothing; nil when every arm writes.
+// compileIndexLoopArms needs orderIndexSignatures order; false for a signature with no emit.
+// isIdle reports a signature whose arm writes nothing; nil when every arm writes.
 func compileIndexLoopArms(signatures []*reflection.RunType, ctx *EmitContext, isIdle func(sig *reflection.RunType) bool, compile func(sig *reflection.RunType) (arm indexLoopArm, ok bool)) (indexLoopArms, bool) {
 	var arms indexLoopArms
 	var guarded, own []*reflection.RunType

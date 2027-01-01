@@ -77,8 +77,7 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	return out
 }
 
-// checkFormats reports whether a format or a join is refused or an object has several key rules, and what is wrong with
-// the other formats, by type id.
+// checkFormats flags a refused format, a refused join and several key rules; wrong has the other formats' problems by id.
 func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules bool, wrong map[string][]diskcache.CachedDiagnostic) {
 	if sess.formatProblems == nil {
 		sess.formatProblems = map[string][]diskcache.CachedDiagnostic{}

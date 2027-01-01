@@ -242,7 +242,7 @@ func TestMock_FormatOfAKey(t *testing.T) {
 	}
 }
 
-// TestMock_TemplateKeyWithAFormat: the template is drawn inside the format's limits, in turn with the format's own draw.
+// The template is drawn inside the format's limits, in turn with the format's own draw.
 func TestMock_TemplateKeyWithAFormat(t *testing.T) {
 	for _, row := range []struct {
 		title, format       string
