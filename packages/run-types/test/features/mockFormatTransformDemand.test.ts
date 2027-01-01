@@ -1,5 +1,5 @@
 // A createMockDataFn site alone applies a format's transform: for a string the rewrite is inside the mock function.
-// Nothing here may call createFormatTransformFn, and `maxLength: 33` keeps this type's id apart from other suites'
+// Nothing here may ask for the type's own rewrite function, and `maxLength: 33` keeps this type's id apart from other suites'
 // Lowercase formats, so no other call site can hide a regression. Both getRunTypeId call shapes are covered.
 
 import {describe, expect, it} from 'vitest';
@@ -10,7 +10,7 @@ import type {Lowercase} from '@mionjs/run-types/formats';
 
 type LoweredProbe = Lowercase<{maxLength: 33; mockSamples: ['MiXeDPROBE', 'UPPERPROBE', 'already']}>;
 
-describe('mock applies format transforms without a createFormatTransformFn site', () => {
+describe('mock applies format transforms when nothing else asks for them', () => {
   it('lowercases pool samples drawn for a Lowercase format', () => {
     const isLowered = createValidateFn<LoweredProbe>();
     const mock = createMockDataFn<LoweredProbe>();

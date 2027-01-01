@@ -62,8 +62,8 @@ func main() {
 	all := operations.All()
 	out := make([]fn, 0, len(all))
 	for _, op := range all {
-		// Non-Public rows are plumbing with no factory a reader could call.
-		if !op.Public {
+		// Only a row with a factory is a call for a reader.
+		if !op.Public || op.Factory == "" {
 			continue
 		}
 		out = append(out, fn{

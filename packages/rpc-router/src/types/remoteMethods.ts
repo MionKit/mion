@@ -48,7 +48,6 @@ interface RouteOptionsBase {
   description?: string;
   /** Whether this route mutates data (query / mutation set it, route leaves it undefined). */
   isMutation?: boolean | undefined;
-  sanitizeParams?: boolean;
   /** Route override for router `parseFailFast` (server-only). */
   parseFailFast?: boolean;
   /** Largest request body in bytes; wins over the number derived from the types and over the router option. */
@@ -60,7 +59,6 @@ interface MiddlewareOptionsBase {
    *  Without it every chain this middleware sits in falls back to the router default. */
   maxBodySize?: number;
   alwaysRun?: boolean;
-  sanitizeParams?: boolean;
   /** Middleware override for router `parseFailFast` (server-only). */
   parseFailFast?: boolean;
 }

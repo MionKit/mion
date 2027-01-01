@@ -2,7 +2,6 @@ import {
   createValidateFn,
   createGetValidationErrorsFn,
   createRemoveUnknownKeysFn,
-  createFormatTransformFn,
   createJsonEncoderFn,
   createJsonDecoderFn,
   createPrepareForJsonFn,
@@ -33,7 +32,6 @@ const userErrorsUnionKeys = createGetValidationErrorsFn<User>(undefined, {
 });
 
 const removeUserExtras = createRemoveUnknownKeysFn<User>();
-const cleanUser = createFormatTransformFn<User>();
 
 // JSON as a string
 const encodeUser = createJsonEncoderFn<User>(undefined, {strategy: 'clone'});
@@ -75,7 +73,6 @@ export {
   compactUser,
   uncompactUser,
   removeUserExtras,
-  cleanUser,
   encodeUser,
   decodeUser,
   parseUserJson,

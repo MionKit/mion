@@ -2,7 +2,6 @@
 
 import {describe, expect, it} from 'vitest';
 import {
-  createFormatTransformFn,
   createGetValidationErrorsFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
@@ -18,6 +17,7 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 // Type-only bindings erase the named import, so this one registers the format pure fns.
 import '@mionjs/run-types/formats';
 import type * as TF from '@mionjs/run-types/formats';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 const uuid = '2f3e61d9-6e1d-4124-8e25-d3c2944275bd';
 const day = new Date('2026-01-02T00:00:00.000Z');
@@ -106,7 +106,7 @@ describe('a wrong key', () => {
   });
 
   it('keeps its name and its value through a format transform', () => {
-    const transform = createFormatTransformFn<Lower>();
+    const transform = rewriteFn<Lower>();
     expect(transform({abc: 'ABC'} as Lower)).toEqual({abc: 'abc'});
     expect(transform({ABC: 'ABC'} as Lower)).toEqual({ABC: 'ABC'});
   });

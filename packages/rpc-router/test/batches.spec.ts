@@ -23,6 +23,7 @@ import {
 } from '@mionjs/core';
 import type {BatchDefinition} from '@mionjs/core';
 import {getRTUtils} from '@mionjs/run-types/runtime';
+import type {Email, Transform} from '@mionjs/run-types/formats';
 import {headersFromRecord} from '../src/lib/headers.ts';
 import {mionFetchMetadata} from '../middlewares.ts';
 import {fixedTuples} from './support/fixedTuples.ts';
@@ -957,6 +958,48 @@ describe('batches', () => {
       const response = await dispatchBatch(getDefaultRequest({source: [], pair: [null, null]}), 'id=both');
       expect(response.hasErrors).toBe(false);
       expect(response.body.pair).toEqual([7, 7]);
+    });
+
+    it('rewrites a mapped value the way the target type says, and leaves the answer it came from as returned', async () => {
+      type CleanEmail = Transform<Email, {trim: true; lowercase: true}>;
+      const RAW = ' John@Example.COM ';
+      resetRouter();
+      mion.initRoutes({
+        user: mion.route((ctx): {email: string; since: Date} => ({email: RAW, since: new Date(0)})),
+        save: mion.route((ctx, user: {email: CleanEmail; since: Date}): string => `${user.email} ${user.since.getTime()}`),
+      });
+      registerMapper(`${MAPPER}same`, 'return (value) => value;');
+      registerBatches({
+        whole: {routes: ['user', 'save'], mappings: [{fromId: 'user', toId: 'save', mapperKey: `${MAPPER}same`, paramIndex: 0}]},
+      });
+
+      const response = await dispatchBatch(getDefaultRequest({user: [], save: [null]}), 'id=whole');
+      expect(response.body.save).toBe('john@example.com 0');
+      expect(response.body.user).toMatchObject({email: RAW});
+    });
+
+    // parse tries each member; a live value is told apart as written, so it must be refused here
+    it('refuses a mapped value that fits one of two rewritten objects only once rewritten', async () => {
+      type CleanEmail = Transform<Email, {trim: true; lowercase: true}>;
+      const seen: unknown[] = [];
+      resetRouter();
+      mion.initRoutes({
+        contact: mion.route((ctx, padded: boolean): {backup: string} => ({backup: padded ? ' A@B.com ' : 'A@b.com'})),
+        save: mion.route((ctx, contact: {email: CleanEmail} | {backup: CleanEmail}): void => void seen.push(contact)),
+      });
+      registerMapper(`${MAPPER}same`, 'return (value) => value;');
+      registerBatches({
+        whole: {
+          routes: ['contact', 'save'],
+          mappings: [{fromId: 'contact', toId: 'save', mapperKey: `${MAPPER}same`, paramIndex: 0}],
+        },
+      });
+
+      const refused = await dispatchBatch(getDefaultRequest({contact: [true], save: [null]}), 'id=whole');
+      expect(thrownErrors(refused).save.type).toBe('parse-error');
+      expect(seen).toEqual([]);
+      await dispatchBatch(getDefaultRequest({contact: [false], save: [null]}), 'id=whole');
+      expect(seen).toEqual([{backup: 'a@b.com'}]);
     });
 
     it('rejects a paramIndex equal to the target route arity', async () => {

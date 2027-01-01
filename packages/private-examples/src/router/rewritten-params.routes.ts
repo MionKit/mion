@@ -10,13 +10,10 @@ const routes = {
   // ' John@Example.COM ' arrives, the handler gets 'john@example.com'
   login: mion.route(
     (ctx, email: Email, password: string): boolean =>
-      email.length > 0 && password.length > 0,
-    {
-      sanitizeParams: true,
-    }
+      email.length > 0 && password.length > 0
   ),
+  // no transform in the type: the handler gets the value as sent
+  echo: mion.route((ctx, email: TF.Email): string => email),
 } satisfies Routes;
 
-const myApi = mion.initRoutes(routes);
-
-export type MyApi = typeof myApi;
+mion.initRoutes(routes);

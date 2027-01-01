@@ -33,9 +33,9 @@ import (
 // format-branded strings (the format validators → @mionjs/run-types/src/formats/string/string-formats-pure-fns#isUUID). Each
 // createX<T>() call site demands its family so the resolver renders a real live
 // body for it.
-const tripwireCorpus = `import {
+const tripwireCorpus = formatTransformMarker + `import {
   createValidateFn, createGetValidationErrorsFn,
-  createRemoveUnknownKeysFn, createFormatTransformFn,
+  createRemoveUnknownKeysFn,
   createJsonEncoderFn, createJsonDecoderFn,
 } from '@mionjs/run-types';
 type TypeFormat<Base, Name extends string, Params> = Base & {
@@ -54,7 +54,7 @@ export const en = createGetValidationErrorsFn<Nested>();
 export const vs = createValidateFn<Obj>(undefined, {checkUnknowns: true});
 export const cl = createRemoveUnknownKeysFn<Obj>();
 export const es = createGetValidationErrorsFn<Obj>(undefined, {checkUnknowns: true});
-export const ft = createFormatTransformFn<WithFmt>();
+export const ft = formatTransformFn<WithFmt>();
 export const je = createJsonEncoderFn<WithFmt>();
 export const jd = createJsonDecoderFn<WithFmt>();
 `

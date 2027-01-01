@@ -1700,7 +1700,7 @@
       "level": "warning",
       "headline": "Option `{option}` of `{route}` is not a literal on the API type, so the bundled metadata leaves it unset.",
       "summary": "The bundled metadata copies each route's options from the API type, which holds only literal values. A value computed at runtime, like a variable or a call, is left unset on the client, while the server may set it. Write the option as a literal on the route or the router.",
-      "fix": "mion.route(handler, {sanitizeParams: true})",
+      "fix": "mion.route(handler, {isMutation: true})",
       "example": null
     },
     {

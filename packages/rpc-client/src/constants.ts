@@ -22,7 +22,6 @@ export const DEFAULT_CLIENT_OPTIONS: ClientOptions = {
   suffix: '',
   validateParams: true,
   validateServerResponses: false,
-  sanitizeParams: true,
   /** Where the client keeps what it learned about the remote methods */
   storageEngine: DEFAULT_STORAGE_ENGINE,
 };

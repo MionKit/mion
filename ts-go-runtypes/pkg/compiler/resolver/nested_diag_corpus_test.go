@@ -98,7 +98,7 @@ var corpusFamilies = []corpusFamily{
 	{"removeUnknownKeys", "createRemoveUnknownKeysFn", ""},
 	{"removeUnknownKeysShare", "createRemoveUnknownKeysFn", "{sharedValues: 'share'}"},
 	{"removeUnknownKeysRefuse", "createRemoveUnknownKeysFn", "{sharedValues: 'refuse'}"},
-	{"formatTransform", "createFormatTransformFn", ""},
+	{"formatTransform", "formatTransformFn", ""},
 	{"mock", "createMockDataFn", ""},
 }
 
@@ -127,7 +127,7 @@ func withCorpusSources(sources map[string]string) map[string]string {
 	return sources
 }
 
-const corpusImports = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn, createFormatTransformFn} from '@mionjs/run-types';
+const corpusImports = formatTransformMarker + `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createRemoveUnknownKeysFn} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {Callable, CallableWithProp, Tagged, uniq} from './shared.ts';
 import {Counter, WithMethod, SymbolOnly} from './shared.ts';

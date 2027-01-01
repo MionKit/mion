@@ -1,6 +1,5 @@
 import {describe, expect, it} from 'vitest';
 import {
-  createFormatTransformFn,
   createGetValidationErrorsFn,
   createParseFn,
   createPrepareForJsonFn,
@@ -8,6 +7,7 @@ import {
   createValidateFn,
 } from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 interface Account {
   id: number;
@@ -44,9 +44,9 @@ describe('inline factory calls', () => {
     expect(() => createParseFn<Account>()(badAccount)).toThrow();
   });
 
-  it('createFormatTransformFn', () => {
-    expect(createFormatTransformFn<Account>()(sampleAccount)).toStrictEqual(sampleAccount);
-    expect(createFormatTransformFn(sampleAccount)(sampleAccount)).toStrictEqual(sampleAccount);
+  it('rewriteFn', () => {
+    expect(rewriteFn<Account>()(sampleAccount)).toStrictEqual(sampleAccount);
+    expect(rewriteFn(sampleAccount)(sampleAccount)).toStrictEqual(sampleAccount);
   });
 
   it('createMockDataFn', () => {

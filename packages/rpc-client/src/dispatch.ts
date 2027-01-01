@@ -33,7 +33,6 @@ import {noteServerApiVersion, reportApiVersionMismatch, takeApiVersionError} fro
 import {getMethod, hasMethod} from './lib/methods.ts';
 import {getMetadataFetcher, type MetadataCall} from './lib/metadataFetcher.ts';
 import {getResponseError, resolveServerParseError, validateSubRequests} from './lib/validation.ts';
-import {sanitizeSubRequests} from './lib/sanitize.ts';
 import {serializeRequestBody, deserializeResponseBody} from './lib/serializer.ts';
 import {MAX_GET_URL_LENGTH, CLIENT_REQUEST_ERROR_ID} from './constants.ts';
 import {extractRequestHeaders, headersToRecord, reconstructHeadersSubsetFromResponse} from './lib/headers.ts';
@@ -102,7 +101,6 @@ export async function dispatchTypeErrors(
   try {
     const subRequestIds = Object.keys(context.subRequestList);
     await loadMethodsMetadata(getMetadataFetcher(handlersRegistry)?.startCall(context), subRequestIds);
-    sanitizeSubRequests(subRequestIds, context);
     validateSubRequests(subRequestIds, context, errors, false);
     // a validator that threw answers nothing about the params: an empty list would read as valid
     if ([...errors.values()].some((error) => error.type !== 'validation-error')) return Promise.reject(errors);
@@ -167,7 +165,6 @@ async function makeCall(state: DispatchState, skipOptimistic?: boolean): Promise
       const addedIds = Object.keys(context.subRequestList).filter((id) => !beforeHandlers.has(id));
       const allIds = [...subRequestIds, ...addedIds];
       await loadMethodsMetadata(metadata, allIds, signal);
-      sanitizeSubRequests(allIds, context);
       validateSubRequests(allIds, context, errors);
       // a validation error is typed, so it sits at its own path like a returned one
       errors.forEach((error, id) => setResponseValue(context.response, id, error));
@@ -214,19 +211,13 @@ async function makeCall(state: DispatchState, skipOptimistic?: boolean): Promise
       onError(context, signal.reason, 'Request aborted', errors);
       return Promise.reject(errors);
     }
-    const validatedIds = options.validateServerResponses ? new Set<string>() : undefined;
-    const deserialized = await deserializeResponseBody(
-      response,
-      options,
-      metadata && ((body) => metadata.readRows(body)),
-      validatedIds
-    );
+    const deserialized = await deserializeResponseBody(response, metadata && ((body) => metadata.readRows(body)));
     if (handlePlatformError(context, deserialized, errors)) return Promise.reject(errors);
     // without the metadata middleware the client cannot check routes one by one, so the whole API is reported
     if (noteServerApiVersion(options.baseURL, response.headers.get(BUILD_VERSION_HEADER)) && !metadata)
       reportApiVersionMismatch(options.baseURL);
     addParamlessMiddlewares(context);
-    resolveSubRequests(context, deserialized, errors, validatedIds);
+    resolveSubRequests(context, deserialized, errors);
     if (errors.size) return Promise.reject(errors);
     return deserialized;
   } catch (error) {
@@ -286,12 +277,7 @@ function addParamlessMiddlewares(context: ClientCallContext): void {
 }
 
 /** Validation errors are typed, so they move to their path rather than `@thrownErrors`. */
-function resolveSubRequests(
-  context: ClientCallContext,
-  deserialized: ResponseBody,
-  errors: RequestErrors,
-  validatedIds?: Set<string>
-): void {
+function resolveSubRequests(context: ClientCallContext, deserialized: ResponseBody, errors: RequestErrors): void {
   const {response, subRequestList} = context;
   for (const [id, value] of Object.entries(deserialized)) {
     if (id !== MION_ROUTES.thrownErrors) setResponseValue(response, id, value);
@@ -326,11 +312,8 @@ function resolveSubRequests(
       errors.set(id, resp);
       return;
     }
-    const alreadyValidated = !headersSubset && !!validatedIds?.has(id);
     const responseError =
-      checkAnswers && !alreadyValidated && (hasResponseValue(response, id) || !mayHaveStopped)
-        ? getResponseError(id, resp)
-        : undefined;
+      checkAnswers && (hasResponseValue(response, id) || !mayHaveStopped) ? getResponseError(id, resp) : undefined;
     if (responseError) {
       methodMeta.error = responseError;
       deleteResponseValue(response, id);

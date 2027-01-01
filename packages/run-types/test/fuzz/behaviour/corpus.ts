@@ -15,7 +15,7 @@ import {
   type GeneratedType,
   type GenOptions,
 } from '../core/typeGen.ts';
-import {ALL_SITES, renderSite, siteFactories} from '../core/fnSites.ts';
+import {ALL_SITES, REWRITE_DECL, renderSite, siteFactories} from '../core/fnSites.ts';
 import {invalidFiles} from '../type/tsValidate.ts';
 
 export interface CorpusType {
@@ -100,6 +100,7 @@ export interface CorpusModule {
 export function renderCorpusModule(source: string): string {
   return `import {${siteFactories(ALL_SITES).join(', ')}, getRunType, type DataOnly} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
+${REWRITE_DECL}
 ${source}
 export const sites = [
 ${ALL_SITES.map((site) => `  () => ${renderSite(site)},`).join('\n')}

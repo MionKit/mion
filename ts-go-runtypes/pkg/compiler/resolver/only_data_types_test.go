@@ -28,7 +28,7 @@ var onlyDataFamilies = []struct{ name, call string }{
 	{"prepareForJson", "createPrepareForJsonFn<%s>(%s)"},
 	{"restoreFromJson", "createRestoreFromJsonFn<%s>(%s)"},
 	{"removeUnknownKeys", "createRemoveUnknownKeysFn<%s>(%s)"},
-	{"formatTransform", "createFormatTransformFn<%s>(%s)"},
+	{"formatTransform", "formatTransformFn<%s>(%s)"},
 	{"jsonSchema", "createJsonSchemaFn<%s>(%s)"},
 	{"standardSchema", "createStandardSchema<%s>(%s)"},
 	{"mockData", "createMockDataFn<%s>(%s)"},
@@ -55,7 +55,7 @@ var onlyDataPositions = []struct{ name, typ, want string }{
 	{"shared type", "{a: Handlers; b: Handlers; c: Handlers}", "`a.onSave` (a function, and 2 more paths)"},
 }
 
-const onlyDataPrelude = `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn, createParseFn, createPrepareForJsonFn, createRestoreFromJsonFn, createRemoveUnknownKeysFn, createFormatTransformFn, createJsonSchemaFn, createStandardSchema} from '@mionjs/run-types';
+const onlyDataPrelude = formatTransformMarker + `import {createValidateFn, createGetValidationErrorsFn, createJsonEncoderFn, createJsonDecoderFn, createJsonParseFn, createParseFn, createPrepareForJsonFn, createRestoreFromJsonFn, createRemoveUnknownKeysFn, createJsonSchemaFn, createStandardSchema} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 export const tag: unique symbol = Symbol('tag');
 export interface Handlers { onSave: () => void }

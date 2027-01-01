@@ -15,13 +15,6 @@
       "factory": "createRestoreFromJsonFn"
     },
     {
-      "name": "formatTransform",
-      "call": "createFormatTransformFn<T>()",
-      "tag": "fmt",
-      "doc": "Applies the type's format rules to a value, for example trimming a string or clamping a number.",
-      "factory": "createFormatTransformFn"
-    },
-    {
       "name": "jsonDecoder",
       "call": "createJsonDecoderFn<T>(undefined, {strategy: 'clone' | 'mutate' | 'compact'})",
       "doc": "Turns a JSON string back into a typed value. The strategy decides whether undeclared properties survive.",

@@ -12,6 +12,7 @@ import {getRTUtils, registerPureFnFactory} from '@mionjs/run-types/runtime';
 import {
   addSerializedJitCaches,
   buildJitFnsFromMarker,
+  buildParamsJitFnsFromMarker,
   getHeadersReflectionFromMarkers,
   getReflectionFromMarkers,
   getHeaderNamesFromRunType,
@@ -303,7 +304,7 @@ describe('mionAdapter: json strategy per compiled family set', () => {
     const hashes = getJitFnHashes(reflection.returnJitHash, 'compact');
     expect(hashes.encode).toBe(reflection.returnJitFns.json.encode.rtFnHash);
     expect(hashes.decode).toBe(reflection.returnJitFns.json.decode.rtFnHash);
-    expect(hashes.parse).toBe(reflection.returnJitFns.json.parse.rtFnHash);
+    expect(reflection.returnJitFns.json).not.toHaveProperty('parse');
   });
 
   // An entry tuple's slot 0 is its SHORT family tag; keep them short here, spelling them out would skip the translation.
@@ -311,10 +312,9 @@ describe('mionAdapter: json strategy per compiled family set', () => {
 
   // The adapter is the one place the short family tag and the readable fn key meet, so pin the translation directly.
   it('translates the short family tag a compiled entry carries into the readable fn key', () => {
-    const fns = buildJitFnsFromMarker([tuple('vuk'), tuple('veuk'), tuple('pjs'), tuple('rjs'), tuple('pruk')], 'x', 'clone');
+    const fns = buildJitFnsFromMarker([tuple('vuk'), tuple('veuk'), tuple('pjs'), tuple('rjs')], 'x', 'clone');
     expect(fns.isType).toBeDefined();
     expect(fns.typeErrors).toBeDefined();
-    expect(fns.json.parse).toBeDefined();
     // The strategy comes back only once each tag is translated to the key PARSE_MODES names.
     expect(fns.json.strategy).toBe('clone');
   });
@@ -330,10 +330,10 @@ describe('mionAdapter: json strategy per compiled family set', () => {
     expect(() => buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pjs'), tuple('rjs')], 'x', 'wrongValidator')).toThrow(
       /matches 0 parser strategies/
     );
-    expect(() => buildJitFnsFromMarker([tuple('val'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'noVerr')).toThrow(
+    expect(() => buildJitFnsFromMarker([tuple('val'), tuple('pj'), tuple('rj')], 'x', 'noVerr')).toThrow(
       /needs validationErrors beside validate/
     );
-    expect(() => buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'noParse')).toThrow(
+    expect(() => buildParamsJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'noParse')).toThrow(
       /needs parseMutate beside restoreFromJsonMutate/
     );
     // Two matching rows is skew just as much as none.
@@ -344,13 +344,13 @@ describe('mionAdapter: json strategy per compiled family set', () => {
 
   // mutate and mutateStrict share encode/decode; validate distinguishes them, and both wires share one table.
   it('tells mutate from mutateStrict by the validate family', () => {
-    const plain = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'mutate');
+    const plain = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'mutate');
     expect(plain.json.strategy).toBe('mutate');
 
-    const strict = buildJitFnsFromMarker([tuple('vst'), tuple('vest'), tuple('pj'), tuple('rj'), tuple('prmt')], 'x', 'strict');
+    const strict = buildJitFnsFromMarker([tuple('vst'), tuple('vest'), tuple('pj'), tuple('rj')], 'x', 'strict');
     expect(strict.json.strategy).toBe('mutateStrict');
 
-    const answer = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj'), tuple('prm')], 'x', 'answer');
+    const answer = buildJitFnsFromMarker([tuple('val'), tuple('verr'), tuple('pj'), tuple('rj')], 'x', 'answer');
     expect(answer.json.strategy).toBe('mutate');
   });
 });
@@ -468,7 +468,7 @@ describe('addSerializedJitCaches (client restore lane)', () => {
   });
 });
 
-describe('mionAdapter: formatTransform (sanitizeParams) fn', () => {
+describe('mionAdapter: formatTransform fn', () => {
   type CleanEmail = Transform<Email, {trim: true; lowercase: true}>;
   const cleanRoute = fakeRoute((ctx: unknown, email: CleanEmail): CleanEmail => email);
   const plainRoute = fakeRoute((ctx: unknown, name: string): string => name);
@@ -484,7 +484,7 @@ describe('mionAdapter: formatTransform (sanitizeParams) fn', () => {
 
   it('is never exposed on the return fn set, even when the return type declares one', () => {
     const clean = getReflectionFromMarkers(cleanRoute.rtFns, cleanRoute.handler, 'cleanRoute');
-    expect(clean.returnJitFns.formatTransform).toBeUndefined();
+    expect(clean.returnJitFns).not.toHaveProperty('formatTransform');
   });
 
   it('names the fmt hash so the deps lane can ship it', () => {

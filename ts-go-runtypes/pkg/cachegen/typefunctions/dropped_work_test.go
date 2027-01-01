@@ -192,7 +192,7 @@ func TestUnionGroups_BuildNoCheckOneMemberMakesPointless(t *testing.T) {
 	str := &reflection.RunType{ID: "s1", Kind: reflection.KindString}
 	short := formattedString("f1", "stringFormat", map[string]any{"maxLength": 5.0})
 	anything, symbol := &reflection.RunType{ID: "a1", Kind: reflection.KindAny}, &reflection.RunType{ID: "y1", Kind: reflection.KindSymbol}
-	trimmed := formattedString("f2", "stringFormat", map[string]any{"transform": map[string]any{"trim": true}})
+	noRule := formattedString("f2", "stringFormat", map[string]any{})
 	named := func(id string, names *reflection.RunType, child *reflection.RunType) *reflection.RunType {
 		object := objectOf(id, prop("", "a", false, child))
 		if names != nil {
@@ -207,7 +207,7 @@ func TestUnionGroups_BuildNoCheckOneMemberMakesPointless(t *testing.T) {
 	runAskFirstRows(t, []askFirstRow{
 		{name: "one member with no check", rt: unionOf("u1", named("o1", nil, str), named("o2", short, str)), families: families, wantNo: []string{"ctxFn0", "Eq2V"}},
 		{name: "names no check needs", rt: unionOf("u2", named("o3", anything, str), named("o4", short, str)), families: families, wantNo: []string{"ctxFn0", "Eq2V"}},
-		{name: "a format that only trims", rt: unionOf("u6", objectOf("o7", prop("", "a", false, trimmed)), objectOf("o8", prop("", "a", false, short))), families: families, wantNo: []string{"Eq2V", "<=5"}},
+		{name: "a format with no rule", rt: unionOf("u6", objectOf("o7", prop("", "a", false, noRule)), objectOf("o8", prop("", "a", false, short))), families: families, wantNo: []string{"Eq2V", "<=5"}},
 		{name: "contains anything", rt: unionOf("u3", holding("h1", anything), holding("h2", short)), families: families, want: []string{"el0.length>=1", "ctxFn0(el0)"}, wantNo: []string{"ctxFn1"}, crossDeps: []string{"Eq2V_f1"}},
 		{name: "contains what no data is", rt: unionOf("u4", holding("h3", symbol), holding("h2", short)), families: families, want: []string{"if(!ctxFn0(el0))"}, wantNo: []string{"ctxFn1"}, crossDeps: []string{"Eq2V_f1"}},
 	})

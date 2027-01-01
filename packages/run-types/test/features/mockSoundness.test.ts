@@ -14,24 +14,19 @@
 // formats, with a per-form convergence assert.)
 
 import {describe, expect, it} from 'vitest';
-import {
-  createValidateFn,
-  createGetValidationErrorsFn,
-  createFormatTransformFn,
-  getRunTypeId,
-  type TypeFormat,
-} from '@mionjs/run-types';
+import {createValidateFn, createGetValidationErrorsFn, getRunTypeId, type TypeFormat} from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 // Type-only bindings erase the named import, so this one registers the format pure fns.
 import '@mionjs/run-types/formats';
 import {Lowercase, String as StringFormat} from '@mionjs/run-types/formats';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 describe('mock soundness — validate(mock()) holds or fails loudly', () => {
   it('applies the declared case transform to mocks (fmt entry resolved by familyTag)', () => {
     type LoweredTag = Lowercase<{mockSamples: ['MiXeD', 'UPPERCASE', 'already']}>;
     // The fmt family is demand-driven: this call site is what compiles the
     // transform entry the mock generator must find.
-    const toCanonical = createFormatTransformFn<LoweredTag>();
+    const toCanonical = rewriteFn<LoweredTag>();
     expect(toCanonical('ABC')).toBe('abc');
     const mock = createMockDataFn<LoweredTag>();
     for (let i = 0; i < 8; i++) {

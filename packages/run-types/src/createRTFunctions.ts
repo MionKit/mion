@@ -1,5 +1,5 @@
 // Home for every RT-backed factory exported by this package. Each `createXxx<T>()` is a thin wrapper
-// over the private `createRTFunction` generic; only the identity fallback and return type vary per
+// over the private `createTypeFnArgsFunction` generic; only the identity fallback and return type vary per
 // family. The rtUtils singleton is the only cache; entries arrive as per-entry virtual module tuples
 // injected at each call site (see runtypes/entryTuple.ts).
 
@@ -152,26 +152,6 @@ export interface RemoveUnknownKeysOptions {
   sharedValues?: 'share' | 'refuse';
 }
 
-/** Reduces a type to the plain runtime value the format transform operates on: TypeFormat brands
- *  collapse to their base (string formats → `string`), nested objects / arrays recurse. The brand is
- *  erased at runtime, so callers pass and receive plain data — `createFormatTransformFn<Lowercase>()`
- *  is `(value: string) => string`, not a branded-in/branded-out fn. **/
-export type FormatTransformValue<T> = T extends string
-  ? string
-  : T extends number
-    ? number
-    : T extends boolean
-      ? boolean
-      : T extends readonly (infer E)[]
-        ? FormatTransformValue<E>[]
-        : T extends object
-          ? {[K in keyof T]: FormatTransformValue<T[K]>}
-          : T;
-
-/** Applies `T`'s format `transform` rewrites (identity when it declares none); mion runs it on route params via `sanitizeParams`.
- *  Never a step inside validate / encode / decode. **/
-export type FormatTransformFn<T> = (value: FormatTransformValue<T>) => FormatTransformValue<T>;
-
 // `T` defaults to `unknown`, where `JSONShape` and `DataOnly` collapse to `unknown`, so the
 // bare alias is the shape `getRTFunction` hands back.
 export type PrepareForJsonFn<T = unknown> = (value: T) => JSONShape<T>;
@@ -201,7 +181,7 @@ export type JsonEncoderOptions = {strategy?: JsonEncoderStrategy; rejectCircular
 export type JsonDecoderStrategy = JsonValueStrategy;
 export type JsonDecoderOptions = {strategy?: JsonDecoderStrategy};
 
-/** Decodes and validates wire input; throws a parse validation or decode error on failure. **/
+/** Decodes wire input, applies the `transform` of each format and validates the result; throws a parse validation or decode error on failure. **/
 export type ParseFn<T = unknown, D extends DataOnlyDepth = DataOnlyDefaultDepth> = (value: unknown) => DataOnly<T, D>;
 
 /** Parses a JSON string and validates it in one pass; throws SyntaxError, a decode error, or a parse validation error. **/
@@ -237,11 +217,6 @@ function createTypeFnArgsFunction<F extends AnyFn>(
   identityFn: F
 ): (val?: unknown, options?: unknown, args?: unknown) => F {
   return (val, _options, args) => resolveTupleEntry(fnName, identityFn, val, args); // scriptc-allow SC6107
-}
-
-/** Option-less family: the entry tuple sits at slot 1; a value-first schema at slot 0 overrides its typeId. **/
-function createRTFunction<F extends AnyFn>(fnName: string, identityFn: F): (val?: unknown, args?: unknown) => F {
-  return (val, args) => resolveTupleEntry(fnName, identityFn, val, args); // scriptc-allow SC6107
 }
 
 // =============================================================================
@@ -398,18 +373,8 @@ interface CreateParseFn {
     id?: InjectTypeFnArgs<T, 'parseClone'>
   ): ParseFn<T, D>;
 }
-/** Decodes and validates in one pass; throws a parse validation or `restoreFromJson` decode error. **/
+/** Decodes, applies the `transform` of each format and validates in one pass; throws a parse validation or `restoreFromJson` decode error. **/
 export const createParseFn = createTypeFnArgsFunction<ParseFn>('createParseFn', identityValueFn) as unknown as CreateParseFn; // scriptc-allow SC6107
-
-interface CreateFormatTransformFn {
-  <T>(runType: RunType<T>, id?: InjectTypeFnArgs<T, 'formatTransform'>): FormatTransformFn<T>;
-  <T>(val?: T, id?: InjectTypeFnArgs<T, 'formatTransform'>): FormatTransformFn<T>;
-}
-// Identity fallback covers both noop-format types and the no-plugin case.
-export const createFormatTransformFn = createRTFunction<FormatTransformFn<unknown>>( // scriptc-allow SC6107
-  'createFormatTransformFn',
-  identityValueFn
-) as unknown as CreateFormatTransformFn;
 
 // =============================================================================
 // JSON encode / decode: Go emits one composite entry per (typeId, strategy), so nothing branches on strategy at runtime.
@@ -490,8 +455,8 @@ export interface RTFunctionByKey {
   // The `sharedValues` twins: same call shape.
   removeUnknownKeysShared: RemoveUnknownKeysFn;
   removeUnknownKeysRefuse: RemoveUnknownKeysFn;
-  // Format transform.
-  formatTransform: FormatTransformFn<unknown>;
+  // Applies the `transform` of each text format in place; parse applies it on its own.
+  formatTransform: (value: unknown) => unknown;
   // JSON string I/O.
   jsonEncoder: JsonEncoderFn;
   jsonDecoder: JsonDecoderFn;

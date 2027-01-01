@@ -1,0 +1,132 @@
+// Parse applies the `transform` of each text format after the type check and before the format check, in every
+// strategy. Nothing else rewrites: validate, decode and encode take a value as it is written.
+
+import {describe, it, expect} from 'vitest';
+import type * as TF from '@mionjs/run-types/formats';
+import '@mionjs/run-types/formats';
+import {
+  createJsonDecoderFn,
+  createJsonEncoderFn,
+  createJsonParseFn,
+  createParseFn,
+  createValidateFn,
+  isParseValidationError,
+  overrideFormatTransform,
+} from '@mionjs/run-types';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {rewriteFn} from '../util/rewriteFn.ts';
+
+type CleanEmail = TF.Transform<TF.Email, {trim: true; lowercase: true}>;
+type ShortName = TF.String<{minLength: 2; maxLength: 4; transform: {trim: true}}>;
+interface Signup {
+  email: CleanEmail;
+  name?: ShortName;
+  tags: TF.Transform<string, {trim: true}>[];
+}
+
+const RAW = {email: ' John@Example.COM ', name: '  Jo  ', tags: [' a ']};
+const CLEAN = {email: 'john@example.com', name: 'Jo', tags: ['a']};
+
+function refused(run: () => unknown): boolean {
+  try {
+    run();
+    return false;
+  } catch (err) {
+    return isParseValidationError(err);
+  }
+}
+
+describe('parse applies the rewrites of a type', () => {
+  it('in every strategy and key check', () => {
+    expect(createParseFn<Signup>()(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn<Signup>(undefined, {checkUnknowns: true})(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn<Signup>(undefined, {checkUnionUnknowns: true})(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn<Signup>(undefined, {strategy: 'mutate'})(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn<Signup>(undefined, {strategy: 'mutate', checkUnknowns: true})(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn<Signup>(undefined, {strategy: 'compact'})([RAW.email, RAW.name, RAW.tags])).toEqual(CLEAN);
+    expect(createJsonParseFn<Signup>()(JSON.stringify(RAW))).toEqual(CLEAN);
+  });
+
+  it('for the value-first call too', () => {
+    const sample: Signup = {email: 'a@b.co' as CleanEmail, tags: []};
+    expect(createParseFn(sample)(structuredClone(RAW))).toEqual(CLEAN);
+  });
+
+  it('leaves the input of a clone parse as it was', () => {
+    const input = structuredClone(RAW);
+    createParseFn<Signup>()(input);
+    expect(input).toEqual(RAW);
+  });
+
+  it('checks the rules on the rewritten text', () => {
+    const parse = createParseFn<ShortName>();
+    expect(parse('      abcd      ')).toBe('abcd');
+    expect(refused(() => parse(' a '))).toBe(true);
+    expect(refused(() => parse(5))).toBe(true);
+  });
+
+  it('rewrites a template before its fixed text is checked', () => {
+    type Id = `id-${string}` & TF.Lowercase;
+    const id = 'id-a' as Id;
+    for (const parse of [createParseFn<Id>(), createParseFn(id)]) {
+      expect(parse('ID-AB')).toBe('id-ab');
+      expect(refused(() => parse('XX-AB'))).toBe(true);
+    }
+  });
+
+  it('takes the union member that fits after its rewrite', () => {
+    const parse = createParseFn<CleanEmail | number>();
+    expect(parse(' X@Y.COM ')).toBe('x@y.com');
+    expect(parse(5)).toBe(5);
+    expect(refused(() => parse('no email'))).toBe(true);
+  });
+});
+
+describe('nothing else rewrites', () => {
+  it('validate, decode and encode take the value as written', () => {
+    const value = 'John@Example.COM';
+    expect(createValidateFn<CleanEmail>()(value)).toBe(true);
+    expect(createJsonDecoderFn<Signup>()(JSON.stringify(RAW))).toEqual(RAW);
+    expect(JSON.parse(createJsonEncoderFn<Signup>()(structuredClone(RAW) as never)!)).toEqual(RAW);
+  });
+});
+
+type OwnName = TF.String<{maxLength: 41; mockSamples: ['A']}>;
+overrideFormatTransform<OwnName>((value) => `${value}!`);
+
+describe('overrideFormatTransform', () => {
+  it('changes parse, mocks and the live rewrite alike', () => {
+    expect(createParseFn<{name: OwnName}>()({name: 'A'})).toEqual({name: 'A!'});
+    expect(createParseFn<OwnName>()('A')).toBe('A!');
+    expect(createMockDataFn<{name: OwnName}>()()).toEqual({name: 'A!'});
+    expect(rewriteFn<{name: OwnName}>()({name: 'A'})).toEqual({name: 'A!'});
+  });
+});
+
+describe('the live rewrite', () => {
+  type Own = {
+    texts: (TF.Lowercase | number)[];
+    pair: [TF.Lowercase, ...TF.Lowercase[]];
+    byKey: Record<string, TF.Lowercase>;
+    map: Map<string, TF.Lowercase>;
+    set: Set<TF.Lowercase>;
+    child: {name: TF.Lowercase};
+    name: TF.Lowercase;
+  };
+
+  it('leaves a value of another shape alone and rewrites the rest', () => {
+    const list = {length: 3};
+    const other = {texts: list, pair: list, byKey: 'ABC', map: [['a', 'B']], set: list, child: 'AB', name: 'AB'};
+    expect(rewriteFn<Own>()(structuredClone(other))).toEqual({...other, name: 'ab'});
+    expect(rewriteFn<Own>()(null)).toBe(null);
+  });
+
+  it('leaves an object told apart only after its rewrite as written, which validate refuses; parse reads it', () => {
+    type Either = {a: CleanEmail} | {b: CleanEmail};
+    const written = {a: ' X@Y.COM '};
+    const live = rewriteFn<Either>()({...written});
+    expect(live).toEqual(written);
+    expect(createValidateFn<Either>()(live)).toBe(false);
+    expect(createParseFn<Either>()({...written})).toEqual({a: 'x@y.com'});
+  });
+});

@@ -40,11 +40,6 @@ export interface ClientOptions {
   validateParams: boolean;
   /** Validate answers by return type; a wrong answer is dropped, its `response-validation-error` in `@thrownErrors`. Default false. */
   validateServerResponses: boolean;
-  /** Apply a route's declared format transforms (trim / case / replace / stripSeparators) to its
-   *  params locally, before local validation and before sending, for routes the server registered
-   *  with `sanitizeParams`. Defaults to true. The server sanitizes those routes regardless, so
-   *  turning this off only changes what the client validates and sends, never what the handler gets. */
-  sanitizeParams: boolean;
   /** Where the client keeps what it learned about the remote methods, so a later visit does not have
    *  to ask again. `indexeddb` (the default) uses the browser's own database, `memory` keeps it for
    *  the life of the process, or pass a function that opens a store of your own (see MetadataStore).

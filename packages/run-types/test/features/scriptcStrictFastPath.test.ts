@@ -4,7 +4,6 @@ import {
   createJsonEncoderFn,
   createJsonParseFn,
   createRemoveUnknownKeysFn,
-  createFormatTransformFn,
   createPrepareForJsonFn,
   createValidateFn,
   createGetValidationErrorsFn,
@@ -15,6 +14,7 @@ import {
 } from '@mionjs/run-types';
 import type * as TF from '@mionjs/run-types/formats';
 import {shapeSample, wrongShapeCases, type Shape} from '../suites/parse/wrongShapeCases.ts';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 interface Address {
   street: string;
@@ -354,8 +354,8 @@ describe('scriptc strict typed fast path', () => {
     expect(cleanStatic(sampleRoster)).toStrictEqual(sampleRoster);
     expect(cleanReflect(sampleRoster)).toStrictEqual(sampleRoster);
 
-    const formatStatic = createFormatTransformFn<Roster>();
-    const formatReflect = createFormatTransformFn(sampleRoster);
+    const formatStatic = rewriteFn<Roster>();
+    const formatReflect = rewriteFn(sampleRoster);
     expect(formatStatic({lead: {handle: 'ADA', score: 9}, members: [{handle: 'Grace', score: 7}]}).lead.handle).toBe('ada');
     expect(formatReflect({lead: {handle: 'Ada', score: 9}, members: [{handle: 'GRACE', score: 7}]}).members[0]!.handle).toBe(
       'grace'

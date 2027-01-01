@@ -46,7 +46,7 @@ func TestApiGen_ParseModesMatchTheTsTable(t *testing.T) {
 	}
 }
 
-// TestApiGen_MarkerKeysAreParamsOnlyForFormatTransform checks sanitizeParams stays off handler-written returns.
+// TestApiGen_MarkerKeysAreParamsOnlyForFormatTransform checks handler-written returns are never rewritten.
 func TestApiGen_MarkerKeysAreParamsOnlyForFormatTransform(t *testing.T) {
 	row := parseMode("clone")
 	if keys := row.paramsMarkerKeys(); len(keys) != 6 || keys[2] != "formatTransform" {

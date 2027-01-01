@@ -687,7 +687,7 @@ func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // Mirrors ParseEmitter.EmitVisitor.
 func isNoopForParse(rt *reflection.RunType, ctx *EmitContext) bool {
-	return isNoopForValidate(rt, ctx)
+	return isNoopForValidate(rt, ctx) && isNoopForFormatTransform(rt, ctx)
 }
 
 /** isNoopForCompactFromJson reports whether the cjr entry for rt is the

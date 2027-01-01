@@ -717,13 +717,13 @@ func parseMode(strategy string) parseModeRow {
 	return parseModes["clone"]
 }
 
-// paramsMarkerKeys includes formatTransform (sanitizeParams), which is params-only because handlers write returns.
+// paramsMarkerKeys holds formatTransform and parse, which are params-only because handlers write returns.
 func (row parseModeRow) paramsMarkerKeys() []string {
 	return []string{row.validate, row.validationErrors, "formatTransform", row.encode, row.decode, row.parse}
 }
 
 func (row parseModeRow) returnMarkerKeys() []string {
-	return []string{row.validate, row.validationErrors, row.encode, row.decode, row.parse}
+	return []string{row.validate, row.validationErrors, row.encode, row.decode}
 }
 
 // renderApiMethodModule renders `api/m/<id>.js`: the method's metadata row plus the marker payload the

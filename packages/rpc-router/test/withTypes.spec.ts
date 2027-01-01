@@ -226,7 +226,6 @@ describe('createMionRouter.withTypes: what the client sees', () => {
         description: undefined;
         parser: {params: 'clone'; return: 'clone'};
         isMutation: false;
-        sanitizeParams: undefined;
         maxBodySize: undefined;
       } & {cors: false}
     >();
@@ -240,7 +239,6 @@ describe('createMionRouter.withTypes: what the client sees', () => {
       description: undefined;
       parser: {params: 'clone'; return: 'clone'};
       isMutation: undefined;
-      sanitizeParams: undefined;
       maxBodySize: undefined;
     }>();
   });

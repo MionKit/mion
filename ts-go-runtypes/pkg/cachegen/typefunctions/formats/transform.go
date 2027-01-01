@@ -6,7 +6,7 @@ import (
 )
 
 // TransformParamsKey is the ONE params key every string-family format reads its value rewrite from.
-// Only the formatTransform family (createFormatTransformFn / mion's sanitizeParams) applies it, never validate / parse / encode / decode.
+// Parse and the formatTransform family apply it, never validate / encode / decode.
 const TransformParamsKey = "transform"
 
 // ReadTransformParams returns params["transform"] as an object, or nil when

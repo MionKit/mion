@@ -14,7 +14,7 @@ import {setNodeHttpOpts, startNodeServer} from '@mionjs/platform-node';
 import type {Server as HttpServer} from 'node:http';
 import type {Server as HttpsServer} from 'node:https';
 // regular import, not type-only, so the JIT functions get created
-import {String, Email, UUIDv4, Transform} from '@mionjs/run-types/formats';
+import {String, Email, Lowercase, UUIDv4, Transform} from '@mionjs/run-types/formats';
 import {integer, pgTable, timestamp, uuid, varchar} from '@mionjs/drizzle-orm-pg-core';
 import * as mysql from '@mionjs/drizzle-orm-mysql-core';
 import * as lite from '@mionjs/drizzle-orm-sqlite-core';
@@ -266,6 +266,10 @@ function placedText(when: {at: Date}, slot: [string, ...Date[]]): string {
     .join(',')}]`;
 }
 
+type CleanEmail = Transform<Email, {trim: true; lowercase: true}>;
+type Signup = {email: CleanEmail; at: Date; tags: Set<Lowercase>};
+type Contact = {email: CleanEmail} | {backup: CleanEmail};
+
 const routes = {
   // the fetched-lane client tests ask this server for route metadata
   mionFetchMetadata,
@@ -403,13 +407,13 @@ const routes = {
   // `mutateStrict` keeps every key the caller sent and then rejects the undeclared ones, on the server and in the
   // client's own pre-validation (R17). `clone` and `compact` would drop the extra key before anything could report it.
   createUserStrict: route((_ctx, user: User): User => user, {parser: {params: 'mutateStrict'}}),
-  // sanitizeParams routes: the email's declared transform runs after decode and before validation
-  // on the server, and locally on the client when its own sanitizeParams option is on
-  sanitizeEmail: route((_ctx, email: Transform<Email, {trim: true; lowercase: true}>): string => email, {
-    sanitizeParams: true,
-  }),
-  // same transform declared on the type, but the route never asks for it: the handler gets the raw value
-  rawEmail: route((_ctx, email: Transform<Email, {trim: true; lowercase: true}>): string => email),
+  // the type rewrites the email: the handler gets the clean value
+  sanitizeEmail: route((_ctx, email: Transform<Email, {trim: true; lowercase: true}>): string => email),
+  sanitizeSignup: route(
+    (_ctx, signup: Signup): string => `${signup.email} ${signup.at.toISOString()} ${[...signup.tags].join()}`
+  ),
+  // two members that are both rewritten, told apart by key
+  sanitizeContact: route((_ctx, contact: Contact): string => ('email' in contact ? contact.email : contact.backup)),
   validateUserData: route(
     (_ctx, name: string, age: number, email: string): string => `User: ${name}, Age: ${age}, Email: ${email}`
   ),
@@ -497,10 +501,7 @@ const routes = {
   readListOrStamp: route((_ctx, value: (number | string)[] | Date | string): string => memberRead(value)),
   readObjectOrStamp: route((_ctx, value: object | Date | string): string => memberRead(value)),
   readNestedStampOrPair: route((_ctx, value: {u: Date | string | [number, string]}): string => memberRead(value.u)),
-  // sanitizeParams decodes then validates in two steps: the decode alone must refuse a bare value the prop pairs.
-  readMergedStampOrText: route((_ctx, value: {a: Date} | {a: string}): string => memberRead(value.a), {
-    sanitizeParams: true,
-  }),
+  readMergedStampOrText: route((_ctx, value: {a: Date} | {a: string}): string => memberRead(value.a)),
   getSameSet: route((_ctx, set: Set<string>): Set<string> => set),
   addToSet: route((_ctx, set: Set<string>, item: string): Set<string> => {
     set.add(item);

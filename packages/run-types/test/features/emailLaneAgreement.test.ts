@@ -6,14 +6,9 @@
 
 import type * as TF from '@mionjs/run-types/formats';
 import {describe, expect, it} from 'vitest';
-import {
-  createFormatTransformFn,
-  createGetValidationErrorsFn,
-  createValidateFn,
-  getRunTypeId,
-  type TypeFormat,
-} from '@mionjs/run-types';
+import {createGetValidationErrorsFn, createValidateFn, getRunTypeId, type TypeFormat} from '@mionjs/run-types';
 import '@mionjs/run-types/formats';
+import {rewriteFn} from '../util/rewriteFn.ts';
 
 type LowerDomain = TypeFormat<string, 'email', {domain: {transform: {lowercase: true}}}, never>;
 
@@ -85,17 +80,17 @@ describe('the email lanes agree on every road (O4)', () => {
       {transform: {trim: true}; localPart: {maxLength: 5; transform: {uppercase: true}}; domain: {transform: {lowercase: true}}},
       never
     >;
-    const lowerDomain = createFormatTransformFn<LowerDomain>();
+    const lowerDomain = rewriteFn<LowerDomain>();
     expect(lowerDomain('Joe@Example.COM')).toBe('Joe@example.com');
     expect(lowerDomain('A@B@C.IO')).toBe('A@B@c.io');
     expect(lowerDomain('No-At-Sign')).toBe('No-At-Sign');
-    const everyPart = createFormatTransformFn<EveryPart>();
+    const everyPart = rewriteFn<EveryPart>();
     expect(everyPart('  joe@Example.COM ')).toBe('JOE@example.com');
     const validate = createValidateFn<EveryPart>();
     expect(validate('  joe@Example.COM ')).toBe(true);
     expect(validate('   joe@Example.COM ')).toBe(false);
     const sample: LowerDomain = 'joe@x.io';
-    expect(createFormatTransformFn(sample)('Joe@Example.COM')).toBe('Joe@example.com');
+    expect(rewriteFn(sample)('Joe@Example.COM')).toBe('Joe@example.com');
   });
 
   // Marker coverage: the value-inferred shape must resolve to the same entry as the static one.

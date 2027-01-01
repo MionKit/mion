@@ -128,16 +128,17 @@ export interface JitJsonFunctions {
   strategy: ParserStrategy;
   encode: MionTypeFn<JsonEncodeFn>;
   decode: MionTypeFn<JsonDecodeFn>;
-  parse: MionTypeFn<ParseFn<any>>;
 }
 export interface JitCompiledFunctions {
   isType: MionTypeFn<IsTypeFn>;
   typeErrors: MionTypeFn<TypeErrorsFn>;
-  /** sanitizeParams support: applies the rewrites declared under a format's `transform` key
-   *  (trim / case / replace / stripSeparators) in place. Only present on a PARAMS fn set whose
-   *  type declares a transform; never on a return fn set. */
-  formatTransform?: MionTypeFn<FormatTransformFn>;
   json: JitJsonFunctions;
+}
+/** Only params are parsed and rewritten: a handler writes its own returns. */
+export interface ParamsJitFunctions extends JitCompiledFunctions {
+  /** The rewrites of the type's `transform` keys on a live value, in place; absent when it has none. Parse has its own. */
+  formatTransform?: MionTypeFn<FormatTransformFn>;
+  json: JitJsonFunctions & {parse: MionTypeFn<ParseFn<any>>};
 }
 /** The mion cache keys (`<fnHash>_<typeId>`) of one fn set, flat so the deps lane can walk them. */
 export interface JitFunctionsHashes {
@@ -146,7 +147,7 @@ export interface JitFunctionsHashes {
   encode: string;
   decode: string;
   parse: string;
-  formatTransform?: string;
+  formatTransform: string;
 }
 export type JsonStringifyFn = (value: any) => JSONString;
 export type RestoreFromJsonFn = (value: JSONValue) => any;

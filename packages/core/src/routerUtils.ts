@@ -20,6 +20,7 @@ import type {
   MionTypeFn,
   JitCompiledFunctions,
   JitFunctionsHashes,
+  ParamsJitFunctions,
   ParserStrategy,
 } from './types/general.types.ts';
 import {getRTUtils} from '@mionjs/run-types/runtime';
@@ -62,7 +63,7 @@ export const routesCache = {
     if (!metadata) return undefined;
 
     const parser = metadata.options.parser ?? DEFAULT_PARSER;
-    const paramsJitFns = getJitFunctionsFromHash(metadata.paramsJitHash, parser.params);
+    const paramsJitFns = getParamsJitFunctionsFromHash(metadata.paramsJitHash, parser.params);
     const returnJitFns = getJitFunctionsFromHash(metadata.returnJitHash, parser.return);
     const headersParam = metadata.headersParam
       ? {...metadata.headersParam, jitFns: getHeaderJitFunctionsFromHash(metadata.headersParam.jitHash)}
@@ -115,7 +116,7 @@ export function getJitFnHashes(jitHash: string, strategy: ParserStrategy): JitFu
     encode: `${JIT_FUNCTION_IDS[row.encode]}_${jitHash}`,
     decode: `${JIT_FUNCTION_IDS[row.decode]}_${jitHash}`,
     parse: `${JIT_FUNCTION_IDS[row.parse]}_${jitHash}`,
-    // Always named; return markers never emit it, so the deps lane ships it only when a params marker did.
+    // Always named, like `parse`: only a params marker emits them, so the deps lane ships them for params alone.
     formatTransform: `${JIT_FUNCTION_IDS.formatTransform}_${jitHash}`,
   };
 }
@@ -135,22 +136,34 @@ export function getJitFunctionsFromHash(jitHash: string, strategy: ParserStrateg
   const typeErrors = utl.getRT(hashes.typeErrors);
   const encode = utl.getRT(hashes.encode);
   const decode = utl.getRT(hashes.decode);
-  const parse = utl.getRT(hashes.parse);
-  if (!isType || !typeErrors || !encode || !decode || !parse) {
-    const missing = (['isType', 'typeErrors', 'encode', 'decode', 'parse'] as const).filter((key) => !utl.getRT(hashes[key]));
+  if (!isType || !typeErrors || !encode || !decode) {
+    const missing = (['isType', 'typeErrors', 'encode', 'decode'] as const).filter((key) => !utl.getRT(hashes[key]));
     throw new Error(`Jit function(s) ${missing.join(', ')} not found for jitHash ${jitHash} (${strategy})`);
   }
   const jitFns = {
     isType,
     typeErrors,
-    json: {strategy, encode, decode, parse},
+    json: {strategy, encode, decode},
   } as JitCompiledFunctions;
-  const formatTransformJit = utl.getRT(hashes.formatTransform!);
-  if (formatTransformJit && !formatTransformJit.isNoop)
-    jitFns.formatTransform = formatTransformJit as JitCompiledFunctions['formatTransform'];
 
   jitFunctionsCache.set(cacheKey, jitFns);
   return jitFns;
+}
+
+/** The fn set of params: that of a return, plus the parse and the rewrite. */
+export function getParamsJitFunctionsFromHash(jitHash: string, strategy: ParserStrategy): ParamsJitFunctions {
+  const jitFns = getJitFunctionsFromHash(jitHash, strategy);
+  if (jitHash === EMPTY_HASH) return jitFns as ParamsJitFunctions;
+  const utl = getRTUtils();
+  const hashes = getJitFnHashes(jitHash, strategy);
+  const parse = utl.getRT(hashes.parse);
+  if (!parse) throw new Error(`Jit function(s) parse not found for jitHash ${jitHash} (${strategy})`);
+  const formatTransform = utl.getRT(hashes.formatTransform);
+  return {
+    ...jitFns,
+    json: {...jitFns.json, parse},
+    ...(formatTransform && !formatTransform.isNoop ? {formatTransform} : {}),
+  } as ParamsJitFunctions;
 }
 
 /** Header validation fns for a jit hash; cached so the same hash never builds a second object. */
@@ -176,7 +189,7 @@ export function getHeaderJitFunctionsFromHash(jitHash: string): Pick<JitCompiled
 export function hasJitFnsForMethod(metadata: MethodWithOptions): boolean {
   const utl = getRTUtils();
   const parser = metadata.options.parser ?? DEFAULT_PARSER;
-  const hasFullSet = (jitHash: string, strategy: ParserStrategy): boolean => {
+  const hasFullSet = (jitHash: string, strategy: ParserStrategy, parsed: boolean): boolean => {
     if (jitHash === EMPTY_HASH) return true;
     const hashes = getJitFnHashes(jitHash, strategy);
     return (
@@ -184,12 +197,12 @@ export function hasJitFnsForMethod(metadata: MethodWithOptions): boolean {
       utl.hasRTFn(hashes.typeErrors) &&
       utl.hasRTFn(hashes.encode) &&
       utl.hasRTFn(hashes.decode) &&
-      utl.hasRTFn(hashes.parse)
+      (!parsed || utl.hasRTFn(hashes.parse))
     );
   };
   // Header sets are left out because getHeaderJitFunctionsFromHash returns them empty instead of throwing.
-  if (!hasFullSet(metadata.paramsJitHash, parser.params)) return false;
-  return hasFullSet(metadata.returnJitHash, parser.return);
+  if (!hasFullSet(metadata.paramsJitHash, parser.params, true)) return false;
+  return hasFullSet(metadata.returnJitHash, parser.return, false);
 }
 
 /** The router id of a Route or Middleware: its pointer inside the Routes object, e.g. ['users', 'getUser']. */
@@ -212,7 +225,7 @@ export function resetRoutesCache() {
 
 // Strategy is `mutate` so plain JSON passes through untouched.
 // prettier-ignore
-const noopJitFns: JitCompiledFunctions = {
+const noopJitFns: ParamsJitFunctions = {
     isType: fakeJitFn(JIT_FUNCTION_IDS.validate),
     typeErrors: fakeJitFn(JIT_FUNCTION_IDS.validationErrors),
     json: {
@@ -242,6 +255,6 @@ function fakeJitFn(fnID: string): MionTypeFn<any> {
   };
 }
 
-export function getNoopJitFns(): JitCompiledFunctions {
+export function getNoopJitFns(): ParamsJitFunctions {
   return noopJitFns;
 }

@@ -15,7 +15,7 @@ import (
 
 // stringFormatEmitter implements the format named "stringFormat", FormatString<P> in `@mionjs/run-types/formats`.
 // Surface: maxLength, minLength, length, pattern, allowedChars, disallowedChars, allowedValues, disallowedValues.
-// The value rewrite under the `transform` key is applied by the formatTransform RT-fn alone, never by
+// The value rewrite under the `transform` key is applied by parse and the formatTransform function, never by
 // validate / validationErrors.
 type stringFormatEmitter struct{}
 

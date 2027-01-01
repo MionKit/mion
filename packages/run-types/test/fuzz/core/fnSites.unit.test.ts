@@ -44,7 +44,7 @@ describe('fnSites', () => {
       'createValidateFn<T>(undefined, {checkUnionUnknowns: true})',
       "createRemoveUnknownKeysFn<T>(undefined, {sharedValues: 'share'})",
       "createRemoveUnknownKeysFn<T>(undefined, {sharedValues: 'refuse'})",
-      'createFormatTransformFn<T>()',
+      'rewriteFn<T>()',
     ]);
   });
 });

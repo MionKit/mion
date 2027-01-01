@@ -310,7 +310,7 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 
 // parsesAsRead: a wire that fits rt is already its value.
 func parsesAsRead(rt *reflection.RunType, ctx *EmitContext) bool {
-	if !isJsonCompatible(rt, ctx) || restoresDroppedKey(rt, ctx) {
+	if !isJsonCompatible(rt, ctx) || restoresDroppedKey(rt, ctx) || !isNoopForFormatTransform(rt, ctx) {
 		return false
 	}
 	overridden := false

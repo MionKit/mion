@@ -734,7 +734,7 @@ describe('every union member carries the index once two members share a JSON kin
     expect(decode(JSON.parse(JSON.stringify(encode(value))))).toEqual(value);
   });
 
-  // A decode run apart from validation (sanitizeParams, mapped params) must refuse what parse refuses.
+  // A decode run apart from validation (mapped params) must refuse what parse refuses.
   it('a merged prop that pairs every candidate refuses a bare value in restore, clone and mutate', () => {
     type Stamped = {a: Date} | {a: string};
     for (const decode of [createRestoreFromJsonFn<Stamped>(), createRestoreFromJsonFn<Stamped>(undefined, mutate)]) {

@@ -16,7 +16,7 @@ const versionedRouterDTS = `declare module '@mionjs/router' {
   type Params<H> = H extends (ctx: any, ...args: infer P) => any ? P : never;
   const apiBuildVersion: unique symbol;
   export type ApiBuildVersion<V extends string> = {readonly [apiBuildVersion]?: V};
-  type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined; sanitizeParams: undefined};
+  type Opts = {alwaysRun: false; description: undefined; parser: {params: 'clone'; return: 'clone'}; isMutation: undefined};
   export type Route<H extends Handler> = {type: 1; handler: H; options: Opts; types?: {params: Params<H>; return: ReturnType<H>; headers: never; isAsync: false}};
   type Fn<RO, Name extends string> = RO extends {parser: 'compact'} ? Name : Name;
   export function route<H extends Handler, const RO extends object = {}>(handler: H, opts?: RO, paramsFns?: InjectTypeFnArgs<Params<H>, Fn<RO, 'validate'>, Fn<RO, 'validationErrors'>>, paramsId?: InjectRunTypeId<Params<H>>): Route<H>;

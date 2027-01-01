@@ -28,7 +28,6 @@ describe('fetchRemoteMethodsMetadata', () => {
       suffix: '',
       validateParams: true,
       validateServerResponses: false,
-      sanitizeParams: true,
       storageEngine: 'indexeddb',
     };
 

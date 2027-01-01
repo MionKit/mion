@@ -582,6 +582,12 @@ func applyTypedWireParsePostConstraints(rt *reflection.RunType, ctx *EmitContext
 		post.add("const ", target, "=", read.value.Node, ";")
 		read.value = identityExpr(target)
 	}
+	// A template is rewritten before its regex.
+	if rewritten := rewrittenValue(rt, ctx, target); rewritten != nil && rt.Kind != reflection.KindTemplateLiteral {
+		target = ctx.element("rw", v)
+		post.add("const ", target, "=", rewritten.Ungrouped(), ";")
+		read.value = identityExpr(target)
+	}
 	previous := ctx.accessor
 	ctx.accessor = target
 	if rt.FormatAnnotation != nil {
@@ -641,7 +647,11 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		return leafRead(emitEnumParse(ctx, rt, v), v)
 
 	case reflection.KindTemplateLiteral:
-		return leafRead(emitTemplateLiteralParse(rt, ctx, v), v)
+		if !rewritesValue(rt, ctx) {
+			return leafRead(emitTemplateLiteralParse(rt, ctx, v), v)
+		}
+		cleaned := ctx.element("rw", v)
+		return leafRead(statements("let ", cleaned, codenode.Annotation(ctx.walker.ts().only(typeString), false), "=", v, ";", emitTemplateLiteralParse(rt, ctx, cleaned).Node), cleaned)
 
 	case reflection.KindObject:
 		return checkedRead(codenode.Code("if(!", objectGuard(v, nil), ")", throwInvalidAt(ctx, "object", v)), identityExpr(v))

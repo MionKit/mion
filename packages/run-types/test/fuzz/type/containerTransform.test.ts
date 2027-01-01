@@ -4,8 +4,9 @@
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
 import '@mionjs/run-types/formats';
-import {createFormatTransformFn, createValidateFn} from '@mionjs/run-types';
+import {createValidateFn} from '@mionjs/run-types';
 import {withSeededRandom} from '../core/seededRng.ts';
+import {rewriteFn} from '../../util/rewriteFn.ts';
 
 type TrimLowerEmail = TF.Email<{transform: {trim: true; lowercase: true}}>;
 type Tagged = {kind: 'a'; x: TF.Lowercase} | {kind: 'b'; y: TF.Uppercase};
@@ -20,11 +21,11 @@ type Fixture = {
 };
 
 // Typed as the fixture: the fn's own return type is the data-only view, which drops the literal tags.
-const format = createFormatTransformFn<Fixture>() as unknown as (value: Fixture) => Fixture;
+const format = rewriteFn<Fixture>() as unknown as (value: Fixture) => Fixture;
 const validate = createValidateFn<Fixture>();
-const lower = createFormatTransformFn<TF.Lowercase>();
-const upper = createFormatTransformFn<TF.Uppercase>();
-const email = createFormatTransformFn<TrimLowerEmail>();
+const lower = rewriteFn<TF.Lowercase>();
+const upper = rewriteFn<TF.Uppercase>();
+const email = rewriteFn<TrimLowerEmail>();
 
 const ALPHABET = [...'abcxyzABCXYZ019 -_.', 'é', 'İ', '\t', ' a '];
 

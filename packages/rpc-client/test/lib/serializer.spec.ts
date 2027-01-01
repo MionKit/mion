@@ -10,7 +10,6 @@ import {MION_ROUTES} from '@mionjs/core';
 import type {MethodWithOptsAndJitFns} from '@mionjs/core';
 import {deserializeResponseBody} from '../../src/lib/serializer.ts';
 import {resetBundledMethods, setBundledMethod} from '../../src/lib/methods.ts';
-import {DEFAULT_CLIENT_OPTIONS} from '../../src/constants.ts';
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {headers: {'content-type': 'application/json'}});
@@ -36,7 +35,7 @@ describe('deserializeResponseBody', () => {
     } as unknown as MethodWithOptsAndJitFns;
     setBundledMethod('stamp', method);
 
-    const body = await deserializeResponseBody(jsonResponse({stamp: {when: 'never'}}), DEFAULT_CLIENT_OPTIONS);
+    const body = await deserializeResponseBody(jsonResponse({stamp: {when: 'never'}}));
 
     expect('stamp' in body).toBe(false);
     const thrown = body[MION_ROUTES.thrownErrors]?.stamp;
@@ -46,8 +45,7 @@ describe('deserializeResponseBody', () => {
 
   it('keeps a thrown-record key named __proto__ as a plain entry', async () => {
     const body = await deserializeResponseBody(
-      jsonResponse({[MION_ROUTES.thrownErrors]: {['__proto__']: {type: 'boom', publicMessage: 'boom'}}}),
-      DEFAULT_CLIENT_OPTIONS
+      jsonResponse({[MION_ROUTES.thrownErrors]: {['__proto__']: {type: 'boom', publicMessage: 'boom'}}})
     );
 
     const thrown = body[MION_ROUTES.thrownErrors] ?? {};

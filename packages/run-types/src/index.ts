@@ -108,8 +108,6 @@ export {
   createRemoveUnknownKeysFn,
   type RemoveUnknownKeysFn,
   type RemoveUnknownKeysOptions,
-  createFormatTransformFn,
-  type FormatTransformFn,
   createJsonEncoderFn,
   type JsonEncoderFn,
   type JsonEncoderOptions,

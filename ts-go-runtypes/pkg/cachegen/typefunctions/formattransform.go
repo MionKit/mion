@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// FormatTransformEmitter implements the value-transform family behind createFormatTransformFn<T>: it applies
+// FormatTransformEmitter implements the value-transform family: on a live value, it applies
 // a format's value mutation wherever a TypeFormat brand specifies one (trim / lowercase / uppercase /
 // capitalize, domain / ip / url lowercasing), in place. IDENTITY is the default for every non-transforming
 // kind, and there are no unsupported kinds, so a type with no transforming format compiles to `return v`.
@@ -21,7 +21,7 @@ func (FormatTransformEmitter) Args() []ArgSpec {
 	return []ArgSpec{{Name: "v", Default: ""}}
 }
 
-// Supports is true for (almost) every kind, identity being a valid transform, so createFormatTransformFn<T>
+// Supports is true for (almost) every kind, identity being a valid transform, so a marker
 // still resolves to a real fn and a parent dep-call still hits a live factory.
 func (FormatTransformEmitter) Supports(rt *reflection.RunType) bool {
 	if rt == nil {
@@ -63,7 +63,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		read := v.As(ctx.walker.ts().only(typeString), codenode.InParens)
 		if transformed := formatTransformExpr(rt, read, ctx); transformed != nil {
 			// A transform returns a plain string, not the branded type.
-			return expr(v, "=", codenode.Cast(transformed.Ungrouped(), ctx.walker.ts().name(valueName(rt.ID)), 0))
+			return whenShaped(typeofCheck(v, "string"), statements(v, "=", codenode.Cast(transformed.Ungrouped(), ctx.walker.ts().name(valueName(rt.ID)), 0)))
 		}
 		return RTCode{Type: CodeS}
 
@@ -97,7 +97,7 @@ func (FormatTransformEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 
 	case reflection.KindIndexSignature:
 		// Reached with no parent object: an object walks its own signatures (emitObjectFormat).
-		return emitIndexSignaturesFormat(nil, []*reflection.RunType{rt}, ctx, v)
+		return whenShaped(unknownKeysObjectGuard(v), emitIndexSignaturesFormat(nil, []*reflection.RunType{rt}, ctx, v))
 
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt,
@@ -153,7 +153,15 @@ func emitObjectFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acce
 	if len(indexSigs) > 0 {
 		members = append(members, emitIndexSignaturesFormat(rt, indexSigs, ctx, v))
 	}
-	return joinStatementCodes(members...)
+	return whenShaped(unknownKeysObjectGuard(v), joinStatementCodes(members...))
+}
+
+// whenShaped leaves a value of another shape alone: nothing has checked the value yet.
+func whenShaped(guard *codenode.Node, body RTCode) RTCode {
+	if body.IsEmpty() {
+		return RTCode{Type: CodeS}
+	}
+	return ifCode(guard, "{", body, "}")
 }
 
 // emitIndexSignaturesFormat writes each value back under its own key: the JSON mutate loop's key handling, values only.
@@ -300,15 +308,15 @@ func emitIterableFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Ac
 	// Every item is transformed before the clear: a throw leaves the collection whole for validation to report.
 	if isMap {
 		// A Map entry writes into its own pair.
-		return statements("const ", snapshot, "=Array.from(", source, ");for(const ", entry, " of ", snapshot, "){",
+		return whenShaped(instanceOf(v, "Map"), statements("const ", snapshot, "=Array.from(", source, ");for(const ", entry, " of ", snapshot, "){",
 			joinStatementCodes(parts...).Node, "}", v, ".clear();for(const ", entry, " of ", snapshot, "){",
-			v, ".set(", entry.At(0), ",", entry.At(1), ")}")
+			v, ".set(", entry.At(0), ",", entry.At(1), ")}"))
 	}
 	// A Set item rebinds its loop local.
 	slot := ctx.key("i", snapshot)
-	return statements("const ", snapshot, "=Array.from(", source, ");let ", slot, "=0;for(let ", entry, " of ", snapshot, "){",
+	return whenShaped(instanceOf(v, "Set"), statements("const ", snapshot, "=Array.from(", source, ");let ", slot, "=0;for(let ", entry, " of ", snapshot, "){",
 		joinStatementCodes(append(parts, statements(snapshot, "[", slot, "++]=", entry))...).Node, "}", v,
-		".clear();for(const ", entry, " of ", snapshot, "){", v, ".add(", entry, ")}")
+		".clear();for(const ", entry, " of ", snapshot, "){", v, ".add(", entry, ")}"))
 }
 
 // emitPropertyFormat sets the property accessor, recurses, and guards an optional property on undefined.
@@ -344,7 +352,7 @@ func emitArrayFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	if childRT.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
-	return countLoop(index, lengthOf(v), childRT)
+	return whenShaped(isArray(v), countLoop(index, lengthOf(v), childRT))
 }
 
 func emitTupleFormat(rt *reflection.RunType, ctx *EmitContext) RTCode {
@@ -352,7 +360,7 @@ func emitTupleFormat(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	for _, child := range rt.Children {
 		members = append(members, ctx.CompileChild(child, CodeS))
 	}
-	return joinStatementCodes(members...)
+	return whenShaped(isArray(ctx.Accessor()), joinStatementCodes(members...))
 }
 
 func emitTupleMemberFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
