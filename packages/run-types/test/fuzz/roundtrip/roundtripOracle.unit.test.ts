@@ -87,25 +87,15 @@ describe('tuple checks', () => {
     expect(tupleViolations(fixed, true)).toEqual([]);
   });
 
-  describe('a decoder that reads the wire as is', () => {
-    const pairOf = (item: TypeShape): GeneratedType => ({decls: [], root: {kind: 'tuple', elems: [str, item], optionalFrom: 1}});
-    const asIs: WiredCodec = {encode: (value) => JSON.stringify(value), decode: (wire) => JSON.parse(wire)};
-
-    function readAsIs(item: TypeShape, holdsNull: boolean): string[] {
+  it('RT-VALIDATE flags an unread `null`, unless the item holds it', () => {
+    for (const holdsNull of [false, true]) {
       const out: RoundtripViolation[] = [];
-      const target = {...compiled({clone: asIs, mutate: asIs, compact: asIs}, pairOf(item), false)};
+      const target = compiled({clone: short, mutate: short, compact: short}, pairGen, false);
       target.validate = (value) => holdsNull || (value as unknown[])[1] !== null;
       checkRoundtrip(target, ['a', undefined], 1, out);
-      return out.map((violation) => violation.oracle);
+      expect(out.some((violation) => violation.oracle === 'RT-VALIDATE')).toBe(!holdsNull);
+      if (holdsNull) expect(out).toEqual([]);
     }
-
-    it('RT-VALIDATE flags the `null` an optional item does not hold', () => {
-      expect(readAsIs({kind: 'number'}, false)).toContain('RT-VALIDATE');
-    });
-
-    it('a `null` the item holds passes', () => {
-      expect(readAsIs({kind: 'union', members: [{kind: 'number'}, {kind: 'null'}]}, true)).toEqual([]);
-    });
   });
 
   it('RT-NATIVE flags a decoder that drops a `null` the item holds', () => {

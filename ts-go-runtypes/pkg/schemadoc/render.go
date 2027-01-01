@@ -813,16 +813,14 @@ type keyPattern struct {
 // groupedSource finds a named group or a back-reference, whose meaning changes once two sources share a regex.
 var groupedSource = regexp.MustCompile(`\\[1-9k]|\(\?<[^=!]`)
 
-// keyFormat names the format of an index key, "" when it is none of mion's.
-func keyFormat(key *reflection.RunType) string {
+// hasKeyFormat reports an index key with one of mion's formats.
+func hasKeyFormat(key *reflection.RunType) bool {
 	annotation := key.FormatAnnotation
 	if annotation == nil || annotation.IsStructural() || annotation.Refused() != "" {
-		return ""
+		return false
 	}
-	if _, isKnown := FormatParamsByName[annotation.Name]; !isKnown {
-		return ""
-	}
-	return annotation.Name
+	_, isKnown := FormatParamsByName[annotation.Name]
+	return isKnown
 }
 
 // indexKeyRules: a string signature takes every key the narrower ones leave; without one those keys are refused.
@@ -841,10 +839,10 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	for _, index := range indexes {
 		switch {
 		case index.key.Kind != reflection.KindString:
-			if keyFormat(index.key) != "" {
+			if hasKeyFormat(index.key) {
 				r.leaveOut("the format of its %s keys", KindLabel(index.key.Kind))
 			}
-		case keyFormat(index.key) != "":
+		case hasKeyFormat(index.key):
 			formatted = append(formatted, index)
 			if index.key.FormatAnnotation.Params["transform"] != nil {
 				r.leaveOut("the `transform` of its keys")
@@ -871,13 +869,14 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 			values = append(values, rules.additional)
 		}
 		rules.additional = anyOfTexts(values)
-		if rules.additional != values[0] {
-			r.leaveOut("which value the format of a key asks for")
-		}
 	}
+	isLoose := len(formatted) > 0 && rules.additional != values[0]
 	// A key `patternProperties` matches is not an index key, as in the validator.
 	exempt := ""
 	for _, check := range node.PatternProps {
+		if len(formatted) == len(indexes) {
+			break
+		}
 		if groupedSource.MatchString(check.Source) {
 			r.leaveOut("the types of its number and template keys, beside a key pattern with a named group or a back-reference")
 			rules.indexed = false
@@ -904,13 +903,22 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 		source := r.keyPatternSource(index.key)
 		source = exempt + exemptNames(ownNames, source) + source
 		if !slices.ContainsFunc(rules.patterns, func(pattern keyPattern) bool { return pattern.source == source }) {
-			rules.patterns = append(rules.patterns, keyPattern{source: source, values: []string{anyOfTexts(append([]string{r.expr(index.value)}, values...))}})
+			own := r.expr(index.value)
+			value := anyOfTexts(append([]string{own}, values...))
+			isLoose = isLoose || value != own
+			rules.patterns = append(rules.patterns, keyPattern{source: source, values: []string{value}})
 		}
+	}
+	if isLoose {
+		r.leaveOut("which value the format of a key asks for")
 	}
 	if len(rules.allowed) > 0 {
 		if len(rules.declared) > 0 {
-			names, _ := ParamValueText(anyList(rules.declared), false, "")
-			rules.allowed = append(rules.allowed, "{enum:"+names+"}")
+			names := make([]string, 0, len(rules.declared))
+			for _, name := range rules.declared {
+				names = append(names, QuoteSingle(name))
+			}
+			rules.allowed = append(rules.allowed, "{enum:["+strings.Join(names, ",")+"]}")
 		}
 		for _, pattern := range rules.patterns {
 			rules.allowed = append(rules.allowed, fmt.Sprintf("{pattern:%s}", QuoteSingle(pattern.source)))
@@ -935,14 +943,6 @@ func anyOfTexts(texts []string) string {
 		return arms[0]
 	}
 	return fmt.Sprintf("{anyOf:[%s]}", strings.Join(arms, ","))
-}
-
-func anyList(texts []string) []any {
-	list := make([]any, len(texts))
-	for i, text := range texts {
-		list[i] = text
-	}
-	return list
 }
 
 // exemptNames keeps a key pattern off the declared names it matches.

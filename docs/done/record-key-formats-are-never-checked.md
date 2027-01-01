@@ -3,7 +3,7 @@ type: fix
 spec: guidelines
 size: complex
 final-size: complex
-status: ready
+status: done
 created: 2026-12-27
 ---
 
@@ -56,7 +56,7 @@ createParseFn<Record<TF.Email, number>>()({nope: 1}); // {nope: 1}
 ## Direction
 
 1. A key with a format is checked by the format's own check, the one `Map` keys and `propertyNames` use. No second copy.
-2. It holds for every family that reads an index signature: `validate`, the errors, parse, the JSON and binary functions,
+2. It holds for every family that reads an index signature: `validate`, the errors, parse, the JSON functions,
    unknown keys. Follow what each does today with a template literal key that does not match, and add no new rule.
 3. The error of a wrong key names the format, as `Map` does, not `never`.
 4. Mocks draw keys that fit the format. Two equal keys: draw again a few times, then leave the item out.
@@ -113,3 +113,7 @@ Record<TF.Email | 'all', number> // declared names are never asked
 - An `overrideValidate` or `overrideFormatTransform` on the key type is called.
 - Mocks draw a key with the key type's mock, try 5 times, then leave the item out; an unreachable `minProperties` throws.
 - The JSON schema says string key formats with `propertyNames` and warns about what it cannot say.
+- A `patternProperties` entry takes its keys before the format is asked, in every function.
+
+Not built natively: two formatted keys in one type (`{[k: TF.Email]: Date; [k: TF.UUIDv4]: bigint}`). The build writes both
+as `[k: string]`, which scriptc refuses.

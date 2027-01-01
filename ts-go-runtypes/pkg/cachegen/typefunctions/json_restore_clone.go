@@ -364,15 +364,12 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 	}
 	reshaped := tuple.Reshaped()
 	type slotPlan struct {
+		slot     wireTupleSlot
 		pos      *codenode.Node
 		accessor *codenode.Accessor
-		optional bool
-		// restoresAbsent is wireTupleSlot.RestoresAbsent.
-		restoresAbsent bool
 		// index is the rest loop's counter, nil for any other slot.
 		index     *codenode.Accessor
 		restEnd   *codenode.Node
-		marker    string
 		childCode RTCode
 		restores  bool
 		local     *codenode.Accessor
@@ -407,16 +404,14 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			anyWork = true
 		}
 		plans = append(plans, slotPlan{
-			pos:            tuple.Index(member, v),
-			accessor:       accessor,
-			optional:       slot.Role == slotOptional,
-			restoresAbsent: slot.RestoresAbsent,
-			index:          index,
-			restEnd:        restEnd,
-			marker:         slot.Absent,
-			childCode:      childRT,
-			restores:       restores,
-			local:          local,
+			pos:       tuple.Index(member, v),
+			accessor:  accessor,
+			slot:      slot,
+			index:     index,
+			restEnd:   restEnd,
+			childCode: childRT,
+			restores:  restores,
+			local:     local,
 		})
 	}
 	if !anyWork {
@@ -442,21 +437,18 @@ func emitTupleRestoreClone(rt *reflection.RunType, ctx *EmitContext, v *codenode
 			body.code(countLoop(plan.index, plan.restEnd, push.done(CodeS)))
 			continue
 		}
-		if plan.optional {
+		if plan.slot.Role == slotOptional && (plan.restores || plan.slot.RestoresAbsent) {
 			if !tuple.Fixed {
 				body.add("if(", v, ".length>", plan.pos, "){")
 			}
-			switch {
-			case !plan.restores && plan.restoresAbsent:
-				body.add(result, ".push(", accessor, "==="+plan.marker+"?undefined:", accessor, ");")
-			case !plan.restores:
-				body.add(result, ".push(", accessor, ");")
-			case !plan.restoresAbsent:
+			if !plan.restores {
+				body.add(result, ".push(", accessor, "==="+plan.slot.Absent+"?undefined:", accessor, ");")
+			} else {
+				if plan.slot.RestoresAbsent {
+					body.add("if(", accessor, "==="+plan.slot.Absent+"){", result, ".push(undefined)}else")
+				}
 				body.add("{let ", plan.local, "=", accessor, ";if(", plan.local, "!==undefined){", fullStopCode(plan.childCode).Node, "}",
 					result, ".push(", plan.local, ")}")
-			default:
-				body.add("if(", accessor, "==="+plan.marker+"){", result, ".push(undefined)}else{let ", plan.local, "=", accessor,
-					";if(", plan.local, "!==undefined){", fullStopCode(plan.childCode).Node, "}", result, ".push(", plan.local, ")}")
 			}
 			if !tuple.Fixed {
 				body.text("}")

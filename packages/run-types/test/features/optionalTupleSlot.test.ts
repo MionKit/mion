@@ -42,27 +42,19 @@ type Rows = {
 
 const day = new Date('2026-01-02T00:00:00.000Z');
 
-const lanes: [string, (value: Rows) => string | undefined, (json: string) => Rows][] = [
-  ['decoder clone', createJsonEncoderFn<Rows>(), createJsonDecoderFn<Rows>()],
+type Read = (json: string) => Rows;
+const strategies: [string, (value: Rows) => string | undefined, decode: Read, parse: Read][] = [
+  ['clone', createJsonEncoderFn<Rows>(), createJsonDecoderFn<Rows>(), createJsonParseFn<Rows>()],
   [
-    'decoder mutate',
+    'mutate',
     createJsonEncoderFn<Rows>(undefined, {strategy: 'mutate'}),
     createJsonDecoderFn<Rows>(undefined, {strategy: 'mutate'}),
-  ],
-  [
-    'decoder compact',
-    createJsonEncoderFn<Rows>(undefined, {strategy: 'compact'}),
-    createJsonDecoderFn<Rows>(undefined, {strategy: 'compact'}),
-  ],
-  ['parse clone', createJsonEncoderFn<Rows>(), createJsonParseFn<Rows>()],
-  [
-    'parse mutate',
-    createJsonEncoderFn<Rows>(undefined, {strategy: 'mutate'}),
     createJsonParseFn<Rows>(undefined, {strategy: 'mutate'}),
   ],
   [
-    'parse compact',
+    'compact',
     createJsonEncoderFn<Rows>(undefined, {strategy: 'compact'}),
+    createJsonDecoderFn<Rows>(undefined, {strategy: 'compact'}),
     createJsonParseFn<Rows>(undefined, {strategy: 'compact'}),
   ],
 ];
@@ -152,21 +144,41 @@ const presentReadBack = (): Rows =>
 
 describe('an optional tuple slot after a round trip', () => {
   const isRows = createValidateFn<Rows>();
-  for (const [name, encode, read] of lanes) {
-    it(`${name}: undefined`, () => {
-      const back = read(encode(absent())!);
-      expect(back).toStrictEqual(absentReadBack());
-      expect(isRows(back)).toBe(true);
-    });
-    it(`${name}: null where the type holds it`, () => {
-      const back = read(encode(holdingNull())!);
-      expect(back).toStrictEqual(holdingNull());
-      expect(isRows(back)).toBe(true);
-    });
-    it(`${name}: a value`, () => {
-      expect(read(encode(present())!)).toStrictEqual(presentReadBack());
-    });
+  for (const [strategy, encode, decode, parse] of strategies) {
+    for (const [road, read] of [
+      ['decoder', decode],
+      ['parse', parse],
+    ] as [string, Read][]) {
+      it(`${road} ${strategy}: undefined`, () => {
+        const back = read(encode(absent())!);
+        expect(back).toStrictEqual(absentReadBack());
+        expect(isRows(back)).toBe(true);
+      });
+      it(`${road} ${strategy}: null where the type holds it`, () => {
+        const back = read(encode(holdingNull())!);
+        expect(back).toStrictEqual(holdingNull());
+        expect(isRows(back)).toBe(true);
+      });
+      it(`${road} ${strategy}: a value`, () => {
+        expect(read(encode(present())!)).toStrictEqual(presentReadBack());
+      });
+    }
   }
+
+  it('the same from a value', () => {
+    const rows = absent();
+    expect(getRunTypeId(rows)).toBe(getRunTypeId<Rows>());
+    for (const read of [
+      createJsonDecoderFn(rows),
+      createJsonDecoderFn(rows, {strategy: 'mutate'}),
+      createJsonParseFn(rows),
+      createJsonParseFn(rows, {strategy: 'mutate'}),
+    ])
+      expect(read(createJsonEncoderFn(rows)(absent())!)).toStrictEqual(absentReadBack());
+    const compact = createJsonEncoderFn(rows, {strategy: 'compact'})(absent())!;
+    expect(createJsonDecoderFn(rows, {strategy: 'compact'})(compact)).toStrictEqual(absentReadBack());
+    expect(createJsonParseFn(rows, {strategy: 'compact'})(compact)).toStrictEqual(absentReadBack());
+  });
 });
 
 describe('an optional slot of a root tuple', () => {
@@ -183,6 +195,7 @@ describe('an optional slot of a root tuple', () => {
     expect(createJsonDecoderFn<Pair>(undefined, {strategy: 'mutate'})('[0,null]')).toStrictEqual([0, undefined]);
     expect(createJsonDecoderFn<Pair>(undefined, {strategy: 'compact'})('[0,null]')).toStrictEqual([0, undefined]);
     expect(createParseFn<Pair>()([0, null])).toStrictEqual([0, undefined]);
+    expect(createParseFn<Pair>(undefined, {strategy: 'mutate'})([0, null])).toStrictEqual([0, undefined]);
   });
 
   it('null reads back as undefined (value)', () => {
@@ -190,6 +203,7 @@ describe('an optional slot of a root tuple', () => {
     expect(createJsonDecoderFn(pair, {strategy: 'mutate'})('[0,null]')).toStrictEqual([0, undefined]);
     expect(createJsonDecoderFn(pair, {strategy: 'compact'})('[0,null]')).toStrictEqual([0, undefined]);
     expect(createParseFn(pair)([0, null])).toStrictEqual([0, undefined]);
+    expect(createParseFn(pair, {strategy: 'mutate'})([0, null])).toStrictEqual([0, undefined]);
   });
 
   it('a null the slot holds stays (static)', () => {
@@ -205,6 +219,7 @@ describe('an optional slot of a root tuple', () => {
     expect(createJsonDecoderFn(nullPair, {strategy: 'mutate'})('[0,null]')).toStrictEqual([0, null]);
     expect(createJsonDecoderFn(nullPair, {strategy: 'compact'})('[0,null]')).toStrictEqual([0, null]);
     expect(createParseFn(nullPair)([0, null])).toStrictEqual([0, null]);
+    expect(createParseFn(nullPair, {strategy: 'mutate'})([0, null])).toStrictEqual([0, null]);
   });
 });
 

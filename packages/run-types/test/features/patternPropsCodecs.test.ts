@@ -7,8 +7,17 @@
 // prototype-named key on that sweep too.
 
 import {describe, expect, it} from 'vitest';
-import type {FormattedObject} from '@mionjs/run-types/formats';
-import {createRemoveUnknownKeysFn, createJsonDecoderFn, createJsonEncoderFn, createValidateFn} from '@mionjs/run-types';
+// Type-only bindings erase the named import, so this one registers the format pure fns.
+import '@mionjs/run-types/formats';
+import type {Email, FormattedObject} from '@mionjs/run-types/formats';
+import {
+  createRemoveUnknownKeysFn,
+  createJsonDecoderFn,
+  createJsonEncoderFn,
+  createJsonParseFn,
+  createParseFn,
+  createValidateFn,
+} from '@mionjs/run-types';
 
 type Stamped = FormattedObject<{name: string; [key: string]: unknown}, {patternProperties: {'^d_': Date}}>;
 
@@ -50,5 +59,31 @@ describe('patternProperties values round-trip through every codec', () => {
   it('the pattern decode sweep refuses a prototype-named key', () => {
     const decode = createJsonDecoderFn<Stamped>();
     expect(() => decode('{"name":"x","__proto__":{"admin":true}}')).toThrow('[mion] Unsafe property name: __proto__');
+  });
+});
+
+// A pattern takes a key before the format of the record's own keys is asked.
+type ByEmail = FormattedObject<Record<Email, unknown>, {patternProperties: {'@mion\\.io$': Date; '^x-': Date}}>;
+
+describe('patternProperties beside a key format', () => {
+  const day = new Date('2024-01-02T03:04:05.000Z');
+  const value = () => ({'a@mion.io': day, 'x-1': day, 'a@b.com': 'plain'}) as ByEmail;
+
+  it('every codec and parser reads the value the pattern asks for', () => {
+    expect(createValidateFn<ByEmail>()(value())).toBe(true);
+    const json = createJsonEncoderFn<ByEmail>()(value())!;
+    const compact = createJsonEncoderFn<ByEmail>(undefined, {strategy: 'compact'})(value())!;
+    expect(createJsonEncoderFn<ByEmail>(undefined, {strategy: 'mutate'})(value())).toBe(json);
+    expect(createJsonDecoderFn<ByEmail>()(json)).toEqual(value());
+    expect(createJsonDecoderFn<ByEmail>(undefined, {strategy: 'mutate'})(json)).toEqual(value());
+    expect(createJsonDecoderFn<ByEmail>(undefined, {strategy: 'compact'})(compact)).toEqual(value());
+    expect(createJsonParseFn<ByEmail>()(json)).toEqual(value());
+    expect(createJsonParseFn<ByEmail>(undefined, {strategy: 'mutate'})(json)).toEqual(value());
+    expect(createJsonParseFn<ByEmail>(undefined, {strategy: 'compact'})(compact)).toEqual(value());
+  });
+
+  it('a key neither takes is refused', () => {
+    expect(createValidateFn<ByEmail>()({nope: 1})).toBe(false);
+    expect(() => createParseFn<ByEmail>()({nope: 1})).toThrow('expected email at $.nope');
   });
 });

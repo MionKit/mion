@@ -6,18 +6,18 @@
 // Every key a format's validation errors can carry, per format name.
 export type FormatErrorKeys = {
   bigintFormat: 'gt' | 'lt' | 'max' | 'min' | 'multipleOf';
-  creditCard: 'creditCard' | 'networks';
+  creditCard: 'creditCard' | 'networks' | 'transform';
   date: 'format' | 'gt' | 'lt' | 'max' | 'min';
   dateTime: 'date' | 'gt' | 'lt' | 'max' | 'min' | 'splitChar' | 'time';
-  domain: 'allowedValues' | 'hyphen' | 'idna' | 'maxLength' | 'maxParts' | 'minLength' | 'minParts' | 'pattern';
-  email: '@' | 'emailRfc' | 'hyphen' | 'maxLength' | 'maxParts' | 'minLength' | 'minParts' | 'pattern';
+  domain: 'allowedValues' | 'hyphen' | 'idna' | 'maxLength' | 'maxParts' | 'minLength' | 'minParts' | 'pattern' | 'transform';
+  email: '@' | 'emailRfc' | 'hyphen' | 'maxLength' | 'maxParts' | 'minLength' | 'minParts' | 'pattern' | 'transform';
   formattedArray: 'maxItems' | 'minItems' | 'uniqueItems';
   formattedMap: 'maxItems' | 'minItems' | 'uniqueItems';
   formattedObject: 'closed' | 'maxProperties' | 'minProperties';
   formattedSet: 'maxItems' | 'minItems' | 'uniqueItems';
-  ip: 'version';
+  ip: 'transform' | 'version';
   nativeDate: 'gt' | 'lt' | 'max' | 'min';
-  nativeUrl: 'maxLength' | 'minLength' | 'pattern';
+  nativeUrl: 'maxLength' | 'minLength' | 'pattern' | 'transform';
   numberFormat: 'gt' | 'integer' | 'lt' | 'max' | 'min' | 'multipleOf';
   stringFormat:
     | 'allowedChars'
@@ -29,7 +29,8 @@ export type FormatErrorKeys = {
     | 'length'
     | 'maxLength'
     | 'minLength'
-    | 'pattern';
+    | 'pattern'
+    | 'transform';
   temporalInstant: 'gt' | 'lt' | 'max' | 'min';
   temporalPlainDate: 'gt' | 'lt' | 'max' | 'min';
   temporalPlainDateTime: 'gt' | 'lt' | 'max' | 'min';
@@ -37,25 +38,25 @@ export type FormatErrorKeys = {
   temporalPlainYearMonth: 'gt' | 'lt' | 'max' | 'min';
   temporalZonedDateTime: 'gt' | 'lt' | 'max' | 'min';
   time: 'format' | 'gt' | 'lt' | 'max' | 'min';
-  url: 'maxLength' | 'minLength' | 'pattern';
+  url: 'maxLength' | 'minLength' | 'pattern' | 'transform';
   uuid: 'version';
 };
 
 // The same keys as data.
 export const FORMAT_ERROR_KEYS = {
   bigintFormat: ['gt', 'lt', 'max', 'min', 'multipleOf'],
-  creditCard: ['creditCard', 'networks'],
+  creditCard: ['creditCard', 'networks', 'transform'],
   date: ['format', 'gt', 'lt', 'max', 'min'],
   dateTime: ['date', 'gt', 'lt', 'max', 'min', 'splitChar', 'time'],
-  domain: ['allowedValues', 'hyphen', 'idna', 'maxLength', 'maxParts', 'minLength', 'minParts', 'pattern'],
-  email: ['@', 'emailRfc', 'hyphen', 'maxLength', 'maxParts', 'minLength', 'minParts', 'pattern'],
+  domain: ['allowedValues', 'hyphen', 'idna', 'maxLength', 'maxParts', 'minLength', 'minParts', 'pattern', 'transform'],
+  email: ['@', 'emailRfc', 'hyphen', 'maxLength', 'maxParts', 'minLength', 'minParts', 'pattern', 'transform'],
   formattedArray: ['maxItems', 'minItems', 'uniqueItems'],
   formattedMap: ['maxItems', 'minItems', 'uniqueItems'],
   formattedObject: ['closed', 'maxProperties', 'minProperties'],
   formattedSet: ['maxItems', 'minItems', 'uniqueItems'],
-  ip: ['version'],
+  ip: ['transform', 'version'],
   nativeDate: ['gt', 'lt', 'max', 'min'],
-  nativeUrl: ['maxLength', 'minLength', 'pattern'],
+  nativeUrl: ['maxLength', 'minLength', 'pattern', 'transform'],
   numberFormat: ['gt', 'integer', 'lt', 'max', 'min', 'multipleOf'],
   stringFormat: [
     'allowedChars',
@@ -68,6 +69,7 @@ export const FORMAT_ERROR_KEYS = {
     'maxLength',
     'minLength',
     'pattern',
+    'transform',
   ],
   temporalInstant: ['gt', 'lt', 'max', 'min'],
   temporalPlainDate: ['gt', 'lt', 'max', 'min'],
@@ -76,7 +78,7 @@ export const FORMAT_ERROR_KEYS = {
   temporalPlainYearMonth: ['gt', 'lt', 'max', 'min'],
   temporalZonedDateTime: ['gt', 'lt', 'max', 'min'],
   time: ['format', 'gt', 'lt', 'max', 'min'],
-  url: ['maxLength', 'minLength', 'pattern'],
+  url: ['maxLength', 'minLength', 'pattern', 'transform'],
   uuid: ['version'],
 } as const;
 

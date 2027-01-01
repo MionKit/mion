@@ -394,7 +394,7 @@ func buildSafeIndexSignatureObject(rt *reflection.RunType, v *codenode.Accessor,
 	arms := make([]indexArm, 0, len(ordered))
 	key := ctx.key("k", v)
 	raw := rawKeyCopy(result, v, key, ctx)
-	if len(ordered) > 0 && indexSignatureTier(ordered[len(ordered)-1], ctx) == 2 {
+	if len(ordered) > 0 && indexSignatureTier(ordered[len(ordered)-1], ctx) == tierCatchAll {
 		raw = nil
 	}
 	if raw == nil {

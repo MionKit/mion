@@ -42,9 +42,13 @@ func formatNames() []string {
 }
 
 // errorKeys is the declared keys of the format registered under name; both kinds of one name declare the same.
+// A record key that the format would rewrite fails under `transform`, whatever the format.
 func errorKeys(name string) []string {
 	for _, emitter := range formats.Registered() {
 		if emitter.Name() == name {
+			if _, rewrites := schemadoc.FormatParamsByName[name][formats.TransformParamsKey]; rewrites {
+				return formats.ErrorKeyList(append(emitter.ErrorKeys(), formats.TransformParamsKey)...)
+			}
 			return emitter.ErrorKeys()
 		}
 	}

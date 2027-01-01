@@ -3,7 +3,7 @@ type: fix
 spec: guidelines
 size: complex
 final-size: complex
-status: ready
+status: done
 created: 2026-12-27
 ---
 
@@ -69,7 +69,8 @@ value + 1 at merge time. The implementer plans the details.
 
 ## Limits
 
-`undefined` in a slot that also allows `null` cannot come back as `undefined`.
+Without `fixedTuples`, `undefined` in a slot that also allows `null` cannot come back as `undefined`. With it, only a slot that
+also holds a number and a boolean cannot.
 
 ## Docs
 

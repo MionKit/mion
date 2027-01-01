@@ -24,9 +24,13 @@ const day = new Date('2026-01-02T00:00:00.000Z');
 type ByEmail = Record<TF.Email, number>;
 type Member = Record<TF.Email, Date> | Record<TF.UUIDv4, Date> | Record<string, string>;
 type Lower = Record<TF.Lowercase, TF.Lowercase>;
+type ShortId = Record<`id-${string}` & TF.String<{maxLength: 6}>, number>;
+type Either = Record<TF.Email | TF.UUIDv4, number>;
 // An override holds for the whole program, so these two lengths are used nowhere else.
 type MineKey = TF.String<{maxLength: 3701}>;
 type OtherKey = TF.String<{maxLength: 3702}>;
+type ScoreKey = TF.Number<{max: 3703}>;
+type MyLowerKey = TF.String<{maxLength: 3704; transform: {lowercase: true}}>;
 type Filled = TF.FormattedObject<Record<TF.UUIDv4, number>, {minProperties: 4}>;
 type Full = TF.FormattedObject<Record<TF.String<{allowedValues: {val: ['a', 'b']}}>, number>, {minProperties: 3}>;
 
@@ -51,10 +55,33 @@ describe('a wrong key', () => {
     }
   });
 
+  it('of a number format, or one a transform would change, fails parse', () => {
+    const byNumber = createParseFn<Record<TF.Int8, number>>();
+    const jsonByNumber = createJsonParseFn<Record<TF.Int8, number>>();
+    expect(byNumber({5: 1})).toEqual({5: 1});
+    for (const key of ['5000', '05', 'abc']) {
+      expect(() => byNumber({[key]: 1}), key).toThrow(`at $.${key}`);
+      expect(() => jsonByNumber(`{"${key}":1}`), key).toThrow(`at $.${key}`);
+    }
+    expect(() => createParseFn<Record<TF.Lowercase, number>>()({ABC: 1})).toThrow('at $.ABC');
+  });
+
+  it('of a template literal with a format fits both', () => {
+    const validate = createValidateFn<ShortId>();
+    expect(['id-1', 'id-1234', '1'].map((key) => validate({[key]: 1}))).toEqual([true, false, false]);
+    expect(createGetValidationErrorsFn<ShortId>()({'id-1234': 1})).toHaveLength(1);
+    expect(createParseFn<ShortId>()({'id-1': 1})).toEqual({'id-1': 1});
+    expect(() => createParseFn<ShortId>()({'id-1234': 1})).toThrow('id-1234');
+  });
+
   it('is an unknown key', () => {
     expect(createRemoveUnknownKeysFn<ByEmail>()({'a@b.com': 1, nope: 2} as ByEmail)).toEqual({'a@b.com': 1});
     expect(createValidateFn<ByEmail>(undefined, {checkUnknowns: true})({nope: 1})).toBe(false);
     expect(createGetValidationErrorsFn<ByEmail>(undefined, {checkUnknowns: true})({nope: 1})).toHaveLength(2);
+    expect(createValidateFn<Either>(undefined, {checkUnknowns: true})({nope: 1})).toBe(false);
+    expect(createGetValidationErrorsFn<Either>(undefined, {checkUnknowns: true})({nope: 1})).toEqual([
+      {path: ['nope'], expected: 'never'},
+    ]);
   });
 
   it('keeps its name and its value through a format transform', () => {
@@ -89,7 +116,19 @@ describe('a check of your own on the key type', () => {
     overrideFormatTransform<OtherKey>((v) => v.replace('!', '') as typeof v);
     expect(createValidateFn<Record<OtherKey, number>>()({ab: 1})).toBe(true);
     expect(createValidateFn<Record<OtherKey, number>>()({'ab!': 1})).toBe(false);
-    expect(createGetValidationErrorsFn<Record<OtherKey, number>>()({'ab!': 1})).toHaveLength(1);
+    expect(createGetValidationErrorsFn<Record<OtherKey, number>>()({'ab!': 1})).toEqual([{path: ['ab!'], expected: 'never'}]);
+    expect(() => createParseFn<Record<OtherKey, number>>()({'ab!': 1})).toThrow('at $');
+  });
+
+  it('a transform of a number key runs on the number', () => {
+    overrideFormatTransform<ScoreKey>((v) => Math.abs(v) as typeof v);
+    expect(createValidateFn<Record<ScoreKey, number>>()({5: 1})).toBe(true);
+    expect(createGetValidationErrorsFn<Record<ScoreKey, number>>()({'-5': 1})).toEqual([{path: ['-5'], expected: 'never'}]);
+  });
+
+  it('is not reported as the work of a transform', () => {
+    overrideValidate<MyLowerKey>((v): v is MyLowerKey => typeof v === 'string' && v.startsWith('my'));
+    expect(createGetValidationErrorsFn<Record<MyLowerKey, number>>()({abc: 1})).toEqual([{path: ['abc'], expected: 'never'}]);
   });
 });
 

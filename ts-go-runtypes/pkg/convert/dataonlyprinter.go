@@ -105,7 +105,7 @@ func (printer *dataOnlyPrinter) shape(n *reflection.RunType) (typeprint.Shape, e
 	drop := func(member *reflection.RunType) bool { return typeprint.IsNonDataMember(printer.ctx.walk, member) }
 	shape, err := typeprint.CollectShape(printer.ctx.walk, n, drop, true, typeprint.MemberKey)
 	shape.SortMembers()
-	shape.WidenTemplateKeys()
+	shape.WidenCheckedKeys()
 	return shape, err
 }
 
