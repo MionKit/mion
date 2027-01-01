@@ -193,7 +193,6 @@ describe('mocks', () => {
     expect(() => createMockDataFn<Full>()()).toThrow('Cannot mock');
   });
 
-  // Each key is a template with a format.
   it('draw a template key that fits its format too', () => {
     const rows: [string, (options?: {mock: {seed: number}}) => unknown, (value: unknown) => boolean][] = [
       ['maxLength', createMockDataFn<ShortId>(), createValidateFn<ShortId>()],

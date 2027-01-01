@@ -418,8 +418,7 @@ func (ctx *printContext) builderEscape(node *reflection.RunType) (string, *Diagn
 	return fmt.Sprintf("%s<%s>()", ctx.names.GetRunType, escapeText), nil
 }
 
-// recordKeyText answers "" for `record`'s default, a lone plain string key; keyed is false when one `record`
-// cannot say them.
+// recordKeyText is "" for `record`'s default, a lone plain string key, and false when one `record` cannot say them.
 func (ctx *printContext) recordKeyText(indexes []typeprint.IndexSignature) (string, *Diagnostic, bool) {
 	for _, index := range indexes {
 		if index.Key.Kind == reflection.KindSymbol || index.Value.ID != indexes[0].Value.ID || index.Readonly != indexes[0].Readonly {
