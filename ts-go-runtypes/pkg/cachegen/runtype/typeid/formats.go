@@ -268,7 +268,7 @@ func (wide wideParams) reason() string {
 	return strings.Join(wide, ", ") + ". Write one exact value or leave it out"
 }
 
-// CarriesFormat reports a format brand, also one whose options a slot all took: it gives no annotation.
+// CarriesFormat is true even for a brand without options of its own, which gives no annotation.
 func CarriesFormat(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	return sentinelValue(typeChecker, tsType, formatNameProp) != nil
 }

@@ -43,8 +43,8 @@ const CodeDataOnlyDepthExceeded = "data-only-depth-exceeded"
 // CodeDataOnlyDepthOutOfRange: a `dataOnlyDepth` option is not a whole number from 1 to the max. Args: [value, max].
 const CodeDataOnlyDepthOutOfRange = "data-only-depth-out-of-range"
 
-// CodeObjectJoinedWithPrimitive: an intersection joins an object that is no brand with a primitive, so the object
-// would be lost. Args: [the join, after the member that holds it].
+// CodeObjectJoinedWithPrimitive: an object that is no brand joins a primitive and would be lost.
+// Args: [the join, after the member that holds it].
 const CodeObjectJoinedWithPrimitive = "data-object-joined-with-primitive"
 
 // CodeCompositeMissingPrimitive: a JSON composite entry's soft-dep primitive has no rendered entry

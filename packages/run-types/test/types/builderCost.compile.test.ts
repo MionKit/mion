@@ -411,8 +411,7 @@ const CALL_CASES: CallCase[] = [
   },
 
   // ── Structural params (the `FormattedArray` / `FormattedObject` path) ──
-  // Passing a params bag to a container is far more expensive than the bare
-  // container: `object` goes from 198 to 715 at the first call site.
+  // A params bag makes a container far more expensive than the bare one.
   {
     group: 'structural',
     label: 'array(item, {params})',

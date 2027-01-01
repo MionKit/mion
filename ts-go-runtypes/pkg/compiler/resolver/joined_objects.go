@@ -46,8 +46,8 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 	return recorder.findings
 }
 
-// spreadJoin returns the arms of a union the user wrote as one join: TypeScript spreads `({a: 1n} | {b: 1n}) & string`
-// over the arms, so each object meets each primitive. Nil for joins the user wrote apart.
+// spreadJoin returns the union's arms when the user wrote one join, nil when they wrote several.
+// TypeScript spreads `({a: 1n} | {b: 1n}) & string` over the arms, so each object meets each primitive.
 func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) []*reflection.RunType {
 	if union.Kind != reflection.KindUnion {
 		return nil
@@ -71,7 +71,7 @@ func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *re
 	return arms
 }
 
-// isDropped: no function reads what a method, a symbol key or another value that is no data holds.
+// isDropped: no generated function reads what a method, a symbol key or other non-data holds.
 func isDropped(node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
 	class := reflection.NonDataOf(node, resolve)
 	return class != reflection.Data && class != reflection.NonDataNever || reflection.MockDrops(node, resolve)

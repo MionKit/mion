@@ -150,19 +150,6 @@ children are always objects, still measured 1736.
 instead of `Omit<Partial<Params>, Pinned>` saved 2 per call on an overridden preset and
 cost 3 on a **bare** preset, which is the more common spelling.
 
-**Hand-deduplicating `FormattedObject`.** `ObjectLiteralPart<P>` appears twice there (the
-emptiness probe and the brand payload). Binding it once and passing it to a helper
-measured no cheaper, and slightly worse on two shapes. TypeScript already memoises
-identical instantiations within a check, so **a repeated type reference is not a repeated
-cost** — do not "optimise" one.
-
-**Single-pass `ObjectParamsType`.** Collapsing `Flatten<Pick<…> & … & …>` into one mapped
-pass is dramatically cheaper (18 per call down to 4) but drops the `readonly` on the
-`patternProperties` / `propertyNames` slots, so the value-first type stops matching the
-type-first spelling. A readonly-preserving two-pass variant is type-identical and cheaper
-on the shapes carrying those slots (30 to 18) but neutral on the literals-only shape,
-which is the common one.
-
 ## On `infer`
 
 An early design rule said to avoid `infer` because a written-out type would be cheaper.
@@ -177,12 +164,12 @@ The highest remaining costs, from the committed report:
 
 | Call                       | Fixed | Marginal |
 | -------------------------- | ----: | -------: |
-| `circular(self())`         |  1359 |      331 |
-| `object(config, {params})` |   715 |      194 |
-| `required(object)`         |   966 |      127 |
-| `intersection(a, b)`       |   954 |      123 |
-| `record(value, {params})`  |   571 |      118 |
-| `array(item, {params})`    |   474 |       99 |
+| `circular(self())`         |  1099 |      331 |
+| `object(config, {params})` |   440 |      159 |
+| `required(object)`         |   706 |      127 |
+| `intersection(a, b)`       |   694 |      123 |
+| `record(value, {params})`  |   296 |       83 |
+| `array(item, {params})`    |   274 |       73 |
 
 `circular` has its own budget suite
 ([`substituteSelf.compile.test.ts`](../../test/types/substituteSelf.compile.test.ts))
