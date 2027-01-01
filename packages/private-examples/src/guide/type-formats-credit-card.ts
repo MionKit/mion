@@ -16,7 +16,7 @@ isAccepted('378282246310005'); // false, a valid Amex card
 // digits only; any other separator set replaces the default
 type DigitsOnly = TF.CreditCard<{separators: ''}>;
 
-// accepting the grouping does not remove it; this transform does, when you parse
+// accepted separators stay in the value; parsing with this transform removes them
 type Normalized = TF.CreditCard<{transform: {stripSeparators: true}}>;
 
 const isDigitsOnly = createValidateFn<DigitsOnly>();

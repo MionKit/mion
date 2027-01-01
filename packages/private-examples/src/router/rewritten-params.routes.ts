@@ -3,7 +3,6 @@ import type * as TF from '@mionjs/run-types/formats';
 
 const mion = createMionRouter();
 
-// the type says what a clean value looks like: trimmed and lowercased
 type Email = TF.Transform<TF.Email, {trim: true; lowercase: true}>;
 
 const routes = {
