@@ -20,7 +20,8 @@ an object, record, class or union with nothing left is dropped as a member and t
    removeUnknownKeys. For each cell: does the emitter drop the member or throw, and does the generated function do
    that on empty and non-empty data. `DataOnly<T>` must give the same shape except the documented gaps
    (`private` / `protected` members are data; `b: never[]`, `b: {}`, `Record<string, never>` are kept by
-   `DataOnly<T>` where the functions drop `b`). Today `TestNestedDiagCorpus` covers the diagnostics of every cell,
+   `DataOnly<T>` where the functions drop `b`). A written required `never` member is not non-data: the object has no
+   value, and both sides say so (`features/neverMember.test.ts`). Today `TestNestedDiagCorpus` covers the diagnostics of every cell,
    `nonDataMembersSkipped.test.ts` runs validate and JSON encode / decode only.
 2. **Always-throw signature.** An always-throw function is typed with `null` for its non-data node on every target
    (`nonDataWire` in `json_wire_type.go`), and some typed outputs fall back to `v: any`. Wanted: one signature in
