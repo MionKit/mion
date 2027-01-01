@@ -237,6 +237,9 @@ func date(year, month, dayOfMonth int) time.Time {
 func textValues(kind boundKind, layout boundLayout) valueSet {
 	dates := dateGridOf(kind, layout.date)
 	times := timeGridOf(layout.time)
+	if kind == dateTimeKind && times.endless {
+		dates.first = dates.first.Add(time.Minute - day) // an offset up to +23:59 puts the first date's midnight earlier
+	}
 	set := valueSet{
 		tick: time.Millisecond,
 		next: func(moment time.Time) (time.Time, bool) { return nextText(moment, dates, times) },

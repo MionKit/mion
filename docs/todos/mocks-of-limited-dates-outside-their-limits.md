@@ -33,8 +33,6 @@ Reproduced on `main`, 2026-12-30, default options:
 | 2. near the first date there is: `TFT.PlainDate<{max: '-271800-01-01'}>`                  | throws, 117 of 200: the open end is before that date  |
 | 3. a layout with a gap: `Gap` below                                                       | 182 of 2000 invalid                                   |
 | 3. the same layout, `now` to `now+P90D`                                                   | 149 of 500 invalid                                    |
-| 4. past the last time of the day: `TF.StringTime<{format: 'ISO'; gt: '23:59:59.999Z'}>`   | `24:00:00.000Z`, 300 of 300 invalid                   |
-| 5. past year 9999 in UTC: `TF.StringDateTime<{min: '9999-12-31T23:00:00-05:00'}>`         | a mock in the year 10000                              |
 
 ```ts
 type Gap = TF.StringDateTime<{
@@ -50,8 +48,6 @@ createMockDataFn<Gap>()(); // '2020-01T02:13:40.331Z', before the limit
 - Why 3 fails: the mock draws one moment and writes it with the layout. The day is dropped, so `2020-01-20T02:13`
   becomes `2020-01T02:13`, which is read back as the first of January.
 - With no gap the drawn moment and the written one are the same, so one draw is enough.
-- Rows 4 and 5: a value fits, but only one the mock never writes: a leap second, or an offset other than `Z`. At the other
-  end, `max: '0000-01-01T03:00:00+05:00'` is a "no value fits" build error, though that same text fits.
 
 ## Direction
 
@@ -59,7 +55,6 @@ createMockDataFn<Gap>()(); // '2020-01T02:13:40.331Z', before the limit
 - Row 2: stop at the first or last date the type can hold.
 - Row 3: draw the date first, among the months (or days) that hold at least one valid value. Then draw the time
   between the limits left for that date: the first and last date have their own limits, all others have the full day.
-- Rows 4 and 5: throw, as no mock can be written in `Z`.
 
 Rejected for row 3: draw again until the value fits. A narrow range can need any number of draws, and seeded values then
 depend on it.
@@ -77,7 +72,6 @@ Docs: none, because the documented behaviour is what the fix restores.
 
 ## Done when
 
-- Rows 4 and 5 throw.
 - Rows 1 and 2 give 200 valid mocks of 200, in UTC, New York and Tokyo.
 - `Gap`, and one type for each gap (no day, no year, no hour), give 2000 valid mocks of 2000, with fixed limits and with
   limits that count from now.

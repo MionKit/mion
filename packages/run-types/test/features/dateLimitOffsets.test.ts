@@ -105,6 +105,8 @@ describe('a limit compares moments: an offset counts', () => {
     const validate = createValidateFn<Yearless>();
     expect(validate('01-01T05:00:00+05:00')).toBe(true);
     expect(validate('01-01T00:30:00+05:00')).toBe(false); // the evening of 31 December 1999 in UTC
+    type Before = TF.StringDateTime<{date: {format: 'MM-DD'}; time: {format: 'ISO'}; lt: '2000-01-01T00:00:00Z'}>;
+    expect(['01-01T00:30:00+05:00', '01-01T00:00:00Z'].map((text) => createValidateFn<Before>()(text))).toEqual([true, false]);
   });
 
   it('beside a `now` limit', () => {
@@ -141,6 +143,35 @@ describe('mocks stay inside limits with fractions and offsets', () => {
       max: '2020-01-02T10:00:00+05:00';
     }>;
     expectSeedsValid(createMockDataFn<Minutes>(), createValidateFn<Minutes>());
+  });
+
+  it('a layout with no year, limited across New Year', () => {
+    type Early = TF.StringDateTime<{
+      date: {format: 'MM-DD'};
+      time: {format: 'ISO'};
+      min: '2000-01-01T03:00:00+05:00';
+      max: '2000-01-01T06:00:00Z';
+    }>;
+    expectSeedsValid(createMockDataFn<Early>(), createValidateFn<Early>());
+    type Late = TF.StringDateTime<{
+      date: {format: 'DD-MM'};
+      time: {format: 'ISO'};
+      min: '2000-12-31T20:00:00Z';
+      max: '2000-12-31T23:00:00-05:00';
+    }>;
+    expectSeedsValid(createMockDataFn<Late>(), createValidateFn<Late>());
+  });
+
+  it('throws when only a leap second or an offset fits', () => {
+    type Leap = TF.StringTime<{format: 'ISO'; gt: '23:59:59.999Z'}>;
+    expect(createValidateFn<Leap>()('23:59:60Z')).toBe(true);
+    expect(() => createMockDataFn<Leap>()()).toThrow();
+    type Last = TF.StringDateTime<{min: '9999-12-31T23:00:00-05:00'}>;
+    expect(createValidateFn<Last>()('9999-12-31T23:00:00-05:00')).toBe(true);
+    expect(() => createMockDataFn<Last>()()).toThrow();
+    type First = TF.StringDateTime<{max: '0000-01-01T03:00:00+05:00'}>;
+    expect(createValidateFn<First>()('0000-01-01T03:00:00+05:00')).toBe(true);
+    expect(() => createMockDataFn<First>()()).toThrow();
   });
 
   it('a Date', () => {
