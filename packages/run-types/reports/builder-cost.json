@@ -372,8 +372,8 @@
     {
       "group": "misc",
       "label": "templateLiteral()",
-      "fixed": 211,
-      "fixedBudget": 211,
+      "fixed": 202,
+      "fixedBudget": 202,
       "marginal": 52,
       "marginalBudget": 52
     },

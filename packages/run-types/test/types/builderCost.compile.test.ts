@@ -493,7 +493,7 @@ const CALL_CASES: CallCase[] = [
   {
     group: 'misc',
     label: 'templateLiteral()',
-    fixed: 211,
+    fixed: 202,
     marginal: 52,
     mk: (i) => `const t${i} = RT.templateLiteral(['id${i}-', TF.string()]); type T${i} = InferType<typeof t${i}>;`,
   },

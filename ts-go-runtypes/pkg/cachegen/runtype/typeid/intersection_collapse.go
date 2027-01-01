@@ -340,7 +340,11 @@ func brandedPrimitive(typeChecker *checker.Checker, tsType *checker.Type) *check
 }
 
 // Readable is the type both walks read tsType as: `x-${Id}` without the brand of `Id`, `Partial<Id>` as `Id`.
+// A refused text stays as written, for both walks to mark it.
 func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
+	if refused, _ := RefusedText(typeChecker, tsType); refused != nil {
+		return tsType
+	}
 	switch flags := tsType.Flags(); {
 	case flags&checker.TypeFlagsTemplateLiteral != 0:
 		template := tsType.AsTemplateLiteralType()

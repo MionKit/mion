@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
 // literalDepth is how deep a brand's value may nest literals; `0` takes bare literals only, no `Record<string, never>`.
@@ -15,6 +16,16 @@ const literalDepth = 4
 // RefusedJoin refuses a non-brand object joined with a primitive or a built-in. Both collapse passes ask it.
 // base is what the join is read as, nil without one.
 func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
+	for _, member := range members {
+		if refused, base := RefusedText(typeChecker, member); refused != nil {
+			return refused, base
+		}
+	}
+	return refusedObjects(typeChecker, members)
+}
+
+// refusedObjects is RefusedJoin for members whose texts hold no format.
+func refusedObjects(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	var objects, primitives []*checker.Type
 	for _, member := range members {
 		flags := member.Flags()
@@ -53,6 +64,87 @@ func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused
 		return nil, nil
 	}
 	return reflection.RefusedJoin(reflection.JoinedWithBuiltin, joined, typeTexts(typeChecker, builtins[:1])), builtins[0]
+}
+
+const textTypeFlags = checker.TypeFlagsTemplateLiteral | checker.TypeFlagsStringMapping
+
+// RefusedText refuses a template or a case type holding a format with a rule, or an object that is no brand.
+// base is the type without them, which is what mion can check.
+func RefusedText(typeChecker *checker.Checker, tsType *checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
+	if tsType.Flags()&textTypeFlags == 0 {
+		return nil, nil
+	}
+	held, base := heldInText(typeChecker, tsType)
+	if held == nil {
+		return nil, nil
+	}
+	if objects, _ := held.Join(); objects != nil {
+		return held, Readable(typeChecker, base)
+	}
+	text := strings.TrimSuffix(strings.TrimPrefix(typeChecker.TypeToString(base), "`"), "`")
+	// TypeScript reads `${string}` alone as `string`.
+	if base == typeChecker.GetStringType() {
+		text = "${string}"
+	}
+	return reflection.RefusedFormat(held.Name, "`"+schemadoc.FormatTypeName(held)+"` is inside `"+text+
+		"`, and mion cannot check a part of a text. Leave the format out, or give it a field of its own"), Readable(typeChecker, base)
+}
+
+// heldInText returns the first format with a rule or refused join of a text or one of its parts, nil without one.
+func heldInText(typeChecker *checker.Checker, part *checker.Type) (held *reflection.FormatAnnotation, base *checker.Type) {
+	switch flags := part.Flags(); {
+	case flags&checker.TypeFlagsTemplateLiteral != 0:
+		template := part.AsTemplateLiteralType()
+		placeholders, _ := readEach(typeChecker, template.Types(), func(typeChecker *checker.Checker, placeholder *checker.Type) *checker.Type {
+			inside, read := heldInText(typeChecker, placeholder)
+			if held == nil {
+				held = inside
+			}
+			return read
+		})
+		if held != nil {
+			part = checkerTemplateLiteralType(typeChecker, template.Texts(), placeholders)
+		}
+	case flags&checker.TypeFlagsStringMapping != 0:
+		if held, _ = heldInText(typeChecker, part.AsStringMappingType().Target()); held != nil {
+			part = checkerStringMappingType(typeChecker, part.Symbol(), typeChecker.GetStringType())
+		}
+	case flags&checker.TypeFlagsIntersection != 0:
+		members := part.AsUnionOrIntersectionType().Types()
+		if held = heldByMembers(typeChecker, members); held != nil {
+			if part = PrimaryMember(typeChecker, members); part == nil || part.Flags()&textTypeFlags != 0 {
+				part = typeChecker.GetStringType()
+			}
+		}
+	}
+	return held, part
+}
+
+func heldByMembers(typeChecker *checker.Checker, members []*checker.Type) *reflection.FormatAnnotation {
+	// Before the join: its answer about a text no longer has the format's params.
+	for _, member := range members {
+		if held, _ := heldInText(typeChecker, member); held != nil {
+			return held
+		}
+	}
+	if refused, _ := refusedObjects(typeChecker, members); refused != nil {
+		return refused
+	}
+	for _, member := range members {
+		if member.Flags()&checker.TypeFlagsObject == 0 {
+			continue
+		}
+		if annotation := FormatAnnotationFromType(typeChecker, member); annotation != nil && hasRule(annotation) {
+			return annotation
+		}
+	}
+	return nil
+}
+
+// hasRule is false for a user's own format, whose params mion never reads, and for `TF.String` without params.
+func hasRule(annotation *reflection.FormatAnnotation) bool {
+	_, isOurs := schemadoc.FormatParamsByName[annotation.Name]
+	return isOurs && (len(annotation.Params) > 0 || schemadoc.FormatFamilies[annotation.Name].Exact)
 }
 
 func typeTexts(typeChecker *checker.Checker, types []*checker.Type) []string {

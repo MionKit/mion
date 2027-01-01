@@ -229,6 +229,7 @@ const SUITES = [
   {name: 'features/external-module', noCompile: 0, noRun: 1},
   {name: 'features/familyMetaCoverage', noCompile: 0, noRun: 0},
   {name: 'features/formatErrorType', noCompile: 1, noRun: 0},
+  {name: 'features/formatInsideTemplate', noCompile: 0, noRun: 0},
   {name: 'features/formatLengthOverrides', noCompile: 0, noRun: 0},
   {name: 'features/formatLimits', noCompile: 0, noRun: 0},
   {name: 'features/formatTransformCallable', noCompile: 2, noRun: 0, noCompileReason: 'callable-to-record layout conversion (scriptc 0.6.1 SC2002)'},

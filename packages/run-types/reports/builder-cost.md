@@ -79,7 +79,7 @@ Budgets may only ever be lowered.
 | utility | `required(object)` | 706 | 706 | 127 | 127 |
 | utility | `readonly(object)` | 645 | 645 | 77 | 77 |
 | utility | `nonNullable(union)` | 140 | 140 | 56 | 56 |
-| misc | `templateLiteral()` | 211 | 211 | 52 | 52 |
+| misc | `templateLiteral()` | 202 | 202 | 52 | 52 |
 | misc | `func()` | 122 | 122 | 45 | 45 |
 | misc | `circular(self())` | 1099 | 1099 | 331 | 331 |
 
