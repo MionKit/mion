@@ -156,6 +156,8 @@ func TestFormatTransform_UnionPick(t *testing.T) {
 	fn := &reflection.RunType{ID: "fn", Kind: reflection.KindFunction}
 	withLower := objectOf("pa", prop("", "a", false, lower))
 	withUpper := objectOf("pb", prop("", "b", false, upper))
+	withBoth := objectOf("pc", prop("", "b", false, str), prop("", "a", false, lower))
+	plainB := objectOf("po", prop("", "b", false, str))
 	withEmail := objectOf("pe", prop("", "email", false, email))
 	user := &reflection.RunType{ID: "us", Kind: reflection.KindClass, TypeName: "User",
 		Children: []*reflection.RunType{{Kind: reflection.KindProperty, Name: "name", IsSafeName: true, Child: lower}}}
@@ -190,9 +192,11 @@ func TestFormatTransform_UnionPick(t *testing.T) {
 			"{if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof (v as T_pe)==='object'&&(v as T_pe)!==null&&!Array.isArray((v as T_pe))){if(typeof (v as T_pe).email==='string'){(v as T_pe).email=((v as T_pe).email as string).trim().toLowerCase() as T_em}}}return v}",
 			"{if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.email==='string'){v.email=v.email.trim().toLowerCase()}}}return v}"},
 		// Limits: no shared tag, so each object member is picked by its check on the untransformed value.
+		{"a plain object beside one with more keys", unionOf("u30", plainB, withBoth), "formatTransform",
+			"if(!((Eq2V_po?.fn(v)??true)&&!('a' in v))){", "if(!((Eq2V_po?.fn(v)??true)&&!('a' in v))){"},
 		{"two objects with no tag", unionOf("u8", withLower, withUpper), "formatTransform",
-			"{if(Eq2V_pa?.fn(v)??true){if(typeof (v as T_pa)==='object'&&(v as T_pa)!==null&&!Array.isArray((v as T_pa))){if(typeof (v as T_pa).a==='string'){(v as T_pa).a=((v as T_pa).a as string).toLowerCase() as T_lw}}}else if(Eq2V_pb?.fn(v)??true){if(typeof (v as T_pb)==='object'&&(v as T_pb)!==null&&!Array.isArray((v as T_pb))){if(typeof (v as T_pb).b==='string'){(v as T_pb).b=((v as T_pb).b as string).toUpperCase() as T_up}}}return v}",
-			"{if(Eq2V_pa?.fn(v)??true){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.a==='string'){v.a=v.a.toLowerCase()}}}else if(Eq2V_pb?.fn(v)??true){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.b==='string'){v.b=v.b.toUpperCase()}}}return v}"},
+			"{if((Eq2V_pa?.fn(v)??true)&&!('b' in v)){if(typeof (v as T_pa)==='object'&&(v as T_pa)!==null&&!Array.isArray((v as T_pa))){if(typeof (v as T_pa).a==='string'){(v as T_pa).a=((v as T_pa).a as string).toLowerCase() as T_lw}}}else if((Eq2V_pb?.fn(v)??true)&&!('a' in v)){if(typeof (v as T_pb)==='object'&&(v as T_pb)!==null&&!Array.isArray((v as T_pb))){if(typeof (v as T_pb).b==='string'){(v as T_pb).b=((v as T_pb).b as string).toUpperCase() as T_up}}}return v}",
+			"{if((Eq2V_pa?.fn(v)??true)&&!('b' in v)){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.a==='string'){v.a=v.a.toLowerCase()}}}else if((Eq2V_pb?.fn(v)??true)&&!('a' in v)){if(typeof v==='object'&&v!==null&&!Array.isArray(v)){if(typeof v.b==='string'){v.b=v.b.toUpperCase()}}}return v}"},
 		{"function member skipped", unionOf("u9", lower, fn), "formatTransform",
 			"{if(typeof v==='string'){if(typeof v==='string'){v=(v as string).toLowerCase() as T_lw}}return v}",
 			"{if(typeof v==='string'){if(typeof v==='string'){v=v.toLowerCase()}}return v}"},
