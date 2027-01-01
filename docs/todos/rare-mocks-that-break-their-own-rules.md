@@ -54,6 +54,8 @@ Found while planning the sample checks, run on 2026-12-31:
 | 16. `TypeFormat<string, 'domain', {names: {allowedValues: {val: ['foo']}}; tld: {allowedValues: {val: ['io']}}}>` | `'example.com'`, 100 of 100 invalid        | `'foo.io'`         |
 | 17. `TF.StringDateTime<{…; splitChar: '5'}>`                                                                      | invalid when the date holds a 5, 54 of 100 | a date without a 5 |
 
+- 8: same for a template key beside `patternProperties` and `propertyNames: TF.String<{maxLength: 7}>`: the names fit
+  neither key rule (found 2027-01-01, from the code).
 - 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
 - 3: owner, 2026-12-31: a time limit past midnight throws. This is a breaking change: if this todo waits, build row 3
   on its own, in the breaking release.
