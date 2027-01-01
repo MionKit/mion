@@ -80,4 +80,5 @@ Limits, to document:
 - `replace` runs twice when the client had to send the rewritten copy.
 - `TF.Lowercase | string`: `string` takes every value as written.
 - Two objects told apart only after the rewrite (`{a: CleanEmail} | {b: CleanEmail}`): parse reads them, the client's check
-  and mapped params refuse the value with a validation error. They never pass it on unrewritten.
+  and mapped params refuse the value with a validation error. They never pass it on unrewritten. When both fit, parse
+  takes the first that fits once rewritten, the live check the one valid as written.
