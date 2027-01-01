@@ -104,6 +104,15 @@ change touched, review its report against the code, and commit it as its own com
   `try { throw }` form (up to 23% slower on a failed union arm), and `Error.isError` on Node (it says no to
   `Object.create(Error.prototype)`, which `instanceof` accepts).
 
+**One more bug, in 0.5.1 too (43).** A native program that reads `.constructor` of an untyped value, as `checkUnknowns`
+functions do, loses the getters of a class passed as an interface, silently when the key is optional. This update only
+moved two suites into one binary, which showed it. `ownNatives` now has its own binary:
+
+```ts
+const value: unknown = new Box(); // class Box { title = 'a'; get text() { return 'b'; } }
+(value as {title: string; text?: string}).text; // undefined, Node: 'b'
+```
+
 **Skips.** Every `no-run` and `no-compile` skip was tried again on 0.6.1: 152 `no-run` and 22 `no-compile` tests now run.
 Six skips are new, one cause.
 
