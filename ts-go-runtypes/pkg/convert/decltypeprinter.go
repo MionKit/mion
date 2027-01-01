@@ -8,7 +8,17 @@ import (
 var _ typeprint.Printer = (*declTypePrinter)(nil)
 
 func (printer *declTypePrinter) Format(_ *typeprint.Walk, n *reflection.RunType) (string, bool, error) {
-	return printer.ctx.formatBrand(n)
+	brand, known, err := printer.ctx.formatBrand(n)
+	if err != nil || !known || n.Kind != reflection.KindTemplateLiteral && n.Kind != reflection.KindLiteral {
+		return brand, known, err
+	}
+	printBase := typeprint.TemplateLiteral
+	if n.Kind == reflection.KindLiteral {
+		printBase = printer.printLiteral
+	}
+	base, err := printBase(n)
+	// The parentheses keep a `[]` written after it on both.
+	return "(" + base + " & " + brand + ")", true, err
 }
 
 //mion:visitor TestPrinters_PrintOrRefuseEachKind

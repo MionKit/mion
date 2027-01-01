@@ -564,7 +564,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 	ctx := walk.ctx
 	switch rt.Kind {
 
-	case reflection.KindString:
+	case reflection.KindString, reflection.KindTemplateLiteral:
 		return rt.FormatAnnotation == nil || formatTransformExpr(rt, codenode.Argument("v"), ctx) == nil
 
 	case reflection.KindObjectLiteral:
@@ -627,7 +627,7 @@ func (walk *formatNoopWalk) formatNoopVisitor(rt *reflection.RunType) bool {
 	// The emitter's identity default arm: no transform.
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindVoid, reflection.KindObject,
 		reflection.KindNumber, reflection.KindBoolean, reflection.KindSymbol, reflection.KindBigInt, reflection.KindNull,
-		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral, reflection.KindTemplateLiteral,
+		reflection.KindUndefined, reflection.KindRegexp, reflection.KindLiteral,
 		reflection.KindMethod, reflection.KindFunction, reflection.KindParameter, reflection.KindPromise,
 		reflection.KindTypeParameter, reflection.KindEnum, reflection.KindIntersection,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature,

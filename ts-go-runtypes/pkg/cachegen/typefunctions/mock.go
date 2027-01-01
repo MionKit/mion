@@ -58,7 +58,8 @@ func (MockEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, bas
 	if base.Type == CodeNS {
 		return base
 	}
-	if rt.FormatAnnotation != nil {
+	// The draw of a joined template has these layers inside.
+	if rt.FormatAnnotation != nil && !isJoinedTemplate(rt) {
 		base = mockFormatLayers(rt, base, ctx)
 	}
 	base = mockAnswerFirst(rt, base, ctx)
@@ -82,6 +83,9 @@ func (MockEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeT
 	ctx.enterMockPart(rt)
 	if gap := mockGapOf(rt, ctx); gap.what != "" {
 		return gap.throw(ctx)
+	}
+	if isJoinedTemplate(rt) {
+		return mockJoinedTemplate(rt, ctx)
 	}
 	if draw, ok := mockFormat(rt, ctx); !ok {
 		return mockThrow(mockWrongRules)
@@ -180,7 +184,8 @@ func mockFormat(rt *reflection.RunType, ctx *EmitContext) (*codenode.Node, bool)
 	if mockIsWrong(rt) {
 		return nil, false
 	}
-	if mockBoundsOf(rt).format != "" {
+	// A literal has one value, so its format draws nothing.
+	if mockBoundsOf(rt).format != "" || rt.Kind == reflection.KindLiteral {
 		return nil, true
 	}
 	emitter, _ := formats.Lookup(rt.Kind, annotation.Name)

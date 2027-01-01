@@ -1,6 +1,8 @@
 // Not under `suites/`: that tree is run again through `mion convert`, which keeps only the format of such a type.
 import {describe, expect, it} from 'vitest';
-import {createGetValidationErrorsFn, createParseFn, createValidateFn} from '@mionjs/run-types';
+import {createFormatTransformFn, createGetValidationErrorsFn, createParseFn, createValidateFn} from '@mionjs/run-types';
+import type {TypeFormat} from '@mionjs/run-types';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
 import {expectValidationError} from '../suites/parse/oracle.ts';
 
@@ -58,6 +60,110 @@ describe('a template literal joined to a string format', () => {
         expect(holderErrorsOf({id: 'id-1', state: bad})).toEqual([{path: ['state'], expected: 'union'}]);
         expectValidationError(parseHolder, {id: 'id-1', state: bad}, 'union');
       }
+    }
+  });
+});
+
+type MinId = `id-${string}` & TF.String<{minLength: 6}>;
+type ExactId = `id-${string}` & TF.String<{length: 6}>;
+type PatternId = `id-${string}` & TF.String<{pattern: {source: '^[a-z0-9-]+$'; flags: ''; mockSamples: ['id-a', 'id-bb']}}>;
+type ValueId = `id-${string}` & TF.String<{allowedValues: {val: ['id-a', 'zz']}}>;
+type CharId = `id-${string}` & TF.String<{allowedChars: {val: 'id-abc'}}>;
+type TwoFormats = `id-${string}` & TF.String<{maxLength: 8}> & TF.String<{minLength: 5}>;
+type SiteEmail = `${string}@example.com` & TF.Email;
+type BobEmail = `bob@${string}` & TF.Email<{mockSamples: ['bob@example.com']}>;
+type DashedUuid = `a${string}-${string}` & TF.UUID;
+type ShortVersion = `v${number}` & TF.String<{maxLength: 3}>;
+type BrandedId = `id-${string}` & TF.String<{maxLength: 6}, 'ShortId'>;
+type TaggedId = ShortId & {__tag?: 'Id'};
+type NoRules = `id-${string}` & TF.String;
+type FixedText = 'abc' & TF.String<{maxLength: 6}>;
+type Nested = {id: ShortId; list: ShortId[]; either: ShortId | number; byId: Map<ShortId, ExactId>; text: FixedText};
+type NeverDrawn = `ada@${string}` & TypeFormat<string, 'email', {pattern: {source: '^bob'; mockSamples: ['bob']}}>;
+
+type Mock = (options: {mock: {seed: number}}) => unknown;
+type Check = (value: unknown) => boolean;
+
+describe('a mock of a template literal joined to a string format', () => {
+  it('fits both rules for 2000 seeds (static & reflection)', () => {
+    const id = 'id-1' as ShortId;
+    const rows: [Mock, Check][] = [
+      [createMockDataFn<ShortId>(), createValidateFn<ShortId>()],
+      [createMockDataFn(id), createValidateFn(id)],
+    ];
+    for (const [mock, isValid] of rows) {
+      const drawn = new Set<unknown>();
+      for (let seed = 0; seed < 2000; seed++) {
+        const text = mock({mock: {seed}});
+        drawn.add(text);
+        if (!isValid(text)) expect(`seed ${seed}: ${String(text)}`).toBe('valid');
+      }
+      expect(drawn.size).toBeGreaterThan(100);
+    }
+  });
+
+  it('fits both rules of every format', () => {
+    const rows: [string, Mock, Check][] = [
+      ['minLength', createMockDataFn<MinId>(), createValidateFn<MinId>()],
+      ['length', createMockDataFn<ExactId>(), createValidateFn<ExactId>()],
+      ['pattern', createMockDataFn<PatternId>(), createValidateFn<PatternId>()],
+      ['allowedValues', createMockDataFn<ValueId>(), createValidateFn<ValueId>()],
+      ['allowedChars', createMockDataFn<CharId>(), createValidateFn<CharId>()],
+      ['two formats', createMockDataFn<TwoFormats>(), createValidateFn<TwoFormats>()],
+      ['email', createMockDataFn<SiteEmail>(), createValidateFn<SiteEmail>()],
+      ['email samples', createMockDataFn<BobEmail>(), createValidateFn<BobEmail>()],
+      ['uuid', createMockDataFn<DashedUuid>(), createValidateFn<DashedUuid>()],
+      ['number', createMockDataFn<ShortVersion>(), createValidateFn<ShortVersion>()],
+      ['brand', createMockDataFn<BrandedId>(), createValidateFn<BrandedId>()],
+      ['tag', createMockDataFn<TaggedId>(), createValidateFn<TaggedId>()],
+      ['no rules', createMockDataFn<NoRules>(), createValidateFn<NoRules>()],
+      ['literal', createMockDataFn<FixedText>(), createValidateFn<FixedText>()],
+      ['nested', createMockDataFn<Nested>(), createValidateFn<Nested>()],
+    ];
+    for (const [name, mock, isValid] of rows) {
+      for (let seed = 0; seed < 200; seed++) {
+        const value = mock({mock: {seed}});
+        if (!isValid(value)) expect(`${name}, seed ${seed}: ${JSON.stringify(value)}`).toBe('valid');
+      }
+    }
+    expect(createMockDataFn<FixedText>()({mock: {seed: 1}})).toBe('abc');
+  });
+
+  it('throws when no drawn text fits both', () => {
+    expect(() => createMockDataFn<NeverDrawn>()({mock: {seed: 1}})).toThrow(
+      'Cannot mock `ada@${string}`: none of 2000 texts fits both the template and its format.'
+    );
+  });
+});
+
+describe('the rewrite of a template literal joined to a string format', () => {
+  type CleanId = `id-${string}` & TF.String<{maxLength: 6; transform: {trim: true; lowercase: true}}>;
+  type Holder = {id: CleanId; list: CleanId[]; either: CleanId | 0; byKey: Record<string, CleanId>};
+
+  it('is applied before the template is checked (static & reflection)', () => {
+    const id = 'id-1' as CleanId;
+    for (const clean of [createFormatTransformFn<CleanId>(), createFormatTransformFn(id)]) {
+      expect(clean('  id-AB ' as CleanId)).toBe('id-ab');
+      expect(clean(' ID-A' as CleanId)).toBe('id-a');
+    }
+  });
+
+  it('is never done by validate or parse', () => {
+    expect(createValidateFn<CleanId>()(' id-1 ')).toBe(false);
+    expect(() => createParseFn<CleanId>()(' id-1 ')).toThrow();
+  });
+
+  it('reaches every place a value can be', () => {
+    const raw = {id: ' id-A', list: ['id-B '], either: ' id-C ', byKey: {' K ': ' id-D'}} as unknown as Holder;
+    expect(createFormatTransformFn<Holder>()(raw)).toEqual({id: 'id-a', list: ['id-b'], either: 'id-c', byKey: {' K ': 'id-d'}});
+  });
+
+  it('is the form a mock has', () => {
+    const mock = createMockDataFn<CleanId>();
+    const isValid = createValidateFn<CleanId>();
+    for (let seed = 0; seed < 200; seed++) {
+      const text = mock({mock: {seed}});
+      expect(isValid(text) && text === text.trim().toLowerCase(), `seed ${seed}: ${text}`).toBe(true);
     }
   });
 });

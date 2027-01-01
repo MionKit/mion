@@ -8,7 +8,7 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import {createMionRouter, resetRouter, getRouteExecutable, getMiddlewareExecutable} from '../src/router.ts';
 import {dispatchRoute} from '../src/dispatch.ts';
-import type {Email, Lowercase, Transform} from '@mionjs/run-types/formats';
+import type {Email, Lowercase, String as StringFormat, Transform} from '@mionjs/run-types/formats';
 import {CallContext, MionHeaders} from '../src/types/context.ts';
 import {Routes} from '../src/types/general.ts';
 import type {HeadersMethod} from '../src/types/remoteMethods.ts';
@@ -982,6 +982,20 @@ describe('sanitizeParams', () => {
     const response = await dispatchJson('echoEmail', [RAW]);
     expect(response.hasErrors).toBeFalsy();
     expect(response.body.echoEmail).toBe(CLEAN);
+  });
+
+  it('rewrites a template joined to a format before its fixed text is checked', async () => {
+    type CleanId = `id-${string}` & StringFormat<{maxLength: 6; transform: {trim: true}}>;
+    const echoId = mion.route((ctx, id: CleanId): string => id);
+    createMionRouter({sanitizeParams: true}).initRoutes({echoId});
+    expect((await dispatchJson('echoId', [' id-1 '])).body.echoId).toBe('id-1');
+    expect((await dispatchJson('echoId', [' zz '])).body[MION_ROUTES.thrownErrors]?.echoId).toMatchObject({type: 'parse-error'});
+
+    resetRouter();
+    createMionRouter({}).initRoutes({echoId});
+    expect((await dispatchJson('echoId', [' id-1 '])).body[MION_ROUTES.thrownErrors]?.echoId).toMatchObject({
+      type: 'parse-error',
+    });
   });
 
   it('is off by default: the handler receives the value exactly as sent', async () => {

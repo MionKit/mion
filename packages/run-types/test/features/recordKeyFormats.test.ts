@@ -234,7 +234,7 @@ describe('mocks', () => {
         }
       });
       // A record of no keys is valid.
-      expect(new Set([...results, '{}'])).toEqual(new Set(['{}', 'Cannot mock the record key ']));
+      expect(new Set([...results, '{}'])).toEqual(new Set(['{}', 'Cannot mock ']));
     }
   });
 });

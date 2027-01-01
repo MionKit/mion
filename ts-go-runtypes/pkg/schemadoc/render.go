@@ -171,7 +171,9 @@ type docRenderer struct {
 	// where is the Warning.Where of the node being rendered.
 	where string
 	// quiet counts the enclosing parts no validator reads, which never warn.
-	quiet   int
+	quiet int
+	// inKey is set while an index key renders.
+	inKey   bool
 	repeats *reflection.RepeatTracker
 }
 
@@ -291,14 +293,13 @@ func (r *docRenderer) docVisitor(node *reflection.RunType) string {
 	case reflection.KindBigInt:
 		return "{type:'string',pattern:'^-?[0-9]+$',jsType:'bigint'}"
 	case reflection.KindLiteral:
+		literalText, ok := literalWireText(node)
 		if IsBigIntLiteral(node) {
-			digits, ok := node.Literal.(string)
 			if !ok {
 				return r.unreadType()
 			}
-			return fmt.Sprintf("{type:'string',const:%s,jsType:'bigint'}", QuoteSingle(strings.TrimSuffix(digits, "n")))
+			return fmt.Sprintf("{type:'string',const:%s,jsType:'bigint'}", literalText)
 		}
-		literalText, ok := LiteralValueText(node)
 		if !ok {
 			return r.anyValue("a literal JSON cannot hold")
 		}
@@ -363,7 +364,42 @@ func (r *docRenderer) formatText(node *reflection.RunType, annotation *reflectio
 	if len(annotation.Params) > 0 {
 		parts = append(parts, fmt.Sprintf("rtFormatParams:%s", paramsText))
 	}
+	if joined := r.joinedKeywords(node); joined != "" {
+		if _, taken := patternWireSource(annotation.Params["pattern"]); taken && node.Kind == reflection.KindTemplateLiteral {
+			joined = "allOf:[{" + joined + "}]"
+		}
+		parts = append(parts, joined)
+	}
 	return "{" + strings.Join(parts, ",") + "}"
+}
+
+// joinedKeywords are the rules of the template or literal a format is joined to, "" for a plain base type.
+//
+//mion:kind-subset
+func (r *docRenderer) joinedKeywords(node *reflection.RunType) string {
+	switch node.Kind {
+	case reflection.KindTemplateLiteral:
+		// An index key's template is already in `patternProperties`.
+		if r.inKey {
+			return ""
+		}
+		keywords, _ := templateKeywords(node)
+		return keywords
+	case reflection.KindLiteral:
+		if text, ok := literalWireText(node); ok {
+			return "const:" + text
+		}
+	}
+	return ""
+}
+
+// literalWireText is a literal as its JSON holds it: a bigint travels as its digits.
+func literalWireText(node *reflection.RunType) (string, bool) {
+	if !IsBigIntLiteral(node) {
+		return LiteralValueText(node)
+	}
+	digits, ok := node.Literal.(string)
+	return QuoteSingle(strings.TrimSuffix(digits, "n")), ok
 }
 
 // classText spells natives as the convert printer does; a user class's nominal identity is left to the validator.
@@ -823,6 +859,12 @@ func hasKeyFormat(key *reflection.RunType) bool {
 	return isKnown
 }
 
+func (r *docRenderer) indexKey(key *reflection.RunType) string {
+	r.inKey = true
+	defer func() { r.inKey = false }()
+	return r.expr(key)
+}
+
 // indexKeyRules: a string signature takes every key the narrower ones leave; without one those keys are refused.
 func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPair, properties []objectProperty) keyRules {
 	var rules keyRules
@@ -890,7 +932,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	}
 	pairs := make([]string, 0, len(indexes))
 	for _, index := range indexes {
-		pairs = append(pairs, fmt.Sprintf("{key:%s,value:%s}", r.expr(index.key), r.expr(index.value)))
+		pairs = append(pairs, fmt.Sprintf("{key:%s,value:%s}", r.indexKey(index.key), r.expr(index.value)))
 		if index.key.Kind == reflection.KindString {
 			if catchAll == nil {
 				rules.allowed = append(rules.allowed, r.expr(index.key))
@@ -1423,10 +1465,20 @@ func (r *docRenderer) exprs(nodes []*reflection.RunType) []string {
 }
 
 func (r *docRenderer) templateText(node *reflection.RunType) string {
-	texts, placeholders, ok := TemplateParts(node)
+	keywords, ok := templateKeywords(node)
 	if !ok {
 		return r.unreadType()
 	}
+	return "{type:'string'," + keywords + "}"
+}
+
+// templateKeywords is a template's `pattern` and, when every part can be written, its `tsTemplate`; false for an unread one.
+func templateKeywords(node *reflection.RunType) (string, bool) {
+	texts, placeholders, ok := TemplateParts(node)
+	if !ok {
+		return "", false
+	}
+	pattern := "pattern:" + QuoteSingle(TemplateWirePattern(texts))
 	quotedTexts := make([]string, 0, len(texts))
 	for _, text := range texts {
 		quotedTexts = append(quotedTexts, QuoteSingle(text))
@@ -1436,12 +1488,11 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 		placeholderText, placeholderOK := TemplateSpanSchemaText(placeholder)
 		if !placeholderOK {
 			// Only the exact recovery is lost, the pattern still checks the string.
-			return fmt.Sprintf("{type:'string',pattern:%s}", QuoteSingle(TemplateWirePattern(texts)))
+			return pattern, true
 		}
 		placeholderTexts = append(placeholderTexts, placeholderText)
 	}
-	return fmt.Sprintf("{type:'string',pattern:%s,tsTemplate:{texts:[%s],placeholders:[%s]}}",
-		QuoteSingle(TemplateWirePattern(texts)), strings.Join(quotedTexts, ","), strings.Join(placeholderTexts, ","))
+	return fmt.Sprintf("%s,tsTemplate:{texts:[%s],placeholders:[%s]}", pattern, strings.Join(quotedTexts, ","), strings.Join(placeholderTexts, ",")), true
 }
 
 // functionText renders a signature as the tsFunction annotation, which no validator reads.
