@@ -1,8 +1,9 @@
 ---
 type: fix
 spec: guidelines
-size: medium
-status: ready
+size: complex
+final-size: complex
+status: done
 created: 2027-01-01
 ---
 
@@ -11,6 +12,8 @@ created: 2027-01-01
 ## Size
 
 `medium`: one build error, through both call shapes.
+
+Final: `complex`, raised by the plan: it stops builds that passed before, and crosses Go and TypeScript.
 
 ## Order
 
@@ -52,3 +55,20 @@ The string formats page, one line, and the generated diagnostics page.
 - Each example is a build error that names the format or the object, through both call shapes.
 - A plain brand in a template builds.
 - The simplify passes ran on every touched page and source file, each committed on its own.
+
+## Plan: one build error for a part of a text (approved 2027-01-01)
+
+- `RefusedText` (`typeid/joined_object.go`) asks each placeholder of a template, and the inside of a case type, for a
+  format with a rule or an object that is no brand. It reuses the brand question of the object joins.
+- Both walks ask it: the id walk in `dispatch`, the node walk in `projectType`. The refusal sits in the format of the
+  node, so the call site reports it as `format-invalid-params`, or as the join error for an object.
+- A format has a rule when it has params, or is a named one. `TF.String`, `TF.Number` and `TF.BigInt` alone have none.
+  A user's own format has none that mion reads.
+- `Uppercase<TF.Email>` is refused the same way.
+- The message names the family of the format: `TF.Int8` reads `TF.Number`, as in every other message.
+
+Found while building: the builder form `RT.templateLiteral(['x-', TF.email()])` lost the format in TypeScript, in a type
+helper named `Unbrand`. Bare `TF.string()` has no format to strip any more, so the helper is gone.
+
+The error also stops what lost nothing visible: calls that check nothing (`getRunTypeId`, an encoder), a literal that fits
+its format, and a format whose only params are mock samples or a transform.
