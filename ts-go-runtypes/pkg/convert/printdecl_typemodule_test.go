@@ -266,6 +266,39 @@ export type Opt = {id?: string; [k: `+"`d_${string}`"+`]: boolean};
 	}
 }
 
+// TypeScript refuses a second index signature of one key, and a brand or a case type prints as its base.
+func TestTypeModulePrinter_PrintsEachKeyOnce(t *testing.T) {
+	roots, modules := typeModules(t, `
+import type * as TF from '@mionjs/run-types/formats';
+type Code = string & {readonly __brand: 'Code'};
+type Age = number & {readonly __brand: 'Age'};
+export type Text = {[k: Uppercase<string>]: number; [k: string]: number};
+export type Dates = {readonly [k: Code]: Date; readonly [k: string]: Date};
+export type Branded = {readonly [k: Code]: number; [k: string]: number};
+export type Numbers = {[k: number]: string; [k: Age]: string};
+export type Small = {[k: number]: string; [k: TF.Int8]: 'a'};
+export type Both = {[k: number]: string; [k: Code]: string; [k: string]: string};
+export type Alone = Record<Code, number>;
+export type Beside = {at: Date; [k: Code]: Date};
+export type Apart = {[k: number]: 'a'; [k: string]: string};
+`, "Text", "Dates", "Branded", "Numbers", "Small", "Both", "Apart", "Alone", "Beside")
+	for name, want := range map[string]string{
+		"Text":    "{[key: string]: number}",
+		"Dates":   "{readonly [key: string]: Date}",
+		"Branded": "{[key: string]: number}",
+		"Numbers": "{[key: number]: string}",
+		"Small":   "{[key: number]: string | 'a'}",
+		"Both":    "{[key: number]: string; [key: string]: string}",
+		"Alone":   "Record<string, number>",
+		"Beside":  "{at: Date; [key: string]: Date}",
+		"Apart":   "{[key: number]: 'a'; [key: string]: string}",
+	} {
+		if got := modules[roots[name]]; got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
 // TestTypeModulePrinter_DropsValueHoldingNonDataInside: a member whose value holds non-data deeper inside is left
 // out, as the decoders and the wire type leave it out, and so is such a union option; data members stay.
 func TestTypeModulePrinter_DropsValueHoldingNonDataInside(t *testing.T) {

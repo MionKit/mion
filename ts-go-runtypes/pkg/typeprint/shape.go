@@ -2,6 +2,7 @@ package typeprint
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -95,30 +96,45 @@ func (shape Shape) PlainStringIndex() bool {
 	if len(shape.Indexes) != 1 || len(shape.Members) > 0 || shape.Indexes[0].Readonly {
 		return false
 	}
-	key := shape.Indexes[0].Key
-	return key.Kind == reflection.KindString && key.FormatAnnotation == nil
+	return IsPlainStringKey(shape.Indexes[0].Key)
+}
+
+// IsPlainStringKey: a format or a brand on the key is part of the type, so `Record<string, V>` would lose it.
+func IsPlainStringKey(key *reflection.RunType) bool {
+	return key.Kind == reflection.KindString && key.FormatAnnotation == nil && len(key.TypeMeta) == 0
 }
 
 var stringKey = &reflection.RunType{Kind: reflection.KindString}
 
-// WidenCheckedKeys prints template-literal and formatted keys as `string`: a JSON key is any string, validation checks it.
+// WidenCheckedKeys prints template-literal, formatted and branded keys as `string`: a JSON key is any string, validation
+// checks it.
 func (shape *Shape) WidenCheckedKeys() {
 	widened := false
 	for i, index := range shape.Indexes {
-		isFormatted := index.Key.Kind == reflection.KindString && index.Key.FormatAnnotation != nil
-		if index.Key.Kind != reflection.KindTemplateLiteral && !isFormatted {
+		if index.Key.Kind != reflection.KindTemplateLiteral && index.Key.Kind != reflection.KindString || IsPlainStringKey(index.Key) {
 			continue
 		}
 		node := *index.Node
 		node.Index = stringKey
 		shape.Indexes[i].Node, shape.Indexes[i].Key = &node, stringKey
-		widened = true
+		// A brand checks nothing, so TypeScript read the fields against the same key.
+		widened = widened || index.Key.Kind == reflection.KindTemplateLiteral || index.Key.FormatAnnotation != nil
 	}
 	if !widened {
 		return
 	}
 	shape.WidenIndexes = true
 	shape.collectFieldValues()
+}
+
+// MergeRepeatedKeys prints two index signatures of one key as one: TypeScript refuses the second.
+// A brand asks nothing of a key, so `string & Brand` beside `string` prints `string` twice.
+func (shape *Shape) MergeRepeatedKeys() {
+	seen := map[reflection.ReflectionKind]bool{}
+	for _, index := range shape.Indexes {
+		shape.WidenIndexes = shape.WidenIndexes || seen[index.Key.Kind]
+		seen[index.Key.Kind] = true
+	}
 }
 
 // WidenFieldValues joins every declared field's value into a string index's union: a wire field's value can differ
@@ -318,25 +334,24 @@ func MemberTexts(w *Walk, container *reflection.RunType, shape Shape) ([]string,
 	return texts, nil
 }
 
-// widenedIndexTexts prints the string index's value as the union of every index's and field's value.
+// widenedIndexTexts prints each key once, with the union of its values, readonly only when every one is.
+// A string key joins every index's and field's value.
 func widenedIndexTexts(w *Walk, shape Shape) ([]string, error) {
-	indexes := shape.Indexes
-	keyTexts := make([]string, len(indexes))
-	valTexts := make([]string, len(indexes))
-	seenVals := make(map[string]bool, len(indexes))
-	var unionVals []string
-	addVal := func(text string) {
-		if !seenVals[text] {
-			seenVals[text] = true
-			unionVals = append(unionVals, text)
-		}
+	type printedKey struct {
+		text     string
+		values   []string
+		readonly bool
 	}
-	// Several string keys print once, readonly only when every one is.
-	stringReadonly := true
-	for i, index := range indexes {
-		if index.Key.Kind == reflection.KindString {
-			stringReadonly = stringReadonly && index.Readonly
+	var keys []*printedKey
+	var allValues []string
+	addValue := func(values []string, text string) []string {
+		if slices.Contains(values, text) {
+			return values
 		}
+		return append(values, text)
+	}
+	var stringEntry *printedKey
+	for _, index := range shape.Indexes {
 		keyText, err := Print(w, index.Key)
 		if err != nil {
 			return nil, err
@@ -345,32 +360,35 @@ func widenedIndexTexts(w *Walk, shape Shape) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		keyTexts[i], valTexts[i] = keyText, valueText
-		addVal(valueText)
+		at := slices.IndexFunc(keys, func(key *printedKey) bool { return key.text == keyText })
+		if at < 0 {
+			at = len(keys)
+			keys = append(keys, &printedKey{text: keyText, readonly: true})
+		}
+		key := keys[at]
+		key.readonly = key.readonly && index.Readonly
+		key.values = addValue(key.values, valueText)
+		allValues = addValue(allValues, valueText)
+		if index.Key.Kind == reflection.KindString {
+			stringEntry = key
+		}
 	}
 	for _, field := range shape.fieldValues {
 		valueText, err := Print(w, field)
 		if err != nil {
 			return nil, err
 		}
-		addVal(valueText)
+		allValues = addValue(allValues, valueText)
 	}
 	if shape.optionalField {
-		addVal("undefined")
+		allValues = addValue(allValues, "undefined")
 	}
-	widened := strings.Join(unionVals, " | ")
-	out := make([]string, 0, len(indexes))
-	stringPrinted := false
-	for i, index := range indexes {
-		valueText, readonly := valTexts[i], index.Readonly
-		if index.Key.Kind == reflection.KindString {
-			if stringPrinted {
-				continue
-			}
-			stringPrinted = true
-			valueText, readonly = widened, stringReadonly
-		}
-		out = append(out, fmt.Sprintf("%s[key: %s]: %s", ReadonlyPrefix(readonly), keyTexts[i], valueText))
+	if stringEntry != nil {
+		stringEntry.values = allValues
+	}
+	out := make([]string, 0, len(keys))
+	for _, key := range keys {
+		out = append(out, fmt.Sprintf("%s[key: %s]: %s", ReadonlyPrefix(key.readonly), key.text, strings.Join(key.values, " | ")))
 	}
 	return out, nil
 }
