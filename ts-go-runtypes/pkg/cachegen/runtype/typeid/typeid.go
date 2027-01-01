@@ -59,6 +59,8 @@ type Computer struct {
 	environment Environment
 	// Every enum member without a value to check, by EnumKey.
 	refusedMembers map[string][]EnumMember
+	// visited collects the types of one ComputeVisited call, nil outside of it.
+	visited *[]*checker.Type
 }
 
 // Environment reports whether the tsconfig loads a declaration file (program.EnvironmentFile); nil is the lib alone.
@@ -111,6 +113,28 @@ func (computer *Computer) ResetDepthExceeded() {
 	computer.walkOps = 0
 }
 
+// ComputeVisited is Compute plus every type it walked for the first time, as written.
+func (computer *Computer) ComputeVisited(tsType *checker.Type) (string, []*checker.Type) {
+	var visited []*checker.Type
+	computer.visited = &visited
+	id := computer.Compute(tsType)
+	computer.visited = nil
+	return id, visited
+}
+
+// noteVisited skips the second walk of a cycle (templating): the first noted its types.
+func (computer *Computer) noteVisited(tsType *checker.Type) {
+	if computer.visited != nil && computer.templating == nil {
+		*computer.visited = append(*computer.visited, tsType)
+	}
+}
+
+// ComputedID is the id a finished walk gave tsType.
+func (computer *Computer) ComputedID(tsType *checker.Type) (string, bool) {
+	id, ok := computer.cache[tsType]
+	return id, ok
+}
+
 // Compute returns the structural id of tsType, cached.
 func (computer *Computer) Compute(tsType *checker.Type) string {
 	if tsType == nil {
@@ -120,7 +144,10 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	if computer.depthExceeded {
 		return depthSentinel
 	}
-	tsType = Readable(computer.typeChecker, tsType)
+	if readable := Readable(computer.typeChecker, tsType); readable != tsType {
+		computer.noteVisited(tsType)
+		tsType = readable
+	}
 	// Checked here to cover every child-resolution site in dispatch and its helpers (canonicalize.go).
 	if st := computer.templating; st != nil {
 		if slot, ok := st.slotOf[tsType]; ok {
@@ -152,6 +179,7 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 		}
 		return depthSentinel
 	}
+	computer.noteVisited(tsType)
 	computer.pushFrame(tsType)
 	base := computer.dispatch(tsType)
 	frame := computer.popFrame()

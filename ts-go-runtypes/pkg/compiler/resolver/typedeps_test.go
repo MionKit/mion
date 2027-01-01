@@ -6,7 +6,9 @@
 package resolver_test
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -201,6 +203,148 @@ export const id = getRunTypeId(value);
 	reflectionID := siteTypeID(t, reflectionSession, "uses.ts")
 	if staticID != reflectionID {
 		t.Fatalf("the two getRunTypeId call shapes resolved to different ids: static %q vs reflection %q", staticID, reflectionID)
+	}
+}
+
+// editSources swaps the whole program and scans it, as the vite plugin does for one edit; each map is the full project.
+func editSources(t *testing.T, session *resolver.Session, sources map[string]string, sites ...string) {
+	t.Helper()
+	for _, request := range []protocol.Request{
+		{Op: protocol.OpSetSources, Sources: withRealMarker(t, sources)},
+		{Op: protocol.OpScanFiles, Files: sites, IncludeEntryModules: true},
+	} {
+		if response := session.Dispatch(request); response.Error != "" {
+			t.Fatalf("%s: %s", request.Op, response.Error)
+		}
+	}
+}
+
+func markerCalls(typeText string) map[string]string {
+	return map[string]string{
+		"static": "export const id = getRunTypeId<" + typeText + ">();\n",
+		"value":  "declare const value: " + typeText + ";\nexport const id = getRunTypeId(value);\n",
+	}
+}
+
+// The types are known after the first scan, so an edit reads only the outermost one again: its list must stay complete.
+func TestTypeDeps_StayCompleteAfterAnEdit(t *testing.T) {
+	for _, testCase := range []struct {
+		typeText string
+		want     []string
+	}{
+		{"{size: Size}", []string{"size.ts"}},
+		{"Holder", []string{"middle.ts", "size.ts"}},
+		{"Outer", []string{"middle.ts", "size.ts"}},
+		{"{a: {b: Size}}", []string{"size.ts"}},
+		{"{u: Size | string}", []string{"size.ts"}},
+		{"Size | null", []string{"size.ts"}},
+		{"Size[]", []string{"size.ts"}},
+		{"[Size, number]", []string{"size.ts"}},
+		{"Map<string, Size>", []string{"size.ts"}},
+		{"Record<string, Size>", []string{"size.ts"}},
+		{"Box<Size>", []string{"middle.ts", "size.ts"}},
+		{"{b: Box<Size>}", []string{"middle.ts", "size.ts"}},
+		{"Child", []string{"middle.ts", "size.ts"}},
+		{"{c: Child}", []string{"middle.ts", "size.ts"}},
+		{"{p: Partial<Size>}", []string{"size.ts"}},
+		{"{m: Mine<Id>}", []string{"middle.ts", "size.ts"}},
+		{"{n: Node}", []string{"middle.ts", "size.ts"}},
+		{"{k: Level}", []string{"size.ts"}},
+	} {
+		for shape, call := range markerCalls(testCase.typeText) {
+			project := map[string]string{
+				"other.ts": "export const x = 1;\n",
+				"size.ts": "export interface Size {n: number}\nexport enum Level {A = 1, B = 2}\n" +
+					"export type Id = string & {readonly __brand: 'Id'};\n",
+				"middle.ts": `import type {Size} from './size.ts';
+export interface Box<T> {v: T}
+export type Holder = {size: Size};
+export interface Middle {s: Size}
+export interface Outer {m: Middle}
+export interface Child extends Size {c: 1}
+export interface Node {next?: Node; size: Size}
+export type Mine<T> = {[K in keyof T]: T[K]};
+`,
+				"uses.ts": `import {getRunTypeId} from '@mionjs/run-types';
+import type {Id, Level, Size} from './size.ts';
+import type {Box, Child, Holder, Mine, Node, Outer} from './middle.ts';
+` + call,
+			}
+			session := setupInline(t, project)
+			built := transformDeps(t, session, "uses.ts")
+			project["other.ts"] = "export const x = 2;\n"
+			editSources(t, session, project, "uses.ts")
+			edited := transformDeps(t, session, "uses.ts")
+			for _, want := range testCase.want {
+				if !hasDep(built, want) || !hasDep(edited, want) {
+					t.Errorf("%s (%s): want %s, built %v, after an edit %v", testCase.typeText, shape, want, sourceDeps(built), sourceDeps(edited))
+				}
+			}
+			if !slices.Equal(sourceDeps(built), sourceDeps(edited)) {
+				t.Errorf("%s (%s): built %v, after an edit %v", testCase.typeText, shape, sourceDeps(built), sourceDeps(edited))
+			}
+		}
+	}
+}
+
+func sourceDeps(deps []string) []string {
+	return slices.DeleteFunc(slices.Clone(deps), func(dep string) bool { return strings.HasPrefix(dep, "lib.") })
+}
+
+// The second shape is known from the first build on, without any edit.
+func TestTypeDeps_NestedSharedShapeAcrossFiles(t *testing.T) {
+	for shape, call := range markerCalls("{s: ShapeB}") {
+		session := setupInline(t, map[string]string{
+			"a.ts":     "export interface ShapeA {same: string}\n",
+			"b.ts":     "export interface ShapeB {same: string}\n",
+			"first.ts": "import {getRunTypeId} from '@mionjs/run-types';\nimport type {ShapeA} from './a.ts';\nexport const id = getRunTypeId<{s: ShapeA}>();\n",
+			"uses.ts":  "import {getRunTypeId} from '@mionjs/run-types';\nimport type {ShapeB} from './b.ts';\n" + call,
+		})
+		assertDep(t, transformDeps(t, session, "first.ts"), "a.ts")
+		if deps := transformDeps(t, session, "uses.ts"); !hasDep(deps, "b.ts") {
+			t.Errorf("%s: want b.ts among %v", shape, deps)
+		}
+	}
+}
+
+// A file that left the chain must not keep triggering rebuilds.
+func TestTypeDeps_ForgetAFileThatLeftTheChain(t *testing.T) {
+	const call = "export const id = getRunTypeId<{size: Size}>();\nexport declare const value: {size: Size};\nexport const sameId = getRunTypeId(value);\n"
+	uses := func(imports string) string {
+		return "import {getRunTypeId} from '@mionjs/run-types';\n" + imports + call
+	}
+	before := map[string]string{
+		"size.ts": "export interface Size {n: number}\n",
+		"uses.ts": uses("import type {Size} from './size.ts';\n"),
+	}
+	for label, edit := range map[string]func(project map[string]string) (want string){
+		"renamed file": func(project map[string]string) string {
+			delete(project, "size.ts")
+			project["moved.ts"] = before["size.ts"]
+			project["uses.ts"] = uses("import type {Size} from './moved.ts';\n")
+			return "moved.ts"
+		},
+		"type moved to the using file": func(project map[string]string) string {
+			project["uses.ts"] = uses("interface Size {n: number}\n")
+			return "uses.ts"
+		},
+		"nested type removed": func(project map[string]string) string {
+			project["uses.ts"] = uses("type Size = string;\n")
+			return "uses.ts"
+		},
+		"deleted file": func(project map[string]string) string {
+			delete(project, "size.ts")
+			return "uses.ts"
+		},
+	} {
+		session := setupInline(t, before)
+		assertDep(t, transformDeps(t, session, "uses.ts"), "size.ts")
+		project := maps.Clone(before)
+		want := edit(project)
+		editSources(t, session, project, "uses.ts")
+		if deps := transformDeps(t, session, "uses.ts"); hasDep(deps, "size.ts") || !hasDep(deps, want) {
+			t.Errorf("%s: want %s and no size.ts, got %v", label, want, sourceDeps(deps))
+		}
 	}
 }
 

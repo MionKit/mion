@@ -27,3 +27,6 @@ func SetMaxIDLengthForTest(limit int) func() {
 	maxIDLength = limit
 	return func() { maxIDLength = previous }
 }
+
+// CollectsVisitedForTest reports whether the computer still holds a list of visited types.
+func (computer *Computer) CollectsVisitedForTest() bool { return computer.visited != nil }
