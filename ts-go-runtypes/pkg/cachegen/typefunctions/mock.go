@@ -743,7 +743,7 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 	}
 	names := collectSiblingNamedKeys(rt, ctx)
 	for _, signature := range object.signatures {
-		if !mockIndexSignature(&body, target, signature, names, nil, ctx) {
+		if !mockIndexSignature(&body, target, signature, object.signatures, names, nil, ctx) {
 			return RTCode{Type: CodeNS}
 		}
 	}
@@ -754,8 +754,8 @@ func mockRecord(rt *reflection.RunType, literal *codenode.Node, object objectMoc
 	return body.done(CodeRB)
 }
 
-// mockIndexSignature answers false when the signature's key or value has no code.
-func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, names []string, raised *raisedCap, ctx *EmitContext) bool {
+// mockIndexSignature answers false when the signature's key or value has no code. signatures are all of the record's.
+func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, signatures []*reflection.RunType, names []string, raised *raisedCap, ctx *EmitContext) bool {
 	index := ctx.ResolveRef(signature.Index)
 	if index == nil || signature.Child == nil {
 		return false
@@ -765,10 +765,11 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 		call = mockContext(ctx, "call")
 		body.add("const ", call, "=", mockEntered(signature, ctx.Accessor().Node(), ctx), ";")
 	}
-	var template RTCode
+	hasFormat := checkedKeyFormat(signature, ctx) != nil
+	var text RTCode
 	var used *codenode.Accessor
-	if index.Kind == reflection.KindTemplateLiteral && !mockHasNoValue(signature.Child, ctx) {
-		if template = mockIndexText(index, call, ctx); template.Type == CodeNS {
+	if (hasFormat || index.Kind == reflection.KindTemplateLiteral) && !mockHasNoValue(signature.Child, ctx) {
+		if text = mockIndexText(index, call, hasFormat, ctx); text.Type == CodeNS {
 			return false
 		}
 		used = ctx.element("used", nil)
@@ -781,23 +782,34 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 	}
 	return mockItems(body, signature.Child, mockNamed{}, count, call, ctx, func(counter *codenode.Accessor, length, value *codenode.Node) RTCode {
 		var loop codeBuilder
+		if hasFormat {
+			mockFormattedKey(&loop, record, signature, signatures, names, used, text.Node, value, ctx)
+			return countLoop(counter, length, loop.done(CodeS))
+		}
 		key := mockCountedKey(index, counter)
 		if used != nil {
 			drawn, attempt := ctx.element("key", nil), ctx.NextLocalVar("attempt")
 			loop.add("let ", drawn, codenode.Annotation(ctx.walker.ts().only(typeString), false), ","+attempt+"=0;")
-			loop.add("do ", drawn, "=", template.Node, ";while("+attempt+"++<5&&", used, ".has(", drawn, "));")
+			loop.add("do ", drawn, "=", text.Node, ";while("+attempt+"++<5&&", used, ".has(", drawn, "));")
 			loop.add(used, ".add(", drawn, ");")
 			key = drawn.Node()
 		}
 		if key == nil {
 			return RTCode{Type: CodeNS}
 		}
-		if taken := mockTakenNames(index, names); len(taken) > 0 {
-			drawn, isFree := ctx.element("value", nil), codenode.List{Separator: "&&"}
-			for _, name := range taken {
-				isFree.Add(key, "!==", name)
-			}
-			loop.add("const ", drawn, "=", value, ";if(", isFree.Done(), ")")
+		isFree := codenode.List{Separator: "&&"}
+		for _, name := range mockTakenNames(index, names) {
+			isFree.Add(key, "!==", name)
+		}
+		keyText := codenode.Argument("k")
+		if mockEarlierFormats(signature, signatures, keyText, ctx) != nil {
+			keyText = ctx.element("text", nil)
+			loop.add("const ", keyText, "=String(", key, ");")
+			isFree.Add(mockEarlierFormats(signature, signatures, keyText, ctx))
+		}
+		if free := isFree.Done(); free != nil {
+			drawn := ctx.element("value", nil)
+			loop.add("const ", drawn, "=", value, ";if(", free, ")")
 			value = drawn.Node()
 		}
 		loop.add(record, "[", key, "]=", value)
@@ -805,9 +817,45 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 	})
 }
 
-// mockIndexText is one key of a template literal signature. A format on it counts for nothing.
-func mockIndexText(index *reflection.RunType, call *codenode.Accessor, ctx *EmitContext) RTCode {
-	if index.FormatAnnotation == nil {
+// mockFormattedKey leaves the item out when no draw gives a new key that the format takes.
+func mockFormattedKey(loop *codeBuilder, record *codenode.Accessor, signature *reflection.RunType, signatures []*reflection.RunType, names []string, used *codenode.Accessor, draw, value *codenode.Node, ctx *EmitContext) {
+	key, isNew, attempt := ctx.element("key", nil), ctx.element("isNew", nil), ctx.NextLocalVar("attempt")
+	fits := codenode.List{Separator: "&&"}
+	fits.Add("!", used, ".has(", key, ")")
+	// A write to one of the unsafe names would swap the mock's prototype.
+	for _, name := range append(slices.Clip(names), reflection.UnsafePropertyNames...) {
+		fits.Add(key, "!=="+quoteJS(name))
+	}
+	fits.Add(indexSignatureKeyGuard(signature, ctx, key))
+	if others := mockEarlierFormats(signature, signatures, key, ctx); others != nil {
+		fits.Add(others)
+	}
+	loop.add("let ", key, "='',", isNew, "=false;for(let "+attempt+"=0;!", isNew, "&&"+attempt+"<5;"+attempt+"++){",
+		key, "=String(", draw, ");", isNew, "=", fits.Done(), "}")
+	at := key
+	if isNumberKeyed(signature, ctx) {
+		at = key.AsNumber()
+	}
+	loop.add("if(", isNew, "){", used, ".add(", key, ");", record.Index(at), "=", value, "}")
+}
+
+// mockEarlierFormats: no formatted signature that is read before this one takes key; nil when there is none.
+func mockEarlierFormats(signature *reflection.RunType, signatures []*reflection.RunType, key *codenode.Accessor, ctx *EmitContext) *codenode.Node {
+	var tests []*codenode.Node
+	for _, other := range orderIndexSignatures(signatures, ctx) {
+		if other == signature {
+			break
+		}
+		if checkedKeyFormat(other, ctx) != nil && indexSigValueID(other, ctx) != indexSigValueID(signature, ctx) {
+			tests = append(tests, codenode.Not(indexSignatureKeyGuard(other, ctx, key)))
+		}
+	}
+	return codenode.Join(tests, "&&")
+}
+
+// mockIndexText is one drawn key. A format that asks nothing of a template literal counts for nothing.
+func mockIndexText(index *reflection.RunType, call *codenode.Accessor, hasFormat bool, ctx *EmitContext) RTCode {
+	if hasFormat || index.FormatAnnotation == nil {
 		return mockChild(index, call, mockNamed{}, ctx)
 	}
 	outer := ctx.accessor

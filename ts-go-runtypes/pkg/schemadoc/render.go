@@ -800,6 +800,8 @@ type keyRules struct {
 	// patterns are the narrower signatures.
 	patterns  []keyPattern
 	tsIndexes string
+	// allowed are the schemas of which a key must fit one, none when every key may stand.
+	allowed []string
 }
 
 // keyPattern is one `patternProperties` entry, values the schemas a matching key must all fit.
@@ -810,6 +812,18 @@ type keyPattern struct {
 
 // groupedSource finds a named group or a back-reference, whose meaning changes once two sources share a regex.
 var groupedSource = regexp.MustCompile(`\\[1-9k]|\(\?<[^=!]`)
+
+// keyFormat names the format of an index key, "" when it is none of mion's.
+func keyFormat(key *reflection.RunType) string {
+	annotation := key.FormatAnnotation
+	if annotation == nil || annotation.IsStructural() || annotation.Refused() != "" {
+		return ""
+	}
+	if _, isKnown := FormatParamsByName[annotation.Name]; !isKnown {
+		return ""
+	}
+	return annotation.Name
+}
 
 // indexKeyRules: a string signature takes every key the narrower ones leave; without one those keys are refused.
 func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPair, properties []objectProperty) keyRules {
@@ -822,8 +836,20 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	}
 	rules.indexed = true
 	var catchAll *reflection.RunType
+	// A key that fits no format is refused by name, so its value is never asked for.
+	var formatted []indexPair
 	for _, index := range indexes {
-		if index.key.Kind == reflection.KindString {
+		switch {
+		case index.key.Kind != reflection.KindString:
+			if keyFormat(index.key) != "" {
+				r.leaveOut("the format of its %s keys", KindLabel(index.key.Kind))
+			}
+		case keyFormat(index.key) != "":
+			formatted = append(formatted, index)
+			if index.key.FormatAnnotation.Params["transform"] != nil {
+				r.leaveOut("the `transform` of its keys")
+			}
+		default:
 			catchAll = index.value
 		}
 	}
@@ -834,6 +860,20 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	}
 	if len(indexes) == 1 && catchAll != nil {
 		return rules
+	}
+	// No document can say which value a key's format asks for, so each value fits them all.
+	var values []string
+	for _, index := range formatted {
+		values = append(values, r.expr(index.value))
+	}
+	if len(formatted) > 0 {
+		if catchAll != nil {
+			values = append(values, rules.additional)
+		}
+		rules.additional = anyOfTexts(values)
+		if rules.additional != values[0] {
+			r.leaveOut("which value the format of a key asks for")
+		}
 	}
 	// A key `patternProperties` matches is not an index key, as in the validator.
 	exempt := ""
@@ -852,17 +892,57 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	pairs := make([]string, 0, len(indexes))
 	for _, index := range indexes {
 		pairs = append(pairs, fmt.Sprintf("{key:%s,value:%s}", r.expr(index.key), r.expr(index.value)))
-		if index.key.Kind == reflection.KindString || catchAll != nil && index.value.ID != "" && index.value.ID == catchAll.ID {
+		if index.key.Kind == reflection.KindString {
+			if catchAll == nil {
+				rules.allowed = append(rules.allowed, r.expr(index.key))
+			}
+			continue
+		}
+		if catchAll != nil && index.value.ID != "" && index.value.ID == catchAll.ID {
 			continue
 		}
 		source := r.keyPatternSource(index.key)
 		source = exempt + exemptNames(ownNames, source) + source
 		if !slices.ContainsFunc(rules.patterns, func(pattern keyPattern) bool { return pattern.source == source }) {
-			rules.patterns = append(rules.patterns, keyPattern{source: source, values: []string{r.expr(index.value)}})
+			rules.patterns = append(rules.patterns, keyPattern{source: source, values: []string{anyOfTexts(append([]string{r.expr(index.value)}, values...))}})
+		}
+	}
+	if len(rules.allowed) > 0 {
+		if len(rules.declared) > 0 {
+			names, _ := ParamValueText(anyList(rules.declared), false, "")
+			rules.allowed = append(rules.allowed, "{enum:"+names+"}")
+		}
+		for _, pattern := range rules.patterns {
+			rules.allowed = append(rules.allowed, fmt.Sprintf("{pattern:%s}", QuoteSingle(pattern.source)))
+		}
+		for _, check := range node.PatternProps {
+			rules.allowed = append(rules.allowed, fmt.Sprintf("{pattern:%s}", QuoteSingle(check.Source)))
 		}
 	}
 	rules.tsIndexes = fmt.Sprintf("tsIndexes:[%s]", strings.Join(pairs, ","))
 	return rules
+}
+
+// anyOfTexts is the one schema of texts when they are all equal.
+func anyOfTexts(texts []string) string {
+	var arms []string
+	for _, text := range texts {
+		if !slices.Contains(arms, text) {
+			arms = append(arms, text)
+		}
+	}
+	if len(arms) == 1 {
+		return arms[0]
+	}
+	return fmt.Sprintf("{anyOf:[%s]}", strings.Join(arms, ","))
+}
+
+func anyList(texts []string) []any {
+	list := make([]any, len(texts))
+	for i, text := range texts {
+		list[i] = text
+	}
+	return list
 }
 
 // exemptNames keeps a key pattern off the declared names it matches.
@@ -1056,6 +1136,9 @@ func (r *docRenderer) structuralParts(node *reflection.RunType, params map[strin
 		parts = append(parts, fmt.Sprintf("patternProperties:{%s}", strings.Join(texts, ",")))
 	}
 	keyChecks := r.exprs(node.PropNames)
+	if len(keys.allowed) > 0 {
+		keyChecks = append(keyChecks, anyOfTexts(keys.allowed))
+	}
 	closed, allowedNames := closedText(node, params, keys)
 	if allowedNames != "" {
 		keyChecks = append(keyChecks, allowedNames)
@@ -1144,13 +1227,10 @@ func closedText(node *reflection.RunType, params map[string]any, keys keyRules) 
 	for _, pattern := range closedPatterns {
 		allowed = append(allowed, fmt.Sprintf("{pattern:%s}", QuoteSingle(pattern)))
 	}
-	switch len(allowed) {
-	case 0:
+	if len(allowed) == 0 {
 		return false, "false"
-	case 1:
-		return false, allowed[0]
 	}
-	return false, fmt.Sprintf("{anyOf:[%s]}", strings.Join(allowed, ","))
+	return false, anyOfTexts(allowed)
 }
 
 func stringList(value any) ([]string, bool) {

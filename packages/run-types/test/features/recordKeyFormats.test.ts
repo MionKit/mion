@@ -1,0 +1,113 @@
+// A record key is checked as a value of its type is: a wrong one is refused, never rewritten. The shared validation
+// cases hold one row per format; this file holds what a key's format decides elsewhere.
+
+import {describe, expect, it} from 'vitest';
+import {
+  createFormatTransformFn,
+  createGetValidationErrorsFn,
+  createJsonParseFn,
+  createParseFn,
+  createRemoveUnknownKeysFn,
+  createValidateFn,
+  getRunTypeId,
+  overrideFormatTransform,
+  overrideValidate,
+} from '@mionjs/run-types';
+import {createMockDataFn} from '@mionjs/run-types/mocking';
+// Type-only bindings erase the named import, so this one registers the format pure fns.
+import '@mionjs/run-types/formats';
+import type * as TF from '@mionjs/run-types/formats';
+
+const uuid = '2f3e61d9-6e1d-4124-8e25-d3c2944275bd';
+const day = new Date('2026-01-02T00:00:00.000Z');
+
+type ByEmail = Record<TF.Email, number>;
+type Member = Record<TF.Email, Date> | Record<TF.UUIDv4, Date> | Record<string, string>;
+type Lower = Record<TF.Lowercase, TF.Lowercase>;
+// An override holds for the whole program, so these two lengths are used nowhere else.
+type MineKey = TF.String<{maxLength: 3701}>;
+type OtherKey = TF.String<{maxLength: 3702}>;
+type Filled = TF.FormattedObject<Record<TF.UUIDv4, number>, {minProperties: 4}>;
+type Full = TF.FormattedObject<Record<TF.String<{allowedValues: {val: ['a', 'b']}}>, number>, {minProperties: 3}>;
+
+describe('a wrong key', () => {
+  it('fails parse with the format and the key (static and reflect)', () => {
+    const value: ByEmail = {};
+    expect(getRunTypeId(value)).toBe(getRunTypeId<ByEmail>());
+    for (const parse of [createParseFn<ByEmail>(), createParseFn(value)]) {
+      expect(parse({'a@b.com': 1})).toEqual({'a@b.com': 1});
+      expect(() => parse({nope: 1})).toThrow('expected email at $.nope');
+    }
+  });
+
+  it('fails every JSON parser', () => {
+    for (const parse of [
+      createJsonParseFn<ByEmail>(),
+      createJsonParseFn<ByEmail>(undefined, {strategy: 'mutate'}),
+      createJsonParseFn<ByEmail>(undefined, {strategy: 'compact'}),
+    ]) {
+      expect(parse('{"a@b.com":1}')).toEqual({'a@b.com': 1});
+      expect(() => parse('{"nope":1}')).toThrow('expected email at $.nope');
+    }
+  });
+
+  it('is an unknown key', () => {
+    expect(createRemoveUnknownKeysFn<ByEmail>()({'a@b.com': 1, nope: 2} as ByEmail)).toEqual({'a@b.com': 1});
+    expect(createValidateFn<ByEmail>(undefined, {checkUnknowns: true})({nope: 1})).toBe(false);
+    expect(createGetValidationErrorsFn<ByEmail>(undefined, {checkUnknowns: true})({nope: 1})).toHaveLength(2);
+  });
+
+  it('keeps its name and its value through a format transform', () => {
+    const transform = createFormatTransformFn<Lower>();
+    expect(transform({abc: 'ABC'} as Lower)).toEqual({abc: 'abc'});
+    expect(transform({ABC: 'ABC'} as Lower)).toEqual({ABC: 'ABC'});
+  });
+});
+
+describe('the key picks', () => {
+  it('the member of a union', () => {
+    const validate = createValidateFn<Member>();
+    expect(validate({'a@b.com': day})).toBe(true);
+    expect(validate({[uuid]: day})).toBe(true);
+    expect(validate({nope: 'text'})).toBe(true);
+    expect(validate({nope: day})).toBe(false);
+    expect(createGetValidationErrorsFn<Member>()({nope: day})).toHaveLength(1);
+  });
+});
+
+describe('a check of your own on the key type', () => {
+  it('runs on each key', () => {
+    overrideValidate<MineKey>((v): v is MineKey => typeof v === 'string' && v.startsWith('my'));
+    expect(createValidateFn<Record<MineKey, number>>()({my1: 1})).toBe(true);
+    expect(createValidateFn<Record<MineKey, number>>()({other: 1})).toBe(false);
+    expect(createGetValidationErrorsFn<Record<MineKey, number>>()({other: 1})).toHaveLength(1);
+    expect(createParseFn<Record<MineKey, number>>()({my1: 1})).toEqual({my1: 1});
+    expect(() => createParseFn<Record<MineKey, number>>()({other: 1})).toThrow('at $.other');
+  });
+
+  it('a transform of your own refuses a key it would change', () => {
+    overrideFormatTransform<OtherKey>((v) => v.replace('!', '') as typeof v);
+    expect(createValidateFn<Record<OtherKey, number>>()({ab: 1})).toBe(true);
+    expect(createValidateFn<Record<OtherKey, number>>()({'ab!': 1})).toBe(false);
+    expect(createGetValidationErrorsFn<Record<OtherKey, number>>()({'ab!': 1})).toHaveLength(1);
+  });
+});
+
+describe('mocks', () => {
+  it('draw keys the format takes', () => {
+    const rows: [() => unknown, (value: unknown) => boolean][] = [
+      [createMockDataFn<ByEmail>(), createValidateFn<ByEmail>()],
+      [createMockDataFn<Lower>(), createValidateFn<Lower>()],
+      [createMockDataFn<Filled>(), createValidateFn<Filled>()],
+      [createMockDataFn<Record<TF.Int8, number>>(), createValidateFn<Record<TF.Int8, number>>()],
+      [createMockDataFn<Record<TF.Negative, number>>(), createValidateFn<Record<TF.Negative, number>>()],
+    ];
+    for (const [mock, isValid] of rows) for (let i = 0; i < 30; i++) expect(isValid(mock())).toBe(true);
+  });
+
+  it('fill a minimum or throw', () => {
+    const filled = createMockDataFn<Filled>();
+    for (let i = 0; i < 30; i++) expect(Object.keys(filled({mock: {maxRandomItemsLength: 1}})).length).toBeGreaterThanOrEqual(4);
+    expect(() => createMockDataFn<Full>()()).toThrow('Cannot mock');
+  });
+});

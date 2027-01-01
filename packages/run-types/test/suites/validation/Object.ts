@@ -2943,4 +2943,350 @@ export const OBJECT = {
       [{path: ['0'], expected: 'string'}],
     ],
   },
+  index_signature_email_key: {
+    title: 'Index signature with an email key',
+    description: 'The key of `Record<TF.Email, number>` is checked as a value of its type is.',
+    validate: () => createValidateFn<Record<TF.Email, number>>(),
+    standardSchema: () => createStandardSchema<Record<TF.Email, number>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Record<TF.Email, number>>>(),
+    validateSchema: () => createValidateFn(RT.record(TF.email(), TF.number())),
+    deserializeValidate: () => deserializeValidate<Record<TF.Email, number>>(),
+    validateReflect: () => {
+      const v: Record<TF.Email, number> = {};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: Record<TF.Email, number> = {};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Record<TF.Email, number>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Record<TF.Email, number>>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.record(TF.email(), TF.number())),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Record<TF.Email, number>>(),
+    getValidationErrorsReflect: () => {
+      const v: Record<TF.Email, number> = {};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: Record<TF.Email, number> = {};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Record<TF.Email, number>>(),
+    mockTypeReflect: () => {
+      const v: Record<TF.Email, number> = {};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{}, {'a@b.com': 1}, {'a@b.com': 1, 'jane.doe@mion.io': 2}],
+      invalid: [{nope: 1}, {'a@b.com': 'x'}, null],
+    }),
+    getExpectedErrors: () => [
+      [
+        {path: ['nope'], expected: 'string', format: {name: 'email', formatPath: ['minLength'], val: 7}},
+        {path: ['nope'], expected: 'string', format: {name: 'email', formatPath: ['pattern'], val: 'pattern'}},
+      ],
+      [{path: ['a@b.com'], expected: 'number'}],
+      [{path: [], expected: 'objectLiteral'}],
+    ],
+  },
+  index_signature_uuid_key: {
+    title: 'Index signature with a UUID v4 key',
+    description: 'The key of `Record<TF.UUIDv4, number>` is checked as a value of its type is.',
+    validate: () => createValidateFn<Record<TF.UUIDv4, number>>(),
+    standardSchema: () => createStandardSchema<Record<TF.UUIDv4, number>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Record<TF.UUIDv4, number>>>(),
+    validateSchema: () => createValidateFn(RT.record(TF.uuidv4(), TF.number())),
+    deserializeValidate: () => deserializeValidate<Record<TF.UUIDv4, number>>(),
+    validateReflect: () => {
+      const v: Record<TF.UUIDv4, number> = {};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: Record<TF.UUIDv4, number> = {};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Record<TF.UUIDv4, number>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Record<TF.UUIDv4, number>>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.record(TF.uuidv4(), TF.number())),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Record<TF.UUIDv4, number>>(),
+    getValidationErrorsReflect: () => {
+      const v: Record<TF.UUIDv4, number> = {};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: Record<TF.UUIDv4, number> = {};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Record<TF.UUIDv4, number>>(),
+    mockTypeReflect: () => {
+      const v: Record<TF.UUIDv4, number> = {};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{}, {['2f3e61d9-6e1d-4124-8e25-d3c2944275bd']: 1}],
+      invalid: [{nope: 1}, {'2f3e61d9-6e1d-4124-8e25-d3c2944275bd': 'x'}],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['nope'], expected: 'string', format: {name: 'uuid', formatPath: ['version'], val: '4'}}],
+      [{path: ['2f3e61d9-6e1d-4124-8e25-d3c2944275bd'], expected: 'number'}],
+    ],
+  },
+  index_signature_max_length_key: {
+    title: 'Index signature with a key with a maximum length',
+    description: 'The key of `Record<TF.String<{maxLength: 3}>, number>` is checked as a value of its type is.',
+    validate: () => createValidateFn<Record<TF.String<{maxLength: 3}>, number>>(),
+    standardSchema: () => createStandardSchema<Record<TF.String<{maxLength: 3}>, number>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Record<TF.String<{maxLength: 3}>, number>>>(),
+    validateSchema: () => createValidateFn(RT.record(TF.string({maxLength: 3}), TF.number())),
+    deserializeValidate: () => deserializeValidate<Record<TF.String<{maxLength: 3}>, number>>(),
+    validateReflect: () => {
+      const v: Record<TF.String<{maxLength: 3}>, number> = {};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: Record<TF.String<{maxLength: 3}>, number> = {};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Record<TF.String<{maxLength: 3}>, number>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Record<TF.String<{maxLength: 3}>, number>>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.record(TF.string({maxLength: 3}), TF.number())),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Record<TF.String<{maxLength: 3}>, number>>(),
+    getValidationErrorsReflect: () => {
+      const v: Record<TF.String<{maxLength: 3}>, number> = {};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: Record<TF.String<{maxLength: 3}>, number> = {};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Record<TF.String<{maxLength: 3}>, number>>(),
+    mockTypeReflect: () => {
+      const v: Record<TF.String<{maxLength: 3}>, number> = {};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{}, {abc: 1, a: 2}],
+      invalid: [{abcd: 1}, {abc: 'x'}],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['abcd'], expected: 'string', format: {name: 'stringFormat', formatPath: ['maxLength'], val: 3}}],
+      [{path: ['abc'], expected: 'number'}],
+    ],
+  },
+  index_signature_int8_key: {
+    title: 'Index signature with an int8 key',
+    description: 'The key of `Record<TF.Int8, number>` is checked as a value of its type is.',
+    validate: () => createValidateFn<Record<TF.Int8, number>>(),
+    standardSchema: () => createStandardSchema<Record<TF.Int8, number>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Record<TF.Int8, number>>>(),
+    validateSchema: () => createValidateFn(RT.record(TF.int8(), TF.number())),
+    deserializeValidate: () => deserializeValidate<Record<TF.Int8, number>>(),
+    validateReflect: () => {
+      const v: Record<TF.Int8, number> = {};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: Record<TF.Int8, number> = {};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Record<TF.Int8, number>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Record<TF.Int8, number>>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.record(TF.int8(), TF.number())),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Record<TF.Int8, number>>(),
+    getValidationErrorsReflect: () => {
+      const v: Record<TF.Int8, number> = {};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: Record<TF.Int8, number> = {};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Record<TF.Int8, number>>(),
+    mockTypeReflect: () => {
+      const v: Record<TF.Int8, number> = {};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{}, {0: 1, 127: 2, '-128': 3}],
+      invalid: [{5000: 1}, {'1.5': 1}, {'05': 1}, {abc: 1}],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['5000'], expected: 'number', format: {name: 'numberFormat', formatPath: ['max'], val: 127}}],
+      [{path: ['1.5'], expected: 'number', format: {name: 'numberFormat', formatPath: ['integer'], val: true}}],
+      [{path: ['05'], expected: 'never'}],
+      [{path: ['abc'], expected: 'never'}],
+    ],
+  },
+  index_signature_lowercase_key: {
+    title: 'Index signature with a lowercase key',
+    description: 'The key of `Record<TF.Lowercase, number>` is checked as a value of its type is.',
+    validate: () => createValidateFn<Record<TF.Lowercase, number>>(),
+    standardSchema: () => createStandardSchema<Record<TF.Lowercase, number>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Record<TF.Lowercase, number>>>(),
+    validateSchema: () => createValidateFn(RT.record(TF.lowercase(), TF.number())),
+    deserializeValidate: () => deserializeValidate<Record<TF.Lowercase, number>>(),
+    validateReflect: () => {
+      const v: Record<TF.Lowercase, number> = {};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: Record<TF.Lowercase, number> = {};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Record<TF.Lowercase, number>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Record<TF.Lowercase, number>>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.record(TF.lowercase(), TF.number())),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Record<TF.Lowercase, number>>(),
+    getValidationErrorsReflect: () => {
+      const v: Record<TF.Lowercase, number> = {};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: Record<TF.Lowercase, number> = {};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Record<TF.Lowercase, number>>(),
+    mockTypeReflect: () => {
+      const v: Record<TF.Lowercase, number> = {};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{}, {abc: 1}],
+      invalid: [{ABC: 1}, {abc: 'x'}],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['ABC'], expected: 'string', format: {name: 'stringFormat', formatPath: ['transform'], val: true}}],
+      [{path: ['abc'], expected: 'number'}],
+    ],
+  },
+  index_signature_either_format_key: {
+    title: 'Index signature with two key formats',
+    description: 'The key of `Record<TF.Email | TF.UUIDv4, number>` is checked as a value of its type is.',
+    validate: () => createValidateFn<Record<TF.Email | TF.UUIDv4, number>>(),
+    standardSchema: () => createStandardSchema<Record<TF.Email | TF.UUIDv4, number>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Record<TF.Email | TF.UUIDv4, number>>>(),
+    validateSchema: () => createValidateFn(RT.record(RT.union([TF.email(), TF.uuidv4()]), TF.number())),
+    deserializeValidate: () => deserializeValidate<Record<TF.Email | TF.UUIDv4, number>>(),
+    validateReflect: () => {
+      const v: Record<TF.Email | TF.UUIDv4, number> = {};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: Record<TF.Email | TF.UUIDv4, number> = {};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Record<TF.Email | TF.UUIDv4, number>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Record<TF.Email | TF.UUIDv4, number>>>(),
+    getValidationErrorsSchema: () => createGetValidationErrorsFn(RT.record(RT.union([TF.email(), TF.uuidv4()]), TF.number())),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Record<TF.Email | TF.UUIDv4, number>>(),
+    getValidationErrorsReflect: () => {
+      const v: Record<TF.Email | TF.UUIDv4, number> = {};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: Record<TF.Email | TF.UUIDv4, number> = {};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Record<TF.Email | TF.UUIDv4, number>>(),
+    mockTypeReflect: () => {
+      const v: Record<TF.Email | TF.UUIDv4, number> = {};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{}, {'a@b.com': 1}, {['2f3e61d9-6e1d-4124-8e25-d3c2944275bd']: 1, 'a@b.com': 2}],
+      invalid: [{nope: 1}],
+    }),
+    getExpectedErrors: () => [[{path: ['nope'], expected: 'never'}]],
+  },
+  index_signature_format_or_name_key: {
+    title: 'Index signature with a key format beside a fixed key',
+    description: "The key of `Record<TF.Email | 'all', number>` is checked as a value of its type is.",
+    validate: () => createValidateFn<Record<TF.Email | 'all', number>>(),
+    standardSchema: () => createStandardSchema<Record<TF.Email | 'all', number>>(),
+    validateDataOnly: () => createValidateFn<DataOnly<Record<TF.Email | 'all', number>>>(),
+    validateSchema: () => createValidateFn(RT.record(RT.union([TF.email(), RT.literal('all')]), TF.number())),
+    deserializeValidate: () => deserializeValidate<Record<TF.Email | 'all', number>>(),
+    validateReflect: () => {
+      const v: Record<TF.Email | 'all', number> = {all: 1};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: Record<TF.Email | 'all', number> = {all: 1};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<Record<TF.Email | 'all', number>>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<Record<TF.Email | 'all', number>>>(),
+    getValidationErrorsSchema: () =>
+      createGetValidationErrorsFn(RT.record(RT.union([TF.email(), RT.literal('all')]), TF.number())),
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<Record<TF.Email | 'all', number>>(),
+    getValidationErrorsReflect: () => {
+      const v: Record<TF.Email | 'all', number> = {all: 1};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: Record<TF.Email | 'all', number> = {all: 1};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<Record<TF.Email | 'all', number>>(),
+    mockTypeReflect: () => {
+      const v: Record<TF.Email | 'all', number> = {all: 1};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{all: 1}, {all: 1, 'a@b.com': 2}],
+      invalid: [{'a@b.com': 1}, {all: 1, nope: 1}],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['all'], expected: 'number'}],
+      [
+        {path: ['nope'], expected: 'string', format: {name: 'email', formatPath: ['minLength'], val: 7}},
+        {path: ['nope'], expected: 'string', format: {name: 'email', formatPath: ['pattern'], val: 'pattern'}},
+      ],
+    ],
+  },
+  index_signature_format_named_props_key: {
+    title: 'Index signature with a key format beside a declared property',
+    description: 'The key of `{id: number; [k: TF.Email]: number}` is checked as a value of its type is.',
+    validate: () => createValidateFn<{id: number; [k: TF.Email]: number}>(),
+    standardSchema: () => createStandardSchema<{id: number; [k: TF.Email]: number}>(),
+    validateDataOnly: () => createValidateFn<DataOnly<{id: number; [k: TF.Email]: number}>>(),
+    validateSchema: 'not-supported',
+    deserializeValidate: () => deserializeValidate<{id: number; [k: TF.Email]: number}>(),
+    validateReflect: () => {
+      const v: {id: number; [k: TF.Email]: number} = {id: 1};
+      return createValidateFn(v);
+    },
+    deserializeValidateReflect: () => {
+      const v: {id: number; [k: TF.Email]: number} = {id: 1};
+      return deserializeValidate(v);
+    },
+    getValidationErrors: () => createGetValidationErrorsFn<{id: number; [k: TF.Email]: number}>(),
+    getValidationErrorsDataOnly: () => createGetValidationErrorsFn<DataOnly<{id: number; [k: TF.Email]: number}>>(),
+    getValidationErrorsSchema: 'not-supported',
+    deserializeGetValidationErrors: () => deserializeGetValidationErrors<{id: number; [k: TF.Email]: number}>(),
+    getValidationErrorsReflect: () => {
+      const v: {id: number; [k: TF.Email]: number} = {id: 1};
+      return createGetValidationErrorsFn(v);
+    },
+    deserializeGetValidationErrorsReflect: () => {
+      const v: {id: number; [k: TF.Email]: number} = {id: 1};
+      return deserializeGetValidationErrors(v);
+    },
+    mockType: () => createMockDataFn<{id: number; [k: TF.Email]: number}>(),
+    mockTypeReflect: () => {
+      const v: {id: number; [k: TF.Email]: number} = {id: 1};
+      return createMockDataFn(v);
+    },
+    getSamples: (): ValidationSamples => ({
+      valid: [{id: 1}, {id: 1, 'a@b.com': 2}],
+      invalid: [{'a@b.com': 1}, {id: 1, nope: 1}],
+    }),
+    getExpectedErrors: () => [
+      [{path: ['id'], expected: 'number'}],
+      [
+        {path: ['nope'], expected: 'string', format: {name: 'email', formatPath: ['minLength'], val: 7}},
+        {path: ['nope'], expected: 'string', format: {name: 'email', formatPath: ['pattern'], val: 'pattern'}},
+      ],
+    ],
+  },
 } as const satisfies Record<string, ValidationCase>;

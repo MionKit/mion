@@ -58,6 +58,8 @@ const (
 	StepCast
 	// StepNonNull is its base and a TS-only `!`.
 	StepNonNull
+	// StepNumber is a key read as a number, `(+k0)`.
+	StepNumber
 	stepCount
 )
 
@@ -191,6 +193,11 @@ func (accessor *Accessor) NonNull(typed bool) *Accessor {
 	return asserted
 }
 
+// AsNumber is a key read as a number.
+func (accessor *Accessor) AsNumber() *Accessor {
+	return accessor.spelledFrom("(+"+accessor.node.text+")", StepNumber)
+}
+
 // Unasserted is the value without its own `!`.
 func (accessor *Accessor) Unasserted() *Accessor {
 	if accessor.step == StepNonNull {
@@ -247,6 +254,11 @@ func (out *printer) stepVisitor(at *Accessor, readFrom bool) {
 	case StepNonNull:
 		out.stepVisitor(at.base, true)
 		out.nonNull()
+		return
+	case StepNumber:
+		out.write("(+")
+		out.stepVisitor(at.base, true)
+		out.write(")")
 		return
 	case StepCast:
 		form := at.form
@@ -315,7 +327,7 @@ func (accessor *Accessor) ReadsThroughCast() bool {
 		return false
 	case StepCast:
 		return true
-	case StepMember, StepOptionalMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap, StepReplaced, StepNonNull:
+	case StepMember, StepOptionalMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap, StepReplaced, StepNonNull, StepNumber:
 		return accessor.base.ReadsThroughCast()
 	}
 	panic("unreachable")
@@ -327,7 +339,7 @@ func (accessor *Accessor) AppendLocals(into []*Accessor) []*Accessor {
 	switch accessor.step {
 	case StepArgument, StepCounter, StepKey, StepElement:
 		return appendNew(into, accessor)
-	case StepMember, StepOptionalMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepCast, StepNonNull:
+	case StepMember, StepOptionalMember, StepPosition, StepFromEnd, StepUnwrap, StepReplaced, StepCast, StepNonNull, StepNumber:
 		return accessor.base.AppendLocals(into)
 	case StepIndex:
 		return accessor.index.AppendLocals(accessor.base.AppendLocals(into))
@@ -374,7 +386,7 @@ func (accessor *Accessor) same(other *Accessor) bool {
 			if !accessor.index.same(other.index) {
 				return false
 			}
-		case StepMember, StepOptionalMember, StepPosition, StepFromEnd, StepUnwrap, StepNonNull:
+		case StepMember, StepOptionalMember, StepPosition, StepFromEnd, StepUnwrap, StepNonNull, StepNumber:
 		}
 		accessor, other = accessor.base, other.base
 	}

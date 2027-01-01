@@ -395,7 +395,7 @@ func mockBoundedObject(rt *reflection.RunType, literal *codenode.Node, object ob
 	types := ctx.walker.ts()
 	var body codeBuilder
 	if bounds.needsItems() && mockOnLoop(rt, ctx) && slices.ContainsFunc(signatures, func(signature *reflection.RunType) bool {
-		return ctx.ResolveRef(signature.Index).Kind != reflection.KindTemplateLiteral
+		return ctx.ResolveRef(signature.Index).Kind != reflection.KindTemplateLiteral && checkedKeyFormat(signature, ctx) == nil
 	}) {
 		body.add(ctx.UsePureFn(purefnids.MockRecordFits), "(", ctx.Accessor().Member("o", true), ",", mockVisits(ctx), ",",
 			strconv.Itoa(len(members)), ","+bounds.least+");")
@@ -486,7 +486,7 @@ type raisedCap struct{ when, least string }
 func mockIndexedKeys(body *codeBuilder, rt *reflection.RunType, indexed *codenode.Accessor, signatures []*reflection.RunType, count, drop *codenode.Node, bounds mockBounds, ctx *EmitContext) bool {
 	names, last := collectSiblingNamedKeys(rt, ctx), len(signatures)-1
 	for _, signature := range signatures[:last] {
-		if !mockIndexSignature(body, indexed, signature, names, nil, ctx) {
+		if !mockIndexSignature(body, indexed, signature, signatures, names, nil, ctx) {
 			return false
 		}
 	}
@@ -495,7 +495,7 @@ func mockIndexedKeys(body *codeBuilder, rt *reflection.RunType, indexed *codenod
 		drop = codenode.Code(drop, "for(const ", key, " of Object.keys(", indexed, "))if(!", bounds.isListed(key.Node(), ctx), ")delete ", indexed.Index(key), ";")
 	}
 	if !bounds.needsItems() {
-		drawn := mockIndexSignature(body, indexed, signatures[last], names, nil, ctx)
+		drawn := mockIndexSignature(body, indexed, signatures[last], signatures, names, nil, ctx)
 		body.add(";", drop)
 		return drawn
 	}
@@ -508,7 +508,7 @@ func mockIndexedKeys(body *codeBuilder, rt *reflection.RunType, indexed *codenod
 		raised += "&&" + first
 	}
 	body.add("for(let "+round+"=0;"+round+"<1||", count, "<"+bounds.least+"&&"+round+"<="+strconv.Itoa(mockAttempts)+";"+round+"++){")
-	drawn := mockIndexSignature(body, indexed, signatures[last], names, &raisedCap{when: raised, least: bounds.least}, ctx)
+	drawn := mockIndexSignature(body, indexed, signatures[last], signatures, names, &raisedCap{when: raised, least: bounds.least}, ctx)
 	body.add(";", drop, "}")
 	return drawn
 }

@@ -97,11 +97,12 @@ func (shape Shape) PlainStringIndex() bool {
 
 var stringKey = &reflection.RunType{Kind: reflection.KindString}
 
-// WidenTemplateKeys prints template-literal keys as `string`: a JSON key is any string, validation checks the pattern.
+// WidenTemplateKeys prints template-literal and formatted keys as `string`: a JSON key is any string, validation checks it.
 func (shape *Shape) WidenTemplateKeys() {
 	widened := false
 	for i, index := range shape.Indexes {
-		if index.Key.Kind != reflection.KindTemplateLiteral {
+		isFormatted := index.Key.Kind == reflection.KindString && index.Key.FormatAnnotation != nil
+		if index.Key.Kind != reflection.KindTemplateLiteral && !isFormatted {
 			continue
 		}
 		node := *index.Node

@@ -588,6 +588,48 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *c
 	return childRT
 }
 
+// badKeyErrors reports a key no signature takes: as its format would, when that is the only one, else `never`.
+func badKeyErrors(sigs []*reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Node {
+	never := codenode.Code(callRTErr(ctx, "never", key.Node()), ";")
+	index := checkedKeyFormat(sigs[0], ctx)
+	if index == nil || len(sigs) > 1 {
+		return never
+	}
+	read, rest := key, never
+	if index.Kind == reflection.KindNumber {
+		read = key.AsNumber()
+	}
+	ctx.SetChildAccessor(read)
+	ctx.SetChildSegment(key.Node())
+	errors := ctx.CompileChild(index, CodeS)
+	ctx.SetChildAccessor(nil)
+	ctx.SetChildSegment(nil)
+	if errors.Type == CodeNS {
+		return never
+	}
+	errors = fullStopCode(errors)
+	transforms := overrideHashForTag(index, "fmt") != "" || formatTransformExpr(index, key, ctx) != nil
+	if transforms {
+		rest = codenode.Code(badKeyTransformError(ctx, index, key), ";")
+	}
+	// A transform, or a user's override, can refuse a key the format's own errors take.
+	if transforms || len(index.Overrides) > 0 {
+		count, list := ctx.element("n", nil), ctx.errorsArgument()
+		errors = statements("const ", count, "=", list, ".length;", errors.Node, "if(", list, ".length===", count, ")", rest)
+	}
+	if index.Kind == reflection.KindNumber {
+		return codenode.Code("if(", isNumberText(key).Ungrouped(), "){", errors.Node, "}else ", never)
+	}
+	return codenode.Code("{", errors.Node, "}")
+}
+
+// badKeyTransformError reports a key its format's transform would rewrite.
+func badKeyTransformError(ctx *EmitContext, index *reflection.RunType, key *codenode.Accessor) *codenode.Node {
+	path, _ := ctx.AccessPath(key.Node())
+	return codenode.Code(ctx.UsePureFn(purefnids.NewRunTypeErr), "(", ctx.pathArgument(), ",", ctx.errorsArgument(), ",'string',[", path, "],{name:",
+		quoteJS(index.FormatAnnotation.Name), ",formatPath:['", formats.TransformParamsKey, "'],val:true})")
+}
+
 func emitIndexSignatureValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	return emitIndexSignaturesValidationErrors(nil, []*reflection.RunType{rt}, ctx, v)
 }
@@ -673,7 +715,7 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 			break
 		}
 		if !hasCatchAll {
-			body.add("else ", callRTErr(ctx, "never", key.Node()), ";")
+			body.add("else ", badKeyErrors(ordered, ctx, key))
 		}
 	}
 	body.text("}")

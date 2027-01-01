@@ -367,6 +367,9 @@ func TestRender_IndexKeysCloseTheObject(t *testing.T) {
 	symbol := &reflection.RunType{Kind: reflection.KindSymbol}
 	route := templateNode(reflection.KindString, "a", "")
 	number := QuoteSingle(numberKeyPattern)
+	email := &reflection.RunType{Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "email", Params: map[string]any{"maxLength": 9.0}}}
+	emailText := "{type:'string',maxLength:9,rtFormat:'email',rtFormatParams:{maxLength:9}}"
+	emails := "tsIndexes:[{key:" + emailText + ",value:{type:'number'}}]"
 	patterned := objectNode(nil, indexSignature(route, num))
 	patterned.PatternProps = []*reflection.PatternPropCheck{{Source: "b$", Value: flag}}
 	expectQuietDocs(t, []docCase{
@@ -385,6 +388,12 @@ func TestRender_IndexKeysCloseTheObject(t *testing.T) {
 			"{type:'object',properties:{7:{type:'boolean'},length:{type:'number'}},required:['7','length'],additionalProperties:false,tsIndexes:[{key:{type:'number'},value:{type:'string'}}],patternProperties:{" + QuoteSingle("(?!(?:7)$)"+numberKeyPattern) + ":{type:'string'}}}"},
 		{"the first of two signatures of one pattern", objectNode(nil, indexSignature(route, num), indexSignature(templateNode(reflection.KindNumber, "a", ""), str)),
 			"{type:'object',additionalProperties:false,tsIndexes:[{key:{type:'string',pattern:'^a[\\\\s\\\\S]*$',tsTemplate:{texts:['a',''],placeholders:[{type:'string'}]}},value:{type:'number'}},{key:{type:'string',pattern:'^a[\\\\s\\\\S]*$',tsTemplate:{texts:['a',''],placeholders:[{type:'number'}]}},value:{type:'string'}}],patternProperties:{'^a[\\\\s\\\\S]*$':{type:'number'}}}"},
+		{"a format on the key", objectNode(nil, indexSignature(email, num)), "{type:'object',additionalProperties:{type:'number'}," + emails + ",propertyNames:" + emailText + "}"},
+		{"a format on the key beside a prop", objectNode(nil, property("id", false, num), indexSignature(email, num)),
+			"{type:'object',properties:{id:{type:'number'}},required:['id'],additionalProperties:{type:'number'}," + emails + ",propertyNames:{anyOf:[" + emailText + ",{enum:['id']}]}}"},
+		{"a format beside a string key of its value", objectNode(nil, indexSignature(email, num), indexSignature(str, num)),
+			"{type:'object',additionalProperties:{type:'number'},tsIndexes:[{key:" + emailText + ",value:{type:'number'}},{key:{type:'string'},value:{type:'number'}}]}"},
+		{"a format mion does not know", objectNode(nil, indexSignature(&reflection.RunType{Kind: reflection.KindString, FormatAnnotation: &reflection.FormatAnnotation{Name: "myKey"}}, num)), "{type:'object',additionalProperties:{type:'number'}}"},
 		{"symbol key and non-data value", objectNode(nil, indexSignature(symbol, num), indexSignature(str, symbol)), "{type:'object'}"},
 	})
 }
@@ -529,6 +538,11 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 	member := func(child *reflection.RunType, flags ...string) *reflection.RunType {
 		return &reflection.RunType{Kind: reflection.KindTupleMember, Child: child, Flags: flags}
 	}
+	flag := &reflection.RunType{ID: "flag", Kind: reflection.KindBoolean}
+	short := withParams(&reflection.RunType{Kind: reflection.KindString}, "stringFormat", map[string]any{"maxLength": 3.0})
+	lower := withParams(&reflection.RunType{Kind: reflection.KindString}, "stringFormat", map[string]any{"transform": map[string]any{"lowercase": true}})
+	shortText := "{type:'string',maxLength:3,rtFormat:'stringFormat',rtFormatParams:{maxLength:3}}"
+	lowerText := "{type:'string',rtFormat:'stringFormat',rtFormatParams:{transform:{lowercase:true}}}"
 	namesCheck := []*reflection.RunType{text}
 	closedArray := withParams(array(text), "formattedObject", map[string]any{"closed": []any{"a"}, "closedPatterns": []any{"^x"}})
 	closedArray.PropNames = namesCheck
@@ -558,6 +572,12 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 		{"the nearest property is named", objectNode(nil, property("list", false, objectNode(nil, property("tags", true, closedArray)))),
 			"{type:'object',properties:{list:{type:'object',properties:{tags:{type:'array',items:{type:'string'}}}}},required:['list']}",
 			[]Warning{{"property `tags`", "`closed` on an array"}, {"property `tags`", "`propertyNames` on an array"}}},
+		{"a number format on the key", objectNode(nil, indexSignature(withParams(&reflection.RunType{Kind: reflection.KindNumber}, "numberFormat", map[string]any{"max": 9.0}), text)),
+			"{type:'object',additionalProperties:false,tsIndexes:[{key:{type:'number',maximum:9,rtFormat:'numberFormat',rtFormatParams:{max:9}},value:{type:'string'}}],patternProperties:{" + QuoteSingle(numberKeyPattern) + ":{type:'string'}}}",
+			[]Warning{{"the type", "the format of its number keys"}}},
+		{"key formats with a value each", objectNode(nil, indexSignature(short, text), indexSignature(lower, flag)),
+			"{type:'object',additionalProperties:{anyOf:[{type:'string'},{type:'boolean'}]},tsIndexes:[{key:" + shortText + ",value:{type:'string'}},{key:" + lowerText + ",value:{type:'boolean'}}],propertyNames:{anyOf:[" + shortText + "," + lowerText + "]}}",
+			[]Warning{{"the type", "the `transform` of its keys"}, {"the type", "which value the format of a key asks for"}}},
 		{"a symbol in a tuple", &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text), member(symbol)}},
 			"{type:'array',prefixItems:[{type:'string'},{jsType:'symbol'}],minItems:2,items:false}", []Warning{{"the type", "a symbol is never valid JSON"}}},
 		{"a symbol property is dropped in silence", objectNode(nil, property("tag", false, symbol)), "{type:'object',properties:{tag:{jsType:'symbol'}}}", nil},

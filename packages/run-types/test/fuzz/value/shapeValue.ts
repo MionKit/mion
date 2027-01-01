@@ -125,7 +125,10 @@ function valueOf(shape: TypeShape, ctx: ValueCtx): unknown {
     }
     case 'record': {
       const out: Record<string, unknown> = {};
-      for (let i = 0, n = int(3); i < n; i++) out[`k${i}`] = valueOf(shape.value, ctx);
+      for (let i = 0, n = int(3); i < n; i++) {
+        const key = shape.key ? String(pick(FORMAT_LEAVES[shape.key].valid)) : `k${i}`;
+        out[key] = valueOf(shape.value, ctx);
+      }
       return out;
     }
     case 'format':

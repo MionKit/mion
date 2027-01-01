@@ -216,20 +216,22 @@ func TestMock_BrandOnAContainer(t *testing.T) {
 	}
 }
 
-// TestMock_FormatOfAKey: a format on a numbered or template literal key changes nothing.
+// TestMock_FormatOfAKey: a key is drawn as its format asks; one that asks nothing changes nothing.
 func TestMock_FormatOfAKey(t *testing.T) {
-	for name, key := range map[string]*reflection.RunType{
-		"email": mockFormatted("fmt", reflection.KindString, "email", nil),
-		"date":  mockFormatted("fmt", reflection.KindString, "date", nil),
-	} {
+	keyed := func(key *reflection.RunType) string {
 		nodes := append(mockObjectGraph(mockMember{item: "nul", change: mockIndexed("fmt")}), key)
-		got := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
-		if !strings.Contains(got, "record0['key'+i0]=null") || strings.Contains(got, "c.f.") {
-			t.Errorf("%s: %s", name, got)
-		}
+		return mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+	}
+	plain := keyed(mockFormatted("fmt", reflection.KindString, "myKey", nil))
+	if got := keyed(mockFormatted("fmt", reflection.KindString, "email", nil)); got != plain || !strings.Contains(got, "record0['key'+i0]=null") {
+		t.Errorf("a format without a rule: %s", got)
+	}
+	got := keyed(mockFormatted("fmt", reflection.KindString, "date", nil))
+	if want := "if(isNew0){used0.add(key0);record0[key0]=null}"; !strings.Contains(got, want) || !strings.Contains(got, "c.f.format?.(c,'fmt')") {
+		t.Errorf("date: %s", got)
 	}
 	nodes := mockObjectGraph(mockMember{item: "nul", change: mockIndexed("tpl")})
-	plain := mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
+	plain = mockRootBody(t, nodes, RenderOpts{EmitMode: constants.EmitFunctions})
 	for _, node := range nodes {
 		if node.ID == "tpl" {
 			node.FormatAnnotation = &reflection.FormatAnnotation{Name: "myKey"}

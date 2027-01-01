@@ -88,3 +88,25 @@ change touched, review its report against the code, and commit it as its own com
 - Records with no key format keep the same generated code.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: the one key guard learns the key's format (approved 2026-12-31)
+
+Every function that reads an index signature already asks `indexSignatureKeyGuard` whether a key belongs to it. The guard
+now also runs the key type's format:
+
+```ts
+Record<TF.Email, number>        // the format's own check on the key
+Record<TF.Int8, number>         // the key is a number text, and the check runs on its number
+Record<TF.Lowercase, number>    // a key its transform would change is refused
+Record<TF.Email | 'all', number> // declared names are never asked
+```
+
+- A wrong key does what a template literal key that does not match does in each function, and its error names the format.
+  Two or more formats and none fits: `never`.
+- A signature with a format is read before a plain `string` or `number` one, so the key picks the value's type and the
+  member of a union.
+- The JSON encoders and decoders ask only where two signatures do different work. A lone formatted record keeps its code.
+- A format mion does not know, and a plain brand, change no code.
+- An `overrideValidate` or `overrideFormatTransform` on the key type is called.
+- Mocks draw a key with the key type's mock, try 5 times, then leave the item out; an unreachable `minProperties` throws.
+- The JSON schema says string key formats with `propertyNames` and warns about what it cannot say.

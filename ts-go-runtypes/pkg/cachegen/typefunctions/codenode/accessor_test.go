@@ -55,6 +55,8 @@ var accessorRows = []struct {
 	{StepCast, func() *Accessor { return Element("el0", nil).As(WordType("T"), InParens) }, "el0", []string{"el0"}, "(el0 as T)"},
 	{StepCast, func() *Accessor { return Element("el0", nil).As(WordType("T"), 0) }, "el0", []string{"el0"}, "el0 as T"},
 	{StepNonNull, func() *Accessor { return Element("el0", nil).Index(Counter("i0", 0)).NonNull(true) }, "el0[i0]", []string{"el0", "i0"}, "el0[i0]!"},
+	{StepNumber, func() *Accessor { return Key("k0", nil).AsNumber() }, "(+k0)", []string{"k0"}, ""},
+	{StepNumber, func() *Accessor { return bareCast().AsNumber() }, "(+el0)", []string{"el0"}, "(+(el0 as T))"},
 	// A step after a cast keeps it in the TypeScript print.
 	{StepMember, func() *Accessor { return castElement().Member("a", true).Member("a b", false) }, "el0.a['a b']", []string{"el0"}, "(el0 as T).a['a b']"},
 	{StepUnwrap, func() *Accessor { return castElement().Unwrapped() }, "el0", []string{"el0"}, "(el0 as T)"},
@@ -162,6 +164,7 @@ func TestAccessor_AnswersFromItsSteps(t *testing.T) {
 		{item.As(WordType("T"), InParens).Member("a", true), false, false},
 		{item.NonNull(true), false, false},
 		{item.NonNull(true).Member("a", true), false, false},
+		{key.AsNumber(), false, false},
 	} {
 		accessor := row.accessor
 		seen[accessor.Step()] = true
@@ -184,6 +187,7 @@ func TestReadsThroughCast_LooksPastEveryStepToTheLocal(t *testing.T) {
 		want     bool
 	}{
 		{v, false}, {counter, false}, {Key("k0", v), false}, {v.Member("a", true).At(0).NonNull(true), false},
+		{Key("k0", v).AsNumber(), false}, {cast.AsNumber(), true},
 		{cast, true}, {cast.Member("a", true), true}, {cast.At(0).Index(counter).FromEnd(1), true},
 		{cast.Unwrapped().Replaced("a", v).NonNull(true), true},
 		// A local taken from a cast read narrows as any local.

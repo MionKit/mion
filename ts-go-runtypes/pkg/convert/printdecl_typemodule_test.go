@@ -235,19 +235,24 @@ type T = Base;
 	}
 }
 
-// T_ prints a template-literal key as string, what generated code indexes with; validation checks the pattern.
+// T_ prints a template-literal or formatted key as string, what generated code indexes with; validation checks the pattern.
 func TestTypeModulePrinter_TemplateKeysPrintAsString(t *testing.T) {
 	roots, modules := typeModules(t, `
+import type * as TF from '@mionjs/run-types/formats';
+export type Formats = Record<TF.Email | TF.UUIDv4, number>;
+export type FormatField = {id: string; [k: TF.Email]: boolean};
 export type One = Record<`+"`id_${number}`"+`, number>;
 export type Two = {readonly [k: `+"`a_${string}`"+`]: number; readonly [k: `+"`b_${string}`"+`]: string};
 export type RoMix = {readonly [k: `+"`a_${string}`"+`]: number; [k: `+"`b_${string}`"+`]: string};
 export type Mixed = {[k: string]: string; [k: `+"`n_${string}`"+`]: number};
 export type Hybrid = {id: string; [k: `+"`d_${string}`"+`]: boolean};
 export type Opt = {id?: string; [k: `+"`d_${string}`"+`]: boolean};
-`, "One", "Two", "RoMix", "Mixed", "Hybrid", "Opt")
+`, "Formats", "FormatField", "One", "Two", "RoMix", "Mixed", "Hybrid", "Opt")
 	for name, want := range map[string]string{
-		"One": "Record<string, number>",
-		"Two": "{readonly [key: string]: number | string}",
+		"Formats":     "{[key: string]: number}",
+		"FormatField": "{id: string; [key: string]: boolean | string}",
+		"One":         "Record<string, number>",
+		"Two":         "{readonly [key: string]: number | string}",
 		// Merged keys stay readonly only when every one is.
 		"RoMix": "{[key: string]: number | string}",
 		"Mixed": "{[key: string]: string | number}",

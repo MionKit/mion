@@ -323,7 +323,7 @@ func emitTypedWireObjectRestore(rt *reflection.RunType, ctx *EmitContext, v *cod
 		return emitTypedCompactObjectRestore(rt, ctx, v)
 	}
 	reportIndexDrops(rt, ctx)
-	signatures := liveIndexSignatures(rt, ctx)
+	signatures := decodedIndexSignatures(rt, ctx)
 	result := ctx.element("r", v)
 	slots := collectCompactDeclaredSlots(rt, ctx)
 	var reqEntries []RTCode
@@ -1240,7 +1240,7 @@ func emitTypedWireIndexLoopCode(signatures []*reflection.RunType, ctx *EmitConte
 		body.node(arms.catchAll.code)
 	case arms.refusesRest && (parse || ctx.Profile().DataOnlyValues()):
 		// A data-only record has no slot for the key, and dropping it would hide it from validation.
-		body.node(throwInvalidAt(ctx, "never", v))
+		body.node(arms.throwBadKey(ctx, v, key))
 	default:
 		body.node(rawKeyCopy(result, v, key, ctx))
 	}

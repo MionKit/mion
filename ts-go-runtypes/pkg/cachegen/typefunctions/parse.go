@@ -649,7 +649,7 @@ func emitIndexSigParseLoop(signatures []*reflection.RunType, ctx *EmitContext, v
 	case arms.catchAll != nil:
 		rest = arms.catchAll.code
 	case arms.refusesRest:
-		rest = throwInvalidAt(ctx, "never", v)
+		rest = arms.throwBadKey(ctx, v, key)
 	}
 
 	var body codeBuilder

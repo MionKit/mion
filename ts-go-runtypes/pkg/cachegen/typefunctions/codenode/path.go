@@ -109,7 +109,7 @@ func (path *pathWriter) stepVisitor(at *Accessor) {
 		return
 	case StepCounter, StepKey:
 		panic("codenode: an error path names a loop variable, not a value: " + at.node.text)
-	case StepElement, StepReplaced, StepCast, StepNonNull:
+	case StepElement, StepReplaced, StepCast, StepNonNull, StepNumber:
 		path.stepVisitor(at.base)
 		return
 	case StepMember, StepOptionalMember:
@@ -165,7 +165,7 @@ func (accessor *Accessor) replacement(name string) *Accessor {
 			return accessor.index
 		}
 		return accessor.base.replacement(name)
-	case StepElement, StepCast, StepNonNull:
+	case StepElement, StepCast, StepNonNull, StepNumber:
 		return accessor.base.replacement(name)
 	case StepArgument, StepCounter, StepKey, StepMember, StepOptionalMember, StepPosition, StepIndex, StepFromEnd, StepUnwrap:
 		return nil

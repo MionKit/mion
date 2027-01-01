@@ -275,7 +275,7 @@ func emitObjectRebuildFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 	restore.add("if(", restoreObjectGuard(ctx, v), "){", reqPrologue.done(CodeS).Node,
 		restoredObject(result, reqEntries, rt, ctx, false))
 
-	if signatures := liveIndexSignatures(rt, ctx); len(signatures) > 0 {
+	if signatures := decodedIndexSignatures(rt, ctx); len(signatures) > 0 {
 		key := ctx.key("k", v)
 		loop, ok := emitIndexSigRebuildLoop(signatures, ctx, v, result, key, declaredNameSkipCode(collectSiblingNamedKeys(rt, ctx), key))
 		if !ok {
@@ -500,6 +500,11 @@ func liveIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection
 		live = append(live, resolved)
 	}
 	return orderIndexSignatures(live, ctx)
+}
+
+// decodedIndexSignatures is liveIndexSignatures for a decoder, which refuses no key (withoutIdleKeyFormats).
+func decodedIndexSignatures(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	return orderIndexSignatures(withoutIdleKeyFormats(liveIndexSignatures(rt, ctx), ctx, isNoopForRestoreJsonSafe), ctx)
 }
 
 // declaredNameSkipCode keeps an index arm off declared keys, kept AND dropped (collectSiblingNamedKeys, G6).
