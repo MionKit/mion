@@ -286,7 +286,7 @@ const SUITES = [
   {name: 'features/narrowedValueFirst', noCompile: 0, noRun: 0},
   {name: 'features/nativeDateFormat', noCompile: 0, noRun: 0},
   {name: 'features/nestedMarkerCalls', noCompile: 0, noRun: 0},
-  {name: 'features/neverMember', noCompile: 0, noRun: 2},
+  {name: 'features/neverMember', noCompile: 5, noRun: 5},
   {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.6.1 SC1090)'},
   {name: 'features/nonDataRuleValues', noCompile: 0, noRun: 0},
   {name: 'features/numberMultipleOf', noCompile: 0, noRun: 0},
@@ -303,7 +303,7 @@ const SUITES = [
   {name: 'features/quotedKeyLoopName', noCompile: 0, noRun: 0},
   {name: 'features/recordUnionUnknownKeys', noCompile: 0, noRun: 3},
   {name: 'features/regexpNotData', noCompile: 0, noRun: 0},
-  {name: 'features/removeUnknownKeysMembers', noCompile: 24, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.6.1 SC1090/SC2009)'},
+  {name: 'features/removeUnknownKeysMembers', noCompile: 29, noRun: 0, noCompileReason: 'class symbol index signature and Set<RegExp> (scriptc 0.6.1 SC1090/SC2009)'},
   {name: 'features/repeatedIndexSignature', noCompile: 0, noRun: 0},
   {name: 'features/repeatedTypes', noCompile: 0, noRun: 0},
   {name: 'features/restoreInheritedNames', noCompile: 0, noRun: 0},
@@ -445,7 +445,15 @@ const NO_RUN_FORMS = [
 // stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
   // A value cast to a type it does not fit: scriptc throws its own conversion error before mion reads it.
-  'features/neverMember': ['=every parse strategy refuses it > mutate', '=the type is read from a value'],
+  // `mutate` writes the wire into the typed value, whose next cast scriptc refuses.
+  'features/neverMember': [
+    '=every parse strategy refuses it > mutate',
+    '=the type is read from a value',
+    '=in every slot, mutate',
+    '=a Map and a Set, mutate',
+    // scriptc holds the items of a `never[]` as numbers, so the message names `number`.
+    '=parse refuses an item of an array',
+  ],
   'mocking/mockNoValue': ['=a union arm that can never exist is never picked > invalid mocks ignore the arm too'],
   // Settings are copied where they become typed, so an error names both fields that ask for the same.
   'mocking/mockValues': [
@@ -675,6 +683,13 @@ const NO_COMPILE_TESTS = {
   'features/formatErrorType': ['narrows on format.name'],
   'features/jsonSchemaClosedness': ["the 'compact' wire refuses — positional arrays are not what this document describes"],
   'features/mockCustomGenerators': ['throw on a value that is not a string'],
+  'features/neverMember': [
+    'a Map and a Set',
+    'in a Map and in a Set',
+    'in an optional slot and in the rest of a tuple',
+    'an array goes through every JSON function, in every strategy',
+    'a rest of a tuple',
+  ],
   'features/prototypeKeys': ['a JSON body cannot swap the prototype of a rebuilt instance'],
   'features/rtUtils': ['derives the body from the live factory when code is absent (functions mode)'],
   'features/transformSpellings': [
@@ -702,6 +717,7 @@ const NO_COMPILE_REASONS = {
   'features/formatErrorType': 'asserts the per-format errorType a brand types; mion compile strips brands for scriptc',
   'features/jsonSchemaClosedness': 'tuple rest wire type conversion (scriptc 0.6.1 SC2009)',
   'features/mockCustomGenerators': 'non-string argument to typed generator (scriptc 0.6.1 SC1090)',
+  'features/neverMember': 'a `never[]` value, and `undefined` in a Map, a Set or an optional tuple slot (scriptc 0.6.1 SC2009, SC1090)',
   'features/prototypeKeys': 'class-to-record layout conversion (scriptc 0.6.1 SC2002)',
   'features/rtUtils': 'Function.prototype.toString body derivation (scriptc 0.6.1 SC1090)',
   'features/transformSpellings': 'asserts brand typing with @ts-expect-error; mion compile strips brands for scriptc',

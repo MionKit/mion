@@ -352,7 +352,13 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 	case reflection.KindUnion:
 		return emitUnionParse(rt, ctx, v, emitter.strategy)
 
-	case reflection.KindNever, reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
+	case reflection.KindNever:
+		if ctx.IsRoot() {
+			return RTCode{Type: CodeNS}
+		}
+		return statements(throwInvalidAt(ctx, "never", v))
+
+	case reflection.KindSymbol, reflection.KindRegexp, reflection.KindMethod,
 		reflection.KindFunction, reflection.KindParameter, reflection.KindPromise, reflection.KindTypeParameter,
 		reflection.KindEnumMember, reflection.KindRest, reflection.KindMethodSignature, reflection.KindInfer,
 		reflection.KindCallSignature, reflection.KindRef:

@@ -56,8 +56,7 @@ func (PrepareForJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContex
 		return RTCode{Type: CodeS}
 
 	case reflection.KindNever:
-		// Unsupported leaf — the walker latches, the renderer emits alwaysThrow keyed by json-prepare-never-root.
-		return RTCode{Type: CodeNS}
+		return neverItem(ctx)
 
 	case reflection.KindBigInt:
 		// Reassign so the mutated value is what gets returned.

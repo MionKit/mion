@@ -53,8 +53,7 @@ func (RestoreFromJsonEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitConte
 		return RTCode{Type: CodeS}
 
 	case reflection.KindNever:
-		// A never type cannot be decoded from JSON.
-		return RTCode{Type: CodeNS}
+		return neverItem(ctx)
 
 	case reflection.KindUndefined, reflection.KindVoid:
 		// JSON has no undefined, so the parsed input may be null or missing.
