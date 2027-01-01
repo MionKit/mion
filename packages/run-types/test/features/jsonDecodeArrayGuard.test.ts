@@ -91,3 +91,39 @@ describe('JSON decoders never loop over a non-array length', () => {
     expect(validate(value)).toBe(true);
   });
 });
+
+describe('JSON decoders read the keys of an object alone', () => {
+  interface Nested {
+    days: Record<string, Date>;
+  }
+  const roots: ((text: string) => unknown)[] = [
+    createJsonDecoderFn<Record<string, Date>>(undefined, {strategy: 'clone'}),
+    createJsonDecoderFn<Record<string, Date>>(undefined, {strategy: 'mutate'}),
+    createJsonDecoderFn<Record<string, Date>>(undefined, {strategy: 'compact'}),
+  ];
+  const nested: ((text: string) => unknown)[] = [
+    createJsonDecoderFn<Nested>(undefined, {strategy: 'clone'}),
+    createJsonDecoderFn<Nested>(undefined, {strategy: 'mutate'}),
+  ];
+
+  // An `as T` decoder of a native binary may refuse the whole value instead.
+  const refusedOr = (decode: (text: string) => unknown, text: string): unknown => {
+    try {
+      return decode(text);
+    } catch (err) {
+      expect((err as Error).message).toMatch(/^rt-parse-validation-error: expected object at /);
+      return undefined;
+    }
+  };
+
+  it('a text in place of a record is left as it is or refused', () => {
+    for (const decode of roots) expect([undefined, 'ab']).toContainEqual(refusedOr(decode, '"ab"'));
+    for (const decode of nested) expect([undefined, {days: 'ab'}]).toContainEqual(refusedOr(decode, '{"days":"ab"}'));
+  });
+
+  it('a record still has its values restored', () => {
+    const day = '2024-01-01T00:00:00.000Z';
+    for (const decode of roots) expect(decode(`{"a":"${day}"}`)).toEqual({a: new Date(day)});
+    for (const decode of nested) expect(decode(`{"days":{"a":"${day}"}}`)).toEqual({days: {a: new Date(day)}});
+  });
+});
