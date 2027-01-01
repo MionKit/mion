@@ -1148,6 +1148,10 @@ func (cache *Cache) projectMembersInto(
 			indexNode.WrittenRule = &reflection.WrittenRule{
 				Key:   cache.typeChecker.TypeToString(indexInfo.KeyType()),
 				Value: cache.typeChecker.TypeToString(indexInfo.ValueType()),
+				At:    i,
+			}
+			for _, other := range indexInfos {
+				indexNode.WrittenRule.Fits = append(indexNode.WrittenRule.Fits, typeid.ValueFits(cache.typeChecker, indexInfo.ValueType(), other.ValueType()))
 			}
 		}
 		structural := fmt.Sprintf("_idx_%s_%d", node.ID, i)

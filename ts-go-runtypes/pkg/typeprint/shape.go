@@ -126,10 +126,15 @@ func (shape *Shape) WidenCheckedKeys() {
 }
 
 // MergeRepeatedKeys prints each key once, as TypeScript refuses a repeat: `string & Brand` prints `string` too.
+// It also refuses a narrower key with a wider value in one object, which only joined records have.
 func (shape *Shape) MergeRepeatedKeys() {
 	seen := map[reflection.ReflectionKind]bool{}
 	for _, index := range shape.Indexes {
-		shape.WidenIndexes = shape.WidenIndexes || seen[index.Key.Kind]
+		isWider := slices.ContainsFunc(shape.Indexes, func(other IndexSignature) bool {
+			rule, wide := index.Node.WrittenRule, other.Node.WrittenRule
+			return other.Key.Kind == reflection.KindString && rule != nil && wide != nil && !rule.Fits[wide.At]
+		})
+		shape.WidenIndexes = shape.WidenIndexes || seen[index.Key.Kind] || isWider
 		seen[index.Key.Kind] = true
 	}
 }

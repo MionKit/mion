@@ -1,8 +1,10 @@
 package typefunctions
 
 import (
+	"cmp"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"slices"
 	"strconv"
@@ -193,39 +195,56 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *coden
 	return codenode.Group(base, "&&", keyFormatCheck(index, ctx, key))
 }
 
-// orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.
-// No key reaches a second catch-all, and a format just before a catch-all of its value refuses none: both are dropped.
+// sortIndexSignatures puts first, for any key, the rule with the value it asks for: narrowest key first, but a narrower
+// value before a wider one. Ties go by key id, so the written order changes nothing.
+func sortIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	if len(sigs) <= 1 {
+		return sigs
+	}
+	ordered := slices.Clone(sigs)
+	slices.SortStableFunc(ordered, func(a, b *reflection.RunType) int {
+		tier := indexSignatureTier(a, ctx)
+		if order := cmp.Compare(tier, indexSignatureTier(b, ctx)); order != 0 || tier == tierPatternProp {
+			return order
+		}
+		return cmp.Compare(a.Index.ID, b.Index.ID)
+	})
+	ordered, _ = schemadoc.OrderKeyRules(ordered, ctx.ResolveRef)
+	return ordered
+}
+
+// orderIndexSignatures is sortIndexSignatures without the rules no key reaches, so Record<string | number, T> stays flat.
 func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if len(sigs) <= 1 {
 		return sigs
 	}
-	catchAllValue := ""
-	if first := slices.IndexFunc(sigs, func(sig *reflection.RunType) bool { return indexSignatureTier(sig, ctx) == tierCatchAll }); first >= 0 {
-		catchAllValue = indexSigValueID(sigs[first], ctx)
+	ordered := sortIndexSignatures(sigs, ctx)
+	catchAll := slices.IndexFunc(ordered, func(sig *reflection.RunType) bool { return indexSignatureTier(sig, ctx) == tierCatchAll })
+	if catchAll >= 0 {
+		ordered = ordered[:catchAll+1]
 	}
-	var buckets [tierCount][]*reflection.RunType
-	var seenNum map[string]bool
-	for _, sig := range sigs {
-		tier := indexSignatureTier(sig, ctx)
+	numberValues := map[string]bool{}
+	if catchAll >= 0 {
+		numberValues[indexSigValueID(ordered[catchAll], ctx)] = true
+	}
+	ordered = slices.DeleteFunc(ordered, func(sig *reflection.RunType) bool {
 		valueID := indexSigValueID(sig, ctx)
-		if tier == tierNumber && valueID != "" {
-			if valueID == catchAllValue || seenNum[valueID] {
-				continue
-			}
-			if seenNum == nil {
-				seenNum = map[string]bool{}
-			}
-			seenNum[valueID] = true
+		if indexSignatureTier(sig, ctx) != tierNumber || valueID == "" {
+			return false
 		}
-		if tier == tierCatchAll && len(buckets[tier]) > 0 {
-			continue
-		}
-		buckets[tier] = append(buckets[tier], sig)
+		repeated := numberValues[valueID]
+		numberValues[valueID] = true
+		return repeated
+	})
+	if catchAll < 0 {
+		return ordered
 	}
-	if catchAllValue != "" && len(buckets[tierNumber]) == 0 {
-		buckets[tierFormat] = withoutIdleTail(buckets[tierFormat], func(sig *reflection.RunType) bool { return indexSigValueID(sig, ctx) == catchAllValue })
-	}
-	return slices.Concat(buckets[:]...)
+	// A format just before a catch-all of its value refuses no key.
+	last := len(ordered) - 1
+	narrower := withoutIdleTail(ordered[:last:last], func(sig *reflection.RunType) bool {
+		return indexSignatureTier(sig, ctx) == tierFormat && indexSigValueID(sig, ctx) == indexSigValueID(ordered[last], ctx)
+	})
+	return append(narrower, ordered[last])
 }
 
 // indexLoopArm's guard is nil for a catch-all.

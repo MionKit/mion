@@ -6,6 +6,7 @@ package schemadoc
 // is a bug, except the ones the guide lists. `$defs` holds each cycle not on the root and each large type that repeats.
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"regexp"
@@ -662,7 +663,7 @@ func (r *docRenderer) objectText(node *reflection.RunType) string {
 				return r.unreadType()
 			}
 			if reflection.NonDataOf(indexKey, r.resolve) != reflection.NonDataSymbol && (reflection.NonDataOf(indexValue, r.resolve) == reflection.NonDataNever || r.isData(indexValue)) {
-				indexes = append(indexes, indexPair{key: indexKey, value: indexValue})
+				indexes = append(indexes, indexPair{key: indexKey, value: indexValue, member: member})
 			}
 			continue
 		}
@@ -823,7 +824,9 @@ func isAnnotationOnly(node *reflection.RunType) bool {
 	return node.Kind == reflection.KindSymbol || node.Kind == reflection.KindPromise || node.Kind == reflection.KindFunction
 }
 
-type indexPair struct{ key, value *reflection.RunType }
+type indexPair struct {
+	key, value, member *reflection.RunType
+}
 
 type keyRules struct {
 	// declared are the printed properties.
@@ -878,8 +881,11 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	var catchAll *reflection.RunType
 	// A key that fits no format is refused by name, so its value is never asked for.
 	var formatted []indexPair
+	read := r.readIndexes(indexes)
 	for _, index := range indexes {
 		switch {
+		case !slices.Contains(read, index):
+			continue
 		case index.key.Kind != reflection.KindString:
 			if hasKeyFormat(index.key) {
 				r.leaveOut("the format of its %s keys", KindLabel(index.key.Kind))
@@ -916,7 +922,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	// A key `patternProperties` matches is not an index key, as in the validator.
 	exempt := ""
 	for _, check := range node.PatternProps {
-		if len(formatted) == len(indexes) {
+		if len(formatted) == len(read) {
 			break
 		}
 		if groupedSource.MatchString(check.Source) {
@@ -933,6 +939,9 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	pairs := make([]string, 0, len(indexes))
 	for _, index := range indexes {
 		pairs = append(pairs, fmt.Sprintf("{key:%s,value:%s}", r.indexKey(index.key), r.expr(index.value)))
+		if !slices.Contains(read, index) {
+			continue
+		}
 		if index.key.Kind == reflection.KindString {
 			if catchAll == nil {
 				rules.allowed = append(rules.allowed, r.expr(index.key))
@@ -943,6 +952,12 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 			continue
 		}
 		source := r.keyPatternSource(index.key)
+		for _, earlier := range read[:slices.Index(read, index)] {
+			// Each pattern a key matches is asked, and JSON written for the earlier value does not fit this one.
+			if earlier.key.Kind != reflection.KindString && !r.sameWire(earlier.value, index.value) && KeysOverlap(earlier.key, index.key) {
+				source = fmt.Sprintf(`(?![\s\S]*(?:%s))`, r.keyPatternSource(earlier.key)) + source
+			}
+		}
 		source = exempt + exemptNames(ownNames, source) + source
 		if !slices.ContainsFunc(rules.patterns, func(pattern keyPattern) bool { return pattern.source == source }) {
 			own := r.expr(index.value)
@@ -971,6 +986,36 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	}
 	rules.tsIndexes = fmt.Sprintf("tsIndexes:[%s]", strings.Join(pairs, ","))
 	return rules
+}
+
+// readIndexes gives the signatures in the order the functions ask them, without those a narrower string one hides.
+func (r *docRenderer) readIndexes(indexes []indexPair) []indexPair {
+	rank := func(index indexPair) int {
+		switch {
+		case index.key.Kind == reflection.KindTemplateLiteral:
+			return 0
+		case hasKeyFormat(index.key):
+			return 1
+		case index.key.Kind == reflection.KindNumber:
+			return 2
+		}
+		return 3
+	}
+	byRank := slices.Clone(indexes)
+	slices.SortStableFunc(byRank, func(a, b indexPair) int { return cmp.Compare(rank(a), rank(b)) })
+	members := make([]*reflection.RunType, 0, len(byRank))
+	for _, index := range byRank {
+		members = append(members, index.member)
+	}
+	ordered, _ := OrderKeyRules(members, r.resolve)
+	read := make([]indexPair, 0, len(ordered))
+	for _, member := range ordered {
+		read = append(read, byRank[slices.Index(members, member)])
+		if rank(read[len(read)-1]) == 3 {
+			break
+		}
+	}
+	return read
 }
 
 func anyOfTexts(texts []string) string {

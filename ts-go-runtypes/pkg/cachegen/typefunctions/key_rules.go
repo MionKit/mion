@@ -8,13 +8,14 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
 
-// KeyRuleConflict is two key rules of one object that mion reads by one key check, whose values differ.
+// KeyRuleConflict is two key rules of one object whose values differ, with no way to tell which one a key asks for.
 type KeyRuleConflict struct {
 	First, Second *reflection.WrittenRule
-	// ReadAs says what both keys accept, for the message.
-	ReadAs string
+	// Why ends the message's `Keys a and b …`.
+	Why string
 }
 
 // ConflictingKeyRules sorts by written key, so the order of the rules does not matter.
@@ -26,6 +27,7 @@ func ConflictingKeyRules(object *reflection.RunType, resolve RefResolver) *KeyRu
 		check   string
 		valueID string
 	}
+	var members []*reflection.RunType
 	var rules []keyRule
 	for _, ref := range object.Children {
 		member := resolve(ref)
@@ -33,6 +35,7 @@ func ConflictingKeyRules(object *reflection.RunType, resolve RefResolver) *KeyRu
 			continue
 		}
 		if index, value := resolve(member.Index), resolve(member.Child); index != nil && value != nil {
+			members = append(members, member)
 			rules = append(rules, keyRule{member.WrittenRule, index, keyCheckName(index), value.ID})
 		}
 	}
@@ -41,10 +44,17 @@ func ConflictingKeyRules(object *reflection.RunType, resolve RefResolver) *KeyRu
 	})
 	for i, rule := range rules {
 		for _, other := range rules[i+1:] {
-			if rule.check == other.check && rule.valueID != other.valueID {
-				return &KeyRuleConflict{rule.written, other.written, keyReadAs(rule.index)}
+			switch {
+			case rule.valueID == other.valueID:
+			case rule.check == other.check:
+				return &KeyRuleConflict{rule.written, other.written, "are both read as " + keyReadAs(rule.index)}
+			case !rule.written.Fits[other.written.At] && !other.written.Fits[rule.written.At] && schemadoc.KeysOverlap(rule.index, other.index):
+				return &KeyRuleConflict{rule.written, other.written, "can both fit one key"}
 			}
 		}
+	}
+	if _, circle := schemadoc.OrderKeyRules(members, resolve); circle != nil {
+		return &KeyRuleConflict{circle[0].WrittenRule, circle[1].WrittenRule, "can both fit one key"}
 	}
 	return nil
 }

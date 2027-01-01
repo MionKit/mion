@@ -603,7 +603,7 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     record_mixed: '377f2e05',
     record_mixed_types: '0d7c1598',
     record_mixed_numbers: '71ee6eb4',
-    record_two: '88b1c2bc',
+    record_two: '40f0620c',
     record_template: '991bce4e',
     record_closed: 'daf057ac',
     record_deep: 'a5b984b1',

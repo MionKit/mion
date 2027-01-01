@@ -66,8 +66,8 @@ const CodeEnumValueUnknown = "data-enum-value-unknown"
 // Args: [the value after the member that holds it, which infinity, what to do].
 const CodeJsonInfiniteValue = "json-infinite-value"
 
-// CodeKeyRulesConflict: two key rules of one object that mion reads alike have different values.
-// Args: [member prefix, first key, second key, what both are read as, first value, second value].
+// CodeKeyRulesConflict: two key rules of one object that one key can fit have different values.
+// Args: [member prefix, first key, second key, why mion cannot choose, first value, second value].
 const CodeKeyRulesConflict = "data-key-rules-conflict"
 
 // CodeCompositeMissingPrimitive: a JSON composite entry's soft-dep primitive has no rendered entry
@@ -837,9 +837,9 @@ export const shirtToJson = createJsonEncoderFn<Shirt>();`,
 	})
 
 	Register(Definition{Code: CodeKeyRulesConflict, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Two key rules mion cannot tell apart",
-		Headline: "{member}Keys `{first}` and `{second}` are both read as {readAs}, but their values differ: `{firstValue}` and `{secondValue}`. mion cannot tell which one a key asks for. Give both the same value, or write a template or a format as the key.",
-		Summary:  "An object can have several key rules, one for `id-…` keys and one for the rest, and each key follows the narrowest rule it fits. That needs rules mion can tell apart. A case type (`Uppercase<string>`) and a brand (`string & {readonly __brand: 'Code'}`) check nothing of a key, so beside a `string` key both are read as any text and only one of the two values could be used. The build stops when the values differ. The same holds for two numbers, two templates or two formats with one and the same check. Two rules with the same value are fine, and so is a number, a template or a format beside a text key. Such an object inside a method or under a symbol key is not reported, because no function reads it.",
-		Fix:      "type Prices = {[key: `id-${string}`]: number; [key: string]: number | string}; // a template is checked\ntype Codes = {[key: Uppercase<string>]: number; [key: string]: number}; // one value for both",
+		Headline: "{member}Keys `{first}` and `{second}` {why}, but their values differ: `{firstValue}` and `{secondValue}`. mion cannot tell which one such a key asks for. Write one rule whose value fits both, or two properties.",
+		Summary:  "An object can have several key rules, one for `id-…` keys and one for the rest. A key that fits two rules must hold a value both take, as TypeScript asks. So mion asks the narrower value: beside `{[key: `id-${string}`]: number | string}`, a rule of `number` for the keys that end in `-1` is the one `id-1` follows. When neither value is the narrower one (`Date` and `string`), no value fits both and the build stops. The same holds for two keys mion checks in one and the same way, whatever their values: a case type (`Uppercase<string>`) and a brand (`string & {readonly __brand: 'Code'}`) check nothing of a key, so beside a `string` key both are read as any text. Rules no key can share are fine, like `a-…` beside `b-…`, a number beside `id-…`, or an email beside a uuid. Of two other formats, or a template beside a format, mion cannot tell, so it takes them as shared. Two rules with the same value are always fine. Such an object inside a method or under a symbol key is not reported, because no function reads it. With the error turned into a warning, a shared key follows one rule only: templates first, then formats, numbers and any text.",
+		Fix:      "type Prices = {[key: `id-${string}`]: number; [key: string]: number | string}; // number fits both\ntype Codes = {[key: Uppercase<string>]: number; [key: string]: number}; // one value for both",
 		Example: `import {createValidateFn} from '@mionjs/run-types';
 type Prices = {[key: Uppercase<string>]: number; [key: string]: number | string};
 export const isPrices = createValidateFn<Prices>();`,
