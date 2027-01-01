@@ -122,7 +122,7 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 	return refused, joined, severalKeyRules, infinite, wrong, wrongTemplates
 }
 
-// valueTemplates reports the wrong templates root has as a value: a record key is never rewritten, and no key has to fit it.
+// valueTemplates skips record keys: they are never rewritten, and a record without any is valid.
 func (recorder *formatProblemRecorder) valueTemplates(root *reflection.RunType, wrong map[string][]string) {
 	withoutKeys := func(ref *reflection.RunType) *reflection.RunType {
 		node := reflection.ResolveRef(ref, recorder.refTable)

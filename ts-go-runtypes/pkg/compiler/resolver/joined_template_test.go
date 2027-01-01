@@ -131,7 +131,6 @@ func templateNode(texts []string, spans []reflection.ReflectionKind, format stri
 		FormatAnnotation: &reflection.FormatAnnotation{Name: format, Params: params}}
 }
 
-// TestFuzz_JoinedTemplateRewrites runs the real rewrite over many texts of random templates.
 func TestFuzz_JoinedTemplateRewrites(t *testing.T) {
 	iterations := 200
 	if raw := os.Getenv("MION_FUZZ_ITER"); raw != "" {

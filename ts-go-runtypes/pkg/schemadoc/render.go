@@ -1472,7 +1472,7 @@ func (r *docRenderer) templateText(node *reflection.RunType) string {
 	return "{type:'string'," + keywords + "}"
 }
 
-// templateKeywords is a template's `pattern` and, when every part can be written, its `tsTemplate`; false for an unread one.
+// templateKeywords leaves out `tsTemplate` when a part cannot be written; false means an unread template.
 func templateKeywords(node *reflection.RunType) (string, bool) {
 	texts, placeholders, ok := TemplateParts(node)
 	if !ok {

@@ -98,7 +98,7 @@ import "encoding/json"
 // v75 reads a date text without an offset as UTC: an older entry reads it in the zone of the machine.
 // v76 refuses any value but `undefined` where a parse reads one, takes `never[]` as an empty list, and hands a wrong value of
 // removeUnknownKeys back as it is: an older entry does none of it.
-// v77 follows both rules of a template or a literal joined to a format in schemas, mocks and rewrites: an older entry follows one.
+// v77: schemas, mocks and rewrites follow a template or literal and its joined format, an older entry only one.
 const FormatVersion = 77
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.

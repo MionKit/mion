@@ -85,9 +85,7 @@ func HalfCharacter(s string) (at int, escape string) {
 	return -1, ""
 }
 
-// CodePointLen counts code points, which is what the emitted length check counts (following JSON Schema, so '💩💩' is 2).
-// Neither Go's len() (bytes) nor JS `String.length` (UTF-16 units) matches it, and either would report an
-// astral sample as out of bounds while it validates fine at run time.
+// CodePointLen counts code points, as the emitted length check (JSON Schema) does: '💩' is 1, in JS `String.length` 2.
 func CodePointLen(s string) int {
 	count := utf8.RuneCountInString(s)
 	// Half a surrogate pair is one character in JavaScript, three broken bytes here.

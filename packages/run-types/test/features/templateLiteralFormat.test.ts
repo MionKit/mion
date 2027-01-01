@@ -162,7 +162,7 @@ describe('the rewrite of a template literal joined to a string format', () => {
 });
 
 describe('a template literal and a string format that cannot both hold', () => {
-  // Each call is a format-invalid-params error, downgraded; an unused downgrade prints comment-downgrade-error-unused.
+  // Each downgrade proves its error: an unused one prints comment-downgrade-error-unused.
   it('is a build error when a rewrite can change the fixed text (static & reflection)', () => {
     // @mion-downgrade-error format-invalid-params
     const cleanStatic = createFormatTransformFn<`ID-${string}` & TF.Lowercase>();
