@@ -27,7 +27,6 @@ func detectWrittenTypeRefGuards(scanChecker *checker.Checker, file string, call 
 	return temporalDiags, nameDiags
 }
 
-// walkWrittenTypeRefs recurses a type-node subtree, classifying every TypeReference into marker-temporal-lib-missing or marker-any-from-unresolved-name.
 func walkWrittenTypeRefs(scanChecker *checker.Checker, file string, node *ast.Node, temporalOut, nameOut *[]diagnostics.Diagnostic) {
 	if node == nil {
 		return

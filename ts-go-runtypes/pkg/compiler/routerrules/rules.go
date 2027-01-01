@@ -153,7 +153,6 @@ func unionArms(tsType *checker.Type) []*checker.Type {
 	return tsType.Types()
 }
 
-// derivesFromError walks the base-class chain looking for the global Error.
 func (scope *fileScope) derivesFromError(arm *checker.Type) bool {
 	return scope.derivesFrom(arm, func(symbol *ast.Symbol) bool {
 		return symbol.Name == errorBaseName && typeid.IsGlobalBuiltIn(scope.typeChecker, symbol, ast.SymbolFlagsType)

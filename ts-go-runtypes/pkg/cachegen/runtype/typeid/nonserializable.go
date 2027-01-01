@@ -40,8 +40,7 @@ func BinaryRootBaseOf(typeChecker *checker.Checker, tsType *checker.Type) (strin
 	return binaryRootBase(typeChecker, tsType, 0, map[*checker.Type]struct{}{})
 }
 
-// binaryRootBase walks tsType's heritage looking for a raw buffer global. `seen` guards the interface
-// graph, which (unlike single-inheritance classes) can reach the same type by more than one path.
+// binaryRootBase needs `seen`: an interface graph, unlike a class chain, can reach one type by several paths.
 func binaryRootBase(
 	typeChecker *checker.Checker,
 	tsType *checker.Type,
