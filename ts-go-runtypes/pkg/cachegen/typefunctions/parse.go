@@ -242,6 +242,34 @@ func throwUnlessType(ctx *EmitContext, typeName string, v *codenode.Accessor) *c
 	return codenode.Code("if(typeof ", v, "!=='"+typeName+"')", throwInvalidAt(ctx, typeName, v))
 }
 
+// throwUnlessUndefined throws for any value but `undefined` and the other form of it, which adds `&&` tests.
+func throwUnlessUndefined(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor, otherForm *codenode.Node) *codenode.Node {
+	expected := "undefined"
+	if rt.Kind == reflection.KindVoid {
+		expected = "void"
+	}
+	return codenode.Code("if(", v, "!==undefined", otherForm, ")", throwInvalidAt(ctx, expected, v))
+}
+
+// wireUndefined is what the encoder writes for `undefined`: nothing in a keyed object, `[null]` at the root, else `null`.
+func wireUndefined(ctx *EmitContext, v *codenode.Accessor, strategy parseStrategy) *codenode.Node {
+	parent := ctx.parentFrame()
+	switch {
+	case parent == nil:
+		// The typed wire of the root is `null`, which leaves nothing to read past the first test.
+		list := v.As(ctx.walker.ts().only(typeUnknownList), codenode.ThroughUnknown|codenode.InParens)
+		return codenode.Code("&&", v, "!==null&&!(", isArray(v), "&&", list, ".length===1&&", list.At(0), "===null)")
+	case holdsKeyedUndefined(parent, ctx, strategy):
+		return nil
+	}
+	return codenode.Code("&&", v, "!==null")
+}
+
+func holdsKeyedUndefined(parent *reflection.RunType, ctx *EmitContext, strategy parseStrategy) bool {
+	isObject := parent.Kind == reflection.KindObjectLiteral || parent.Kind == reflection.KindClass && parent.SubKind == reflection.SubKindNone
+	return isObject && (strategy != parseStrategyCompact || wireCompactKeyed(parent, ctx))
+}
+
 // throwUnlessKind is throwUnlessType, nil when v's kind is known; never for a constructor's argument.
 func throwUnlessKind(ctx *EmitContext, typeName string, kind jsonKinds, v *codenode.Accessor) *codenode.Node {
 	if ctx.isProven(v, kind) {
@@ -277,7 +305,7 @@ func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext
 		return statements("if(", v, "!==null)", throwInvalidAt(ctx, "null", v))
 
 	case reflection.KindUndefined, reflection.KindVoid:
-		return statements(v, "=undefined;")
+		return statements(throwUnlessUndefined(rt, ctx, v, wireUndefined(ctx, v, emitter.strategy)), v, "=undefined;")
 
 	case reflection.KindNumber:
 		return emitNumberParse(ctx, v)

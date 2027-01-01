@@ -1078,8 +1078,8 @@ func TestTypedWire_UnionUndefinedArmWritesNull(t *testing.T) {
 	}
 }
 
-// The undefined arm of a tagged union restores as undefined, so it binds no payload left unread.
-func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
+// The undefined arm of a tagged union restores as undefined without its payload; parse checks that it is `null`.
+func TestTypedWire_UnionUndefinedArmReadsItsPayloadInParseOnly(t *testing.T) {
 	refs := map[string]*reflection.RunType{
 		"und": {ID: "und", Kind: reflection.KindUndefined},
 		"nul": {ID: "nul", Kind: reflection.KindNull},
@@ -1092,7 +1092,7 @@ func TestTypedWire_UnionUndefinedArmBindsNoPayload(t *testing.T) {
 		want    string
 	}{
 		{"rjs", RestoreFromJsonCloneEmitter{}, "if(idx0===0){if(v.length!==2)throw utl.invalid('union','$',utl.kindOf(v));return undefined}"},
-		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if(idx0===0){if(v.length!==2)throw utl.invalid('union','$',utl.kindOf(v));ur0=undefined;break ul0}"},
+		{"prs", ParseEmitter{strategy: parseStrategyClone}, "if(idx0===0){if(v.length!==2)throw utl.invalid('union','$',utl.kindOf(v));const el0=v[1];if(el0!==undefined&&el0!==null)throw utl.invalid('undefined','$[1]',utl.kindOf(el0));ur0=undefined;break ul0}"},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
 			walker := newTypedWireTestWalker(refs["u"], tc.tag, tc.emitter, refs)

@@ -375,21 +375,20 @@ func wireShapeFunc(w *typeprint.Walk, emit *EmitContext) typeprint.ShapeFunc {
 }
 
 // isNonWireMember is a DataOnly<T> drop plus the index signatures the encoder skips; others it writes or throws on.
+// TypeScript reads `constructor` on every object, so an encoder that never writes it cannot return a type that has it.
 func isNonWireMember(w *typeprint.Walk, emit *EmitContext, member *reflection.RunType) bool {
 	if member.Kind == reflection.KindIndexSignature {
-		return typeprint.IsNonDataMember(w, member) || wireIndexSkipped(member, emit) || valueAbsent(member, emit)
+		return typeprint.IsNonDataMember(w, member) || wireIndexSkipped(member, emit)
 	}
-	return typeprint.IsNonDataMember(w, member) || valueAbsent(member, emit)
-}
-
-// valueAbsent: a member only holding `undefined` has no key on a keyed wire.
-func valueAbsent(member *reflection.RunType, emit *EmitContext) bool {
-	value := emit.walker.resolveRef(member.Child)
-	return value != nil && wireShapeOf(value, emit) == wireAbsent
+	return typeprint.IsNonDataMember(w, member) || isInheritedPropertyName(member.Name) && holdsUndefined(member.Child, emit)
 }
 
 // wirePropertyText: a required key that can hold `undefined` is optional on the wire, as JSON drops it.
 func wirePropertyText(w *typeprint.Walk, emit *EmitContext, n *reflection.RunType) (string, error) {
+	if holdsUndefined(n.Child, emit) {
+		key, err := typeprint.MemberKey(n)
+		return key + "?: undefined", err
+	}
 	if n.Optional || !keyMayBeMissing(n.Child, emit) {
 		return typeprint.DataPropertyText(w, n, false)
 	}

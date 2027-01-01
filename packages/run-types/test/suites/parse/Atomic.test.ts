@@ -82,35 +82,35 @@ describe('parse phase 1: atomic primitives (paired static and reflection)', () =
   it('undefined (static)', () => {
     const parse = createParseFn<undefined>();
     const oracle = createReferenceParse<undefined>(createRestoreFromJsonFn<undefined>(), createValidateFn<undefined>());
-    for (const input of [undefined, null, 0, '', false, {}, []]) {
-      assertParseMatchesOracle(parse, oracle, input);
-    }
+    for (const input of [undefined, null, [null]]) assertParseMatchesOracle(parse, oracle, input);
+    // The decoder reads anything as `undefined`; parse refuses what the encoder never writes.
+    for (const input of [0, '', false, {}, [], [1], [null, null]]) expectValidationError(parse, input, 'undefined');
   });
 
   it('undefined (reflection)', () => {
     const sample: undefined = undefined;
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<undefined>(createRestoreFromJsonFn(sample), createValidateFn(sample));
-    for (const input of [undefined, null, 1, 'nope', true]) {
-      assertParseMatchesOracle(parse, oracle, input);
-    }
+    for (const input of [undefined, null, [null]]) assertParseMatchesOracle(parse, oracle, input);
+    // The decoder reads anything as `undefined`; parse refuses what the encoder never writes.
+    for (const input of [1, 'nope', true]) expectValidationError(parse, input, 'undefined');
   });
 
   it('void (static)', () => {
     const parse = createParseFn<void>();
     const oracle = createReferenceParse<void>(createRestoreFromJsonFn<void>(), createValidateFn<void>());
-    for (const input of [undefined, null, 0, '', false, {}]) {
-      assertParseMatchesOracle(parse, oracle, input);
-    }
+    for (const input of [undefined, null, [null]]) assertParseMatchesOracle(parse, oracle, input);
+    // The decoder reads anything as `undefined`; parse refuses what the encoder never writes.
+    for (const input of [0, '', false, {}]) expectValidationError(parse, input, 'void');
   });
 
   it('void (reflection)', () => {
     const sample: void = undefined;
     const parse = createParseFn(sample);
     const oracle = createReferenceParse<void>(createRestoreFromJsonFn(sample), createValidateFn(sample));
-    for (const input of [undefined, null, 42, 'x']) {
-      assertParseMatchesOracle(parse, oracle, input);
-    }
+    for (const input of [undefined, null, [null]]) assertParseMatchesOracle(parse, oracle, input);
+    // The decoder reads anything as `undefined`; parse refuses what the encoder never writes.
+    for (const input of [42, 'x']) expectValidationError(parse, input, 'void');
   });
 });
 

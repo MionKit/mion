@@ -1,4 +1,4 @@
-// Fuzzes parse (clone/mutate/compact) and jsonParse against restoreFromJson + validate.
+// Fuzzes parse (clone/mutate/compact) and jsonParse against restoreFromJson + validate + the `undefined` rule.
 
 import {describe, expect, it} from 'vitest';
 import {isDeepStrictEqual} from 'node:util';
@@ -24,6 +24,7 @@ import {isValidTypeScript} from '../type/tsValidate.ts';
 import {openClient, hasBinary} from '../type/typeFuzzHarness.ts';
 import {classifyByTag} from './roundtripHarness.ts';
 import {snapshot} from './roundtripOracle.ts';
+import {plantAtUndefined, undefinedWireHolds} from './undefinedWire.ts';
 
 interface ParseViolation {
   strategy: 'clone' | 'mutate' | 'compact' | 'jsonParse';
@@ -38,7 +39,10 @@ function checkParseMatchesReference(
   restoreFn: (v: unknown) => unknown,
   validateFn: (v: unknown) => boolean,
   input: unknown,
-  allowMutation: boolean
+  allowMutation: boolean,
+  encodeFn: (v: unknown) => string | undefined,
+  /** The valid value `input` is planted from: a restore may leave out a declared key it reads as `undefined`. **/
+  sample?: {value: unknown}
 ): string | null {
   const inputCopy = deepCloneForRoundTrip(input);
   const actual = runParse(parseFn, inputCopy);
@@ -48,6 +52,10 @@ function checkParseMatchesReference(
   const expected = runParse((raw) => {
     const restored = restoreFn(deepCloneForRoundTrip(raw));
     if (!validateFn(restored)) throw new Error(PARSE_VALIDATION_ERROR_PREFIX);
+    const json = encodeFn(deepCloneForRoundTrip(restored));
+    const encoded = json === undefined ? undefined : JSON.parse(json);
+    const read = sample ? [restored, sample.value] : [restored];
+    if (!read.every((value) => undefinedWireHolds(raw, encoded, value))) throw new Error(PARSE_VALIDATION_ERROR_PREFIX);
     return restored;
   }, input);
 
@@ -96,9 +104,10 @@ describe('fuzz / parse oracle negative controls', () => {
   it('detects value mismatch, missing validation error, wrong decode throw, and input mutation', () => {
     const idRestore = (v: unknown) => v;
     const isNum = (v: unknown) => typeof v === 'number';
-    expect(checkParseMatchesReference((v) => v, idRestore, isNum, 5, false)).toBeNull();
-    expect(checkParseMatchesReference((v) => (v as number) + 1, idRestore, isNum, 5, false)).toMatch(/value mismatch/);
-    expect(checkParseMatchesReference((v) => v, idRestore, isNum, 'bad', false)).toMatch(/outcome mismatch/);
+    const toJson = (v: unknown) => JSON.stringify(v);
+    expect(checkParseMatchesReference((v) => v, idRestore, isNum, 5, false, toJson)).toBeNull();
+    expect(checkParseMatchesReference((v) => (v as number) + 1, idRestore, isNum, 5, false, toJson)).toMatch(/value mismatch/);
+    expect(checkParseMatchesReference((v) => v, idRestore, isNum, 'bad', false, toJson)).toMatch(/outcome mismatch/);
     expect(
       checkParseMatchesReference(
         (v) => {
@@ -108,7 +117,8 @@ describe('fuzz / parse oracle negative controls', () => {
         idRestore,
         () => true,
         {a: 1},
-        false
+        false,
+        toJson
       )
     ).toMatch(/mutated input/);
   });
@@ -200,12 +210,16 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
 
               const validInputs: unknown[] = [];
               const compactValidInputs: unknown[] = [];
+              const planted = new Map<unknown, {value: unknown}>();
               if (valueOracleSafe(gen)) {
                 try {
-                  const sample = withSeededRandom(iterSeed ^ 0x55aa, () => genValidValue(gen));
+                  const sample = withSeededRandom(iterSeed ^ 0x55aa, () => genValidValue(gen)).value;
                   if (sample !== undefined) {
                     const wireStr = encodeClone(deepCloneForRoundTrip(sample));
-                    if (wireStr !== undefined) validInputs.push(JSON.parse(wireStr));
+                    if (wireStr !== undefined) {
+                      validInputs.push(JSON.parse(wireStr));
+                      for (const wrong of plantAtUndefined(JSON.parse(wireStr), sample)) planted.set(wrong, {value: sample});
+                    }
                     if (encodeCompact) {
                       const compactStr = encodeCompact(deepCloneForRoundTrip(sample));
                       if (compactStr !== undefined) compactValidInputs.push(JSON.parse(compactStr));
@@ -218,25 +232,33 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
 
               const before = violations.length;
               for (const raw of validInputs) {
-                const msg = checkParseMatchesReference(parseClone, restoreClone, validate, raw, false);
+                const msg = checkParseMatchesReference(parseClone, restoreClone, validate, raw, false, encodeClone);
                 if (msg) violations.push({strategy: 'clone', target: title, seed: iterSeed, message: msg, input: snapshot(raw)});
                 if (parseMutate && restoreMutate) {
-                  const mutMsg = checkParseMatchesReference(parseMutate, restoreMutate, validate, raw, true);
+                  const mutMsg = checkParseMatchesReference(parseMutate, restoreMutate, validate, raw, true, encodeClone);
                   if (mutMsg)
                     violations.push({strategy: 'mutate', target: title, seed: iterSeed, message: mutMsg, input: snapshot(raw)});
                 }
               }
-              if (parseCompact && restoreCompact) {
+              if (parseCompact && restoreCompact && encodeCompact) {
                 for (const raw of compactValidInputs) {
-                  const cmpMsg = checkParseMatchesReference(parseCompact, restoreCompact, validate, raw, false);
+                  const cmpMsg = checkParseMatchesReference(parseCompact, restoreCompact, validate, raw, false, encodeCompact);
                   if (cmpMsg)
                     violations.push({strategy: 'compact', target: title, seed: iterSeed, message: cmpMsg, input: snapshot(raw)});
                 }
               }
 
               // Fail-fast validation before a later property's decode throw is expected.
-              for (const raw of [...validInputs, ...HOSTILE_INPUTS]) {
-                const msg = checkParseMatchesReference(parseClone, restoreClone, validate, raw, false);
+              for (const raw of [...validInputs, ...planted.keys(), ...HOSTILE_INPUTS]) {
+                const msg = checkParseMatchesReference(
+                  parseClone,
+                  restoreClone,
+                  validate,
+                  raw,
+                  false,
+                  encodeClone,
+                  planted.get(raw)
+                );
                 if (msg && !msg.startsWith('outcome mismatch: parse=validation, ref=throw(')) {
                   violations.push({strategy: 'clone', target: title, seed: iterSeed, message: msg, input: snapshot(raw)});
                 }

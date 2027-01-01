@@ -143,7 +143,8 @@ func TestAccessorWalks_SpellTheirReads(t *testing.T) {
 		{familyKey: "parseClone", id: "hasEither", typed: true, wants: []string{
 			"const ctxFn0=function(x0:any):any{let cn0=0;for(let ci0=0;ci0<x0.length;ci0++){if(x0[ci0]===1)cn0++}",
 			"ctxFn0(el0)"}},
-		{familyKey: "parseClone", id: "undefs", typed: true, wants: []string{"i0++){a0[i0]=undefined}"}, never: "el0"},
+		{familyKey: "parseClone", id: "undefs", typed: true, wants: []string{
+			"if(el0!==undefined&&el0!==null)throw utl.invalid('undefined','$['+i0+']',utl.kindOf(el0));a0[i0]=undefined}"}},
 		{familyKey: "parseClone", id: "dates", typed: true, wants: []string{
 			"const el0=v[i0] as W_date;if(typeof el0!=='string')throw utl.invalid('string','$['+i0+']',utl.kindOf(el0));"}},
 		{familyKey: "parseClone", id: "optRest", typed: true, wants: []string{

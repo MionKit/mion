@@ -601,7 +601,7 @@ func typedWireParseVisitor(rt *reflection.RunType, ctx *EmitContext, v *codenode
 		return checkedRead(codenode.Code("if(", v, "!==null)", throwInvalidAt(ctx, "null", v)), identityExpr(v))
 
 	case reflection.KindUndefined, reflection.KindVoid:
-		return wireRead{value: textExpr("undefined")}, true
+		return checkedRead(throwUnlessUndefined(rt, ctx, v, wireUndefined(ctx, v, ctx.typedParseStrategy())), textExpr("undefined"))
 
 	case reflection.KindNumber:
 		bind, named := nameFormatted(rt, ctx, v)
@@ -1039,6 +1039,12 @@ func emitTypedWireObjectParse(rt *reflection.RunType, ctx *EmitContext, v *coden
 	var reqEntries []RTCode
 	for _, slot := range slots {
 		if absentFromKeyedWire(slot, ctx) {
+			accessor := v.Member(slot.name, slot.isSafeName)
+			check := throwUnlessUndefined(ctx.ResolveRef(slot.childRef), ctx, accessor, nil)
+			if slot.restoresName {
+				check = codenode.Code("if(", namedPropertyPresenceTest(slot.name, v, accessor), ")", check)
+			}
+			body.node(check)
 			reqEntries = append(reqEntries, slot.absentEntry()...)
 			continue
 		}
