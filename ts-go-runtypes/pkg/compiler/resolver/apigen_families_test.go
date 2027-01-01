@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
@@ -46,15 +47,15 @@ func TestApiGen_ParseModesMatchTheTsTable(t *testing.T) {
 	}
 }
 
-// TestApiGen_MarkerKeysAreParamsOnlyForFormatTransform checks handler-written returns are never rewritten.
-func TestApiGen_MarkerKeysAreParamsOnlyForFormatTransform(t *testing.T) {
+// TestApiGen_ReturnMarkerNamesNoRewrite: a return is never rewritten, so it loads neither parse nor the rewrite.
+func TestApiGen_ReturnMarkerNamesNoRewrite(t *testing.T) {
 	row := parseMode("clone")
 	if keys := row.paramsMarkerKeys(); len(keys) != 6 || keys[2] != "formatTransform" {
 		t.Errorf("params marker keys = %v, want the formatTransform slot at index 2", keys)
 	}
 	for _, key := range row.returnMarkerKeys() {
-		if key == "formatTransform" {
-			t.Errorf("the return marker must not name formatTransform: %v", row.returnMarkerKeys())
+		if key == "formatTransform" || strings.HasPrefix(key, "parse") {
+			t.Errorf("the return marker must name neither: %v", row.returnMarkerKeys())
 		}
 	}
 }
