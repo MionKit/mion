@@ -40,6 +40,9 @@ Two ways, show the owner both with the plan:
 | a. a build error that says to use a plain `Map` | small, clear | such a class can never be sent                  |
 | b. read it as a `Map` whose class is `Prices`   | it works     | larger: own properties, the class to build back |
 
+Found later, 2027-01-01, same family: `class L<K> extends Array<string> {k!: K}` reads `L<number>` as `number[]`, as the first
+type argument is taken for the item type. `class B extends Promise<string> {j = ''}` is read as an object, with no error.
+
 Recommended: **a**, like the other types that hold data mion cannot read. Same question for a class that extends
 `Array`, `Date`, `Promise` or a typed array: run each first, and list what happens today.
 
