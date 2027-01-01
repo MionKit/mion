@@ -347,7 +347,7 @@ function objectHoldsNoData(node: RunType, resolve: Resolve, onStack: Set<RunType
   const {named, indexes, methods} = keptMembers(node, resolve, false);
   let skipped = methods.size;
   for (const member of [...named.values(), ...indexes]) {
-    // A `never` member drops alone and leaves the object data.
+    // A `never` member is not skipped: it says that the object cannot exist.
     if (deref(member.child, resolve)?.kind === RunTypeKind.never) continue;
     if (!holdsNoDataVisitor(member.child, resolve, onStack)) return false;
     skipped++;
