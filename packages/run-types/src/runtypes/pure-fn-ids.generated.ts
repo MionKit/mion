@@ -136,3 +136,4 @@ export const generatorCountriesId = '_rt:xnEdw1XJst';
 export const uniqueArrayItemsId = '_rt:yEiuljnz_g';
 export const mockCharsId = '_rt:z8ZIyoyhCX';
 export const isIdnHostnameId = '_rt:zaCgqTB_lJ';
+export const mockFittedTextId = '_rt:zjPs4stJZy';

@@ -22,6 +22,8 @@ func literalSpan(value any) map[string]any {
 	return map[string]any{"kind": int(reflection.KindLiteral), "literal": value}
 }
 
+func stringSpan() map[string]any { return map[string]any{"kind": int(reflection.KindString)} }
+
 // mockBody is the body of root's entry, its pure function names replaced by the registered ones.
 func mockBody(t *testing.T, nodes []*reflection.RunType, opts RenderOpts) string {
 	t.Helper()

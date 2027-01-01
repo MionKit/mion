@@ -144,6 +144,7 @@ const (
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
 	MockChars               = "_rt:z8ZIyoyhCX"
 	IsIdnHostname           = "_rt:zaCgqTB_lJ"
+	MockFittedText          = "_rt:zjPs4stJZy"
 )
 
 // ids is every constant above, as a set, for Has.
@@ -220,6 +221,7 @@ var ids = map[string]bool{
 	MockEnter:               true,
 	MockEnumIndex:           true,
 	MockEpochMs:             true,
+	MockFittedText:          true,
 	MockFloat:               true,
 	MockGenerated:           true,
 	MockInstance:            true,
@@ -350,6 +352,7 @@ var names = map[string]string{
 	MockEnter:               "mockEnter",
 	MockEnumIndex:           "mockEnumIndex",
 	MockEpochMs:             "mockEpochMs",
+	MockFittedText:          "mockFittedText",
 	MockFloat:               "mockFloat",
 	MockGenerated:           "mockGenerated",
 	MockInstance:            "mockInstance",

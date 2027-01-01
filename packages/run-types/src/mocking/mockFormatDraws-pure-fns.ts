@@ -6,6 +6,7 @@ import {
   mockBigintMultipleId,
   mockBigintRangeId,
   mockCharsId,
+  mockFittedTextId,
   mockFloatId,
   mockIpId,
   mockMultipleId,
@@ -174,6 +175,25 @@ export const mockRedraw = registerPureFnFactory(function (utl: RTUtils) {
     );
   };
 }, mockRedrawId);
+
+/** For a template with a format: each way of drawing can miss every text that fits both, so they take turns. The format first: a mock of yours answers there. **/
+export const mockFittedText = registerPureFnFactory(function (utl: RTUtils) {
+  const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
+  return function _mock_fitted_text(
+    ofFormat: () => string,
+    ofTemplate: () => string,
+    fits: (text: string) => boolean,
+    typeText: string
+  ): string {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const text = ofFormat();
+      if (fits(text)) return text;
+      const other = ofTemplate();
+      if (fits(other)) return other;
+    }
+    throw samplingError('Cannot mock the record key ' + typeText + ': none of 100 texts fits both the template and its format.');
+  };
+}, mockFittedTextId);
 
 /** An authoring mistake, so a plain error: a union does not try its next arm on it. **/
 export const mockNoSample = registerPureFnFactory(function () {

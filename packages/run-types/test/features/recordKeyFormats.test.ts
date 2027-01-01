@@ -33,6 +33,24 @@ type MyLowerKey = TF.String<{maxLength: 3704; transform: {lowercase: true}}>;
 type Filled = TF.FormattedObject<Record<TF.UUIDv4, number>, {minProperties: 4}>;
 type Full = TF.FormattedObject<Record<TF.String<{allowedValues: {val: ['a', 'b']}}>, number>, {minProperties: 3}>;
 
+// Template keys with a format, for the mocks.
+type Fixed = Record<`id-${string}` & TF.String<{length: 8}>, number>;
+type TwoParts = Record<`${string}:${string}` & TF.String<{minLength: 6; maxLength: 9}>, number>;
+type Numbered = Record<`n${number}-${string}` & TF.String<{maxLength: 40}>, number>;
+type Digits = Record<`-${string}` & TF.String<{allowedChars: {val: '-0123456789'; mockSamples: ''}}>, number>;
+type NoDigits = Record<`id-${string}` & TF.String<{disallowedChars: {val: '0123456789'; mockSamples: 'abc'}}>, number>;
+type LowerId = Record<`id-${string}` & TF.Lowercase, number>;
+type Chosen = Record<`id-${string}` & TF.String<{allowedValues: {val: ['id-a', 'id-b', 'other']}}>, number>;
+type Patterned = Record<
+  `id-${string}` & TF.String<{pattern: {source: '^id-[0-9]{3}$'; flags: ''; mockSamples: ['id-123', 'id-456']}}>,
+  number
+>;
+type Staff = Record<`${string}@mion.io` & TF.Email, number>;
+type Dashed = Record<`${string}-${string}` & TF.UUIDv4, number>;
+type NoUuid = Record<`id-${string}` & TF.UUIDv4, number>;
+type NoLower = Record<`ID-${string}` & TF.Lowercase, number>;
+type TooLong = Record<`a-long-prefix-${string}` & TF.String<{maxLength: 4}>, number>;
+
 describe('a wrong key', () => {
   it('fails parse with the format and the key (static and reflect)', () => {
     const value: ByEmail = {};
@@ -87,6 +105,32 @@ describe('a wrong key', () => {
     const transform = createFormatTransformFn<Lower>();
     expect(transform({abc: 'ABC'} as Lower)).toEqual({abc: 'abc'});
     expect(transform({ABC: 'ABC'} as Lower)).toEqual({ABC: 'ABC'});
+  });
+});
+
+describe('two rules for the same keys', () => {
+  // TypeScript joins the two values, so both are asked for.
+  type Joined = Record<string, {a: number}> & {[key: string]: {b: number}};
+
+  it('ask for both values (static and reflect)', () => {
+    const value: Joined = {k: {a: 1, b: 2}};
+    expect(getRunTypeId(value)).toBe(getRunTypeId<Joined>());
+    for (const validate of [createValidateFn<Joined>(), createValidateFn(value)]) {
+      expect(validate({k: {a: 1, b: 2}})).toBe(true);
+      expect(validate({k: {a: 1}})).toBe(false);
+      expect(validate({k: {b: 2}})).toBe(false);
+    }
+  });
+
+  it('with one value work as one', () => {
+    type Days = {[key: Uppercase<string>]: Date; [key: string]: Date};
+    const value = {AB: day, ab: day} as Days;
+    for (const validate of [createValidateFn<Days>(), createValidateFn(value)]) {
+      expect(validate(value)).toBe(true);
+      expect(validate({AB: 1})).toBe(false);
+    }
+    expect(createParseFn<Days>()(JSON.parse(JSON.stringify(value)))).toEqual(value);
+    expect(createJsonParseFn<Days>()(JSON.stringify(value))).toEqual(value);
   });
 });
 
@@ -147,5 +191,37 @@ describe('mocks', () => {
     const filled = createMockDataFn<Filled>();
     for (let i = 0; i < 30; i++) expect(Object.keys(filled({mock: {maxRandomItemsLength: 1}})).length).toBeGreaterThanOrEqual(4);
     expect(() => createMockDataFn<Full>()()).toThrow('Cannot mock');
+  });
+
+  // Each key is a template with a format.
+  it('draw a template key that fits its format too', () => {
+    const rows: [string, (options?: {mock: {seed: number}}) => unknown, (value: unknown) => boolean][] = [
+      ['maxLength', createMockDataFn<ShortId>(), createValidateFn<ShortId>()],
+      ['length', createMockDataFn<Fixed>(), createValidateFn<Fixed>()],
+      ['two free parts', createMockDataFn<TwoParts>(), createValidateFn<TwoParts>()],
+      ['a number part', createMockDataFn<Numbered>(), createValidateFn<Numbered>()],
+      ['allowedChars', createMockDataFn<Digits>(), createValidateFn<Digits>()],
+      ['disallowedChars', createMockDataFn<NoDigits>(), createValidateFn<NoDigits>()],
+      ['lowercase', createMockDataFn<LowerId>(), createValidateFn<LowerId>()],
+      ['allowedValues', createMockDataFn<Chosen>(), createValidateFn<Chosen>()],
+      ['pattern', createMockDataFn<Patterned>(), createValidateFn<Patterned>()],
+      ['email', createMockDataFn<Staff>(), createValidateFn<Staff>()],
+      ['uuid', createMockDataFn<Dashed>(), createValidateFn<Dashed>()],
+    ];
+    for (const [name, mock, isValid] of rows) {
+      let keys = 0;
+      for (let seed = 0; seed < 2000; seed++) {
+        const value = mock({mock: {seed}}) as object;
+        keys += Object.keys(value).length;
+        if (!isValid(value)) expect.fail(`${name}, seed ${seed}: ${JSON.stringify(value)}`);
+      }
+      expect(keys, name).toBeGreaterThan(1000);
+    }
+  });
+
+  it('name the template key when nothing fits both rules', () => {
+    for (const mock of [createMockDataFn<NoUuid>(), createMockDataFn<NoLower>(), createMockDataFn<TooLong>()]) {
+      expect(() => mock({mock: {seed: 1}})).toThrow('Cannot mock the record key `');
+    }
   });
 });

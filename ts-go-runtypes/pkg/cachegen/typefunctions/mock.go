@@ -769,7 +769,7 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 	var text RTCode
 	var used *codenode.Accessor
 	if (hasFormat || index.Kind == reflection.KindTemplateLiteral) && !mockHasNoValue(signature.Child, ctx) {
-		if text = mockIndexText(index, call, hasFormat, ctx); text.Type == CodeNS {
+		if text = mockIndexText(signature, index, call, hasFormat, ctx); text.Type == CodeNS {
 			return false
 		}
 		used = ctx.element("used", nil)
@@ -851,14 +851,18 @@ func mockEarlierKeys(signature *reflection.RunType, signatures []*reflection.Run
 }
 
 // mockIndexText is one drawn key. A format that asks nothing of a template literal counts for nothing.
-func mockIndexText(index *reflection.RunType, call *codenode.Accessor, hasFormat bool, ctx *EmitContext) RTCode {
-	if hasFormat || index.FormatAnnotation == nil {
+func mockIndexText(signature, index *reflection.RunType, call *codenode.Accessor, hasFormat bool, ctx *EmitContext) RTCode {
+	_, isKnown := formats.LookupForRunType(index)
+	if index.Kind != reflection.KindTemplateLiteral || index.FormatAnnotation == nil || hasFormat && !isKnown {
 		return mockChild(index, call, mockNamed{}, ctx)
 	}
 	outer := ctx.accessor
 	ctx.accessor = call
 	defer func() { ctx.accessor = outer }()
-	return mockTemplateLiteral(index, ctx)
+	if !hasFormat {
+		return mockTemplateLiteral(index, ctx)
+	}
+	return mockFittedTemplate(index, func(text *codenode.Accessor) *codenode.Node { return indexSignatureKeyGuard(signature, ctx, text) }, ctx)
 }
 
 // mockCountedKey is the key of a signature that numbers its keys, nil for another kind.
@@ -1061,6 +1065,12 @@ func mockLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
 }
 
 func mockTemplateLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
+	text := mockTemplateText(rt, func() *codenode.Node { return mockStringDraw(ctx) }, ctx)
+	return RTCode{Node: codenode.Cast(text, ctx.valueType(rt), codenode.GroupsChild), Type: CodeE}
+}
+
+// mockTemplateText joins the fixed texts and the drawn placeholders; drawString draws a free one.
+func mockTemplateText(rt *reflection.RunType, drawString func() *codenode.Node, ctx *EmitContext) *codenode.Node {
 	texts, placeholders, ok := schemadoc.TemplateParts(rt)
 	if !ok {
 		texts = []string{""}
@@ -1069,20 +1079,20 @@ func mockTemplateLiteral(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	joined := codenode.List{Separator: "+"}
 	joined.Add(textNode(quoteJS(texts[0])))
 	for i, placeholder := range placeholders {
-		if value := mockPlaceholder(placeholder, ctx); value != nil {
+		if value := mockPlaceholder(placeholder, drawString, ctx); value != nil {
 			joined.Add(value)
 		}
 		if text := texts[i+1]; text != "" {
 			joined.Add(textNode(quoteJS(text)))
 		}
 	}
-	return RTCode{Node: codenode.Cast(joined.Done(), ctx.valueType(rt), codenode.GroupsChild), Type: CodeE}
+	return joined.Done()
 }
 
 // mockPlaceholder is one placeholder's value, nil for a kind that adds no text.
 //
 //mion:every-kind TestMock_PlaceholderKinds
-func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
+func mockPlaceholder(span map[string]any, drawString func() *codenode.Node, ctx *EmitContext) *codenode.Node {
 	kind, _ := schemadoc.SpanKind(span["kind"])
 	switch kind {
 	case reflection.KindLiteral:
@@ -1100,7 +1110,7 @@ func mockPlaceholder(span map[string]any, ctx *EmitContext) *codenode.Node {
 	case reflection.KindBigInt:
 		return codenode.Atom(ctx.UsePureFn(purefnids.MockBigintOf), "(", ctx.Accessor(), ")")
 	case reflection.KindString, reflection.KindAny, reflection.KindUnknown:
-		return mockStringDraw(ctx)
+		return drawString()
 	case reflection.KindNever, reflection.KindVoid, reflection.KindObject, reflection.KindBoolean, reflection.KindSymbol,
 		reflection.KindNull, reflection.KindUndefined, reflection.KindRegexp, reflection.KindTemplateLiteral,
 		reflection.KindProperty, reflection.KindMethod, reflection.KindFunction, reflection.KindParameter,
