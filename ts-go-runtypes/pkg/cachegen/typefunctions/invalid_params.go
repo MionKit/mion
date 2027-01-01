@@ -112,7 +112,7 @@ func reportUnreachableMinimum(rt *reflection.RunType, ctx *EmitContext) {
 	}
 }
 
-// nonDataRules: nothing matches a non-data child, so the rule refuses all or never applies. ContainsNoValue answers for `never`.
+// nonDataRules: a non-data child matches nothing. `never` says so on purpose; ContainsNoValue checks it in `contains`.
 func nonDataRules(rt *reflection.RunType, resolve RefResolver) []string {
 	var messages []string
 	refuse := func(rule string, child *reflection.RunType) {

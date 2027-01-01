@@ -1579,9 +1579,7 @@ function brand(): TypeShape {
   };
 }
 
-// Intersections of OBJECTS with DISJOINT property names per member, so the merge
-// is a clean structural union (always inhabitable, and no conflicting-property
-// `never`s — those send the checker into a pathological state).
+// DISJOINT property names per member: a conflict is `never`, which sends the checker into a pathological state.
 function genIntersection(ctx: Ctx, depth: number): TypeShape {
   const count = 2 + int(2);
   const members: TypeShape[] = [];

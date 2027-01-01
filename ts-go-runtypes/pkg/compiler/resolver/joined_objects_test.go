@@ -21,7 +21,7 @@ type ArkBrand<Base, Id> = {readonly ' brand': [Base, Id]};
 type Plain = {a: string} & number;
 `
 
-// joinCalls are the two call shapes of getRunTypeId and a factory call, each on one line.
+// joinCalls stay on one line each: eachJoin finds the type of a message by its line.
 var joinCalls = map[string]func(index int, typeText string) string{
 	"static": func(_ int, typeText string) string { return "getRunTypeId<" + typeText + ">();" },
 	"reflect": func(index int, typeText string) string {
@@ -32,7 +32,6 @@ var joinCalls = map[string]func(index int, typeText string) string{
 	},
 }
 
-// eachJoin scans all types in one file and hands over the messages of each, one run per call shape.
 func eachJoin(t *testing.T, typeTexts []string, check func(t *testing.T, typeText string, messages []string)) {
 	for shape, call := range joinCalls {
 		t.Run(shape, func(t *testing.T) {
@@ -69,6 +68,8 @@ var refusedObjects = map[string]string{
 	"bigint & {a: string}":                           "`{ a: string; }` is joined with `bigint`",
 	"boolean & {a: string}":                          "`{ a: string; }` is joined with `boolean`",
 	"symbol & {a: string}":                           "`{ a: string; }` is joined with `symbol`",
+	"void & {a: string}":                             "`{ a: string; }` is joined with `void`",
+	"typeof tag & {a: string}":                       "`{ a: string; }` is joined with `unique symbol`",
 	"'x' & {a: string}":                              "`{ a: string; }` is joined with `\"x\"`",
 	"5 & {a: string}":                                "`{ a: string; }` is joined with `5`",
 	"5n & {a: string}":                               "`{ a: string; }` is joined with `5n`",
@@ -92,6 +93,8 @@ var refusedObjects = map[string]string{
 	"string & {length: number}":             "`{ length: number; }` is joined with `string`",
 	"string & {brand: string}":              "`{ brand: string; }` is joined with `string`",
 	"string & {isId: boolean}":              "`{ isId: boolean; }` is joined with `string`",
+	"string & {isId?: boolean}":             "is joined with `string`",
+	"string & {isId: boolean | 'x'}":        "is joined with `string`",
 	"string & {a: never}":                   "`{ a: never; }` is joined with `string`",
 	"string & {kg: [string]}":               "`{ kg: [string]; }` is joined with `string`",
 	"string & {kg: {a: 'x'; b: number}}":    "` is joined with `string`",
@@ -101,24 +104,20 @@ var refusedObjects = map[string]string{
 	"string & {a: string} & Date":           "`Date` and `{ a: string; }` are joined with `string`",
 	"string & ArkBrand<string, 'Id'>":       "`ArkBrand<string, \"Id\">` is joined with `string`",
 	// Where it sits.
-	"{n: Plain}":                      "`n`: `{ a: string; }` is joined with `number`",
-	"{n?: Plain}":                     "`n`: `{ a: string; }` is joined with `number`",
-	"Plain | string":                  "`{ a: string; }` is joined with `number`",
-	"{deep: {list: Plain[]}}":         "`list`: `{ a: string; }` is joined with `number`",
-	"[string, Plain]":                 "`{ a: string; }` is joined with `number`",
-	"Map<string, Plain>":              "`{ a: string; }` is joined with `number`",
-	"Page<{a: string}>":               "`next`: `{ a: string; }` is joined with `number`",
-	"(input: Plain) => string":        "`input`: `{ a: string; }` is joined with `number`",
-	"{a: Plain; onSave: () => Plain}": "`a`: `{ a: string; }` is joined with `number`",
-	// TypeScript spreads each over the arms of a union: still one join.
+	"{n: Plain}":                        "`n`: `{ a: string; }` is joined with `number`",
+	"{n?: Plain}":                       "`n`: `{ a: string; }` is joined with `number`",
+	"Plain | string":                    "`{ a: string; }` is joined with `number`",
+	"{deep: {list: Plain[]}}":           "`list`: `{ a: string; }` is joined with `number`",
+	"[string, Plain]":                   "`{ a: string; }` is joined with `number`",
+	"Map<string, Plain>":                "`{ a: string; }` is joined with `number`",
+	"Page<{a: string}>":                 "`next`: `{ a: string; }` is joined with `number`",
+	"(input: Plain) => string":          "`input`: `{ a: string; }` is joined with `number`",
+	"(input: string) => Promise<Plain>": "`{ a: string; }` is joined with `number`",
+	"{x: Plain; y: Plain | string}":     "`x`: `{ a: string; }` is joined with `number`",
+	"{x: Plain | string; y: Plain}":     "`x`: `{ a: string; }` is joined with `number`",
+	"{a: Plain; onSave: () => Plain}":   "`a`: `{ a: string; }` is joined with `number`",
+	// TypeScript spreads a join over the arms of a union: still one join.
 	"({a: string} | {b: string}) & string":       "`{ a: string; }` and `{ b: string; }` are joined with `string`",
-	"void & {a: string}":                         "`{ a: string; }` is joined with `void`",
-	"typeof tag & {a: string}":                   "`{ a: string; }` is joined with `unique symbol`",
-	"string & {isId?: boolean}":                  "is joined with `string`",
-	"string & {isId: boolean | 'x'}":             "is joined with `string`",
-	"(input: string) => Promise<Plain>":          "`{ a: string; }` is joined with `number`",
-	"{x: Plain; y: Plain | string}":              "`x`: `{ a: string; }` is joined with `number`",
-	"{x: Plain | string; y: Plain}":              "`x`: `{ a: string; }` is joined with `number`",
 	"{a: string} & (string | number)":            "`{ a: string; }` is joined with `number` and `string`",
 	"{q?: ({a: string} | {b: string}) & string}": "`q`: `{ a: string; }` and `{ b: string; }` are joined with `string`",
 }
@@ -188,7 +187,7 @@ getRunTypeId<Map<string, string> & {note: string}>();
 	}
 }
 
-// The id and the node ask one function: a refused join shares no id with the primitive or with a brand.
+// A refused join shares no id with the primitive or with a brand.
 func TestJoinedObject_HasItsOwnID(t *testing.T) {
 	sites, _ := scanJoin(t, joinsHeader+`export const all = [
 	getRunTypeId<{a: string} & number>(), getRunTypeId<number & {a: string}>(), getRunTypeId<{b: string} & number>(),

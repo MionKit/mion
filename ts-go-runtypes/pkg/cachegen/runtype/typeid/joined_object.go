@@ -9,7 +9,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// literalDepth is how deep a brand's value may nest literals. `0` accepts bare literals only, and no `Record<string, never>`.
+// literalDepth is how deep a brand's value may nest literals; `0` takes bare literals only, no `Record<string, never>`.
 const literalDepth = 4
 
 // RefusedJoin refuses an object joined with a primitive, nil when every object is a brand. Both collapse passes ask it.
@@ -34,7 +34,7 @@ func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) *reflect
 	return reflection.RefusedJoin(objects, primitives)
 }
 
-// isBrand: every member is named `__…`, keyed by a symbol, or holds only literal values. A mion format is keyed by symbols.
+// isBrand: every member is named `__…`, keyed by a symbol (as a mion format is), or holds only literal values.
 func isBrand(typeChecker *checker.Checker, member *checker.Type) bool {
 	return member.Flags()&checker.TypeFlagsObject != 0 && hasOnly(typeChecker, member, func(property *ast.Symbol) bool {
 		return strings.HasPrefix(property.Name, "__") || strings.HasPrefix(property.Name, lateBoundNamePrefix) ||

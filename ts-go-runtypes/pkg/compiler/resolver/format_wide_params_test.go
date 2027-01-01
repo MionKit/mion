@@ -146,7 +146,7 @@ func TestWideParam_GetRunTypeIdReportsIt_Reflect(t *testing.T) {
 	requireOneMessage(t, "declare const value: {a: TF.Number<{max: number}>};\ngetRunTypeId(value);\n", "`a`: `TF.Number`: `max` is `number`")
 }
 
-// lostCollectionRules asked for a rule mion cannot read, and got a plain collection.
+// lostCollectionRules must not build as plain collections: mion cannot read their rules.
 const lostCollectionRules = "{a: TF.FormattedArray<string[], {contains?: string}>; b: TF.FormattedSet<Set<string>, {minContains: 2}>; " +
 	"c: TF.FormattedObject<{x: string}, {patternProperties?: {'^a': string}}>}"
 

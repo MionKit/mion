@@ -1,12 +1,10 @@
-// Structural formats: the value-first + type-first spelling of the collection/object constraint
-// keywords that have no plain TS shape, both converging on ONE structural id. A caller writes one
-// params bag; the ENCODING splits because the resolver forces it. Keywords carrying a TYPE
-// (`contains`, `patternProperties`, `propertyNames`) ride a dedicated one-property sentinel, the
-// literal-valued ones ride the brand: `__rtFormatParams` is walked into a JSON literal map
-// (`literalParamsFromType`, typeid/formats.go) whose fallback for a non-literal member is the PRINTED
-// TYPE STRING, so a child schema stored there could collide two element types on one id, or split one
-// type spelled two ways. `closed` / `closedPatterns` are DERIVED from the shape by the value-first
-// `object` builder (compose.ts), never hand-authored: a list disagreeing with the shape silently rejects.
+// Structural formats: the value-first + type-first spelling of the collection/object constraint keywords
+// that have no plain TS shape, both converging on ONE structural id. The TYPE in `contains`,
+// `patternProperties` and `propertyNames` is read from a sentinel of its own, never from `__rtFormatParams`:
+// `literalParamsFromType` (typeid/formats.go) keeps a non-literal there as its PRINTED TYPE STRING, so two
+// element types could share one id, or one type spelled two ways get two. `closed` / `closedPatterns` are
+// DERIVED from the shape by the value-first `object` builder (compose.ts), never hand-authored: a list
+// disagreeing with the shape silently rejects.
 
 import type {RunType} from '../runtypes/types.ts';
 import type {CollectionBrand} from '#collection-brand';
@@ -45,7 +43,7 @@ export interface FormattedCollectionParams<Contains = unknown> {
   readonly maxContains?: number;
 }
 
-// Every wrapper hands the whole bag over beside its slots: the build drops what a slot took and refuses the rest.
+// Wrappers pass the whole bag beside the slots so the build can refuse a wrong option; it drops what a slot took.
 // A count keeps the type it was written with, so the build can refuse `{maxContains?: 3}`.
 type ContainsSlot<P> = P extends {contains: infer C}
   ? {
@@ -124,15 +122,14 @@ type PatternPropsSlot<P> = P extends {patternProperties: infer M}
     }
   : unknown;
 
-// The `propertyNames` slot; `never` is the `propertyNames: false` case: no key may be present.
-// `undefined` asks for nothing.
+// `never` is the `propertyNames: false` case: no key may be present. `undefined` asks for nothing.
 type PropNamesSlot<P> = P extends {propertyNames: infer N}
   ? undefined extends N
     ? unknown
     : {readonly [__rtPropNames]?: N}
   : unknown;
 
-/** An object/record base carrying every object keyword in `P`; a `P` that is `never` (a param written twice) stays, so the build can refuse it. **/
+/** An object/record base carrying every object keyword in `P`; a `never` `P` (a param written twice) stays for the build to refuse. **/
 export type FormattedObject<Base extends object, P extends FormattedObjectParams> = Base &
   ([P] extends [never]
     ? StructuralBrand<typeof FORMATTED_OBJECT_NAME, never>
@@ -155,9 +152,8 @@ export type FormattedMapParamsValueFirst = FormattedCollectionParams<RunType<rea
 // Spreads over a union, so an optional `contains?: RunType<X>` stays `X | undefined` for the build to refuse.
 type Carried<V> = V extends RunType<infer C> ? C : V;
 
-// To the type-first form: no list of keys, so a keyword cannot get lost here.
-// Inside `Extract` the mapped type has no name of its own, and a build error prints the options as written.
-// An `undefined` option goes: `contains: undefined` in the type-first form asks for an `undefined` entry.
+// No list of keys, so a keyword cannot get lost. `contains: undefined` goes: type-first it asks for an `undefined` entry.
+// Inside `Extract` the mapped type has no name of its own, so a build error prints the options as written.
 type CollectionParamsType<P, Params> = Extract<
   P extends {readonly contains: undefined} ? Omit<P, 'contains'> : {[K in keyof P]: Carried<P[K]>},
   Params
@@ -175,8 +171,7 @@ export type FormattedSetFrom<T extends ReadonlySet<unknown>, P> = FormattedSet<
   CollectionParamsType<P, FormattedCollectionParams>
 >;
 
-/** The type-first `FormattedMap` a value-first `map(key, value, params)` call produces; a Map's
- *  `contains` RunType is the TUPLE of its key and value schemas, and unwraps to the tuple type. **/
+/** The type-first `FormattedMap` a value-first `map(key, value, params)` call produces; `contains` is a key and value schema TUPLE. **/
 export type FormattedMapFrom<T extends ReadonlyMap<unknown, unknown>, P> = FormattedMap<
   T,
   CollectionParamsType<P, FormattedMapParams>

@@ -126,7 +126,7 @@ func (recorder *formatProblemRecorder) checkRefused(node *reflection.RunType, ex
 	recorder.nameParts(node, member)
 }
 
-// nameParts gives what node is made of the first member that holds it, for the message.
+// nameParts names node's parts after the first member that holds them, for the message.
 func (recorder *formatProblemRecorder) nameParts(node *reflection.RunType, member string) {
 	if node.Name != "" {
 		member = "`" + node.Name + "`: "

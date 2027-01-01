@@ -316,8 +316,8 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 			}
 		}
 	}
-	// The object merge keeps key rules.
 	hasRules := rules.FormatAnnotation != nil || len(rules.Contains) > 0
+	// The object merge keeps key rules.
 	if !hasRules || len(rules.PatternProps) > 0 || len(rules.PropNames) > 0 {
 		return nil, nil
 	}
