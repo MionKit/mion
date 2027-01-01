@@ -35,13 +35,17 @@ func readCollectionOptions(typeChecker *checker.Checker, optionsType *checker.Ty
 		switch {
 		case slices.Contains(slotOptions, option.Name):
 			options.bySlot = append(options.bySlot, option.Name)
-			// `contains: undefined` asks for an `undefined` entry, an optional one for nothing.
-			if isOptional && isUnset(typeChecker, option) {
+			isContains := option.Name == "contains"
+			// `contains: undefined` asks for an `undefined` entry, any other unset option for nothing.
+			if (isOptional || !isContains) && isUnset(typeChecker, option) {
 				continue
 			}
-			hasContains = hasContains || option.Name == "contains"
-			if isOptional {
-				options.wide.note(typeChecker, "`"+option.Name+"`", typeChecker.GetTypeOfSymbol(option))
+			hasContains = hasContains || isContains
+			optionType := typeChecker.GetTypeOfSymbol(option)
+			if isOptional || !isContains && mayBeUndefined(optionType) || option.Name == "patternProperties" && optionType.Flags()&checker.TypeFlagsUnion != 0 {
+				options.wide.note(typeChecker, "`"+option.Name+"`", optionType)
+			} else if option.Name == "patternProperties" {
+				options.notePatterns(typeChecker, optionType)
 			}
 		case slices.Contains(containsCounts, option.Name):
 			options.bySlot = append(options.bySlot, option.Name)
@@ -60,4 +64,20 @@ func readCollectionOptions(typeChecker *checker.Checker, optionsType *checker.Ty
 		}
 	}
 	return options
+}
+
+// notePatterns refuses an optional pattern: its rule may be there or not.
+func (options *collectionOptions) notePatterns(typeChecker *checker.Checker, patterns *checker.Type) {
+	for _, pattern := range typeChecker.GetPropertiesOfType(patterns) {
+		if pattern.Flags&ast.SymbolFlagsOptional != 0 {
+			options.wide.note(typeChecker, "`"+pattern.Name+"` in `patternProperties`", typeChecker.GetTypeOfSymbol(pattern))
+		}
+	}
+}
+
+func mayBeUndefined(optionType *checker.Type) bool {
+	return optionType.Flags()&checker.TypeFlagsUnion != 0 &&
+		slices.ContainsFunc(optionType.AsUnionOrIntersectionType().Types(), func(part *checker.Type) bool {
+			return part.Flags()&checker.TypeFlagsUndefined != 0
+		})
 }

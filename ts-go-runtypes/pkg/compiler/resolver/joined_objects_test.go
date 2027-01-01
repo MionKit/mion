@@ -112,6 +112,13 @@ var refusedObjects = map[string]string{
 	"{a: Plain; onSave: () => Plain}": "`a`: `{ a: string; }` is joined with `number`",
 	// TypeScript spreads each over the arms of a union: still one join.
 	"({a: string} | {b: string}) & string":       "`{ a: string; }` and `{ b: string; }` are joined with `string`",
+	"void & {a: string}":                         "`{ a: string; }` is joined with `void`",
+	"typeof tag & {a: string}":                   "`{ a: string; }` is joined with `unique symbol`",
+	"string & {isId?: boolean}":                  "is joined with `string`",
+	"string & {isId: boolean | 'x'}":             "is joined with `string`",
+	"(input: string) => Promise<Plain>":          "`{ a: string; }` is joined with `number`",
+	"{x: Plain; y: Plain | string}":              "`x`: `{ a: string; }` is joined with `number`",
+	"{x: Plain | string; y: Plain}":              "`x`: `{ a: string; }` is joined with `number`",
 	"{a: string} & (string | number)":            "`{ a: string; }` is joined with `number` and `string`",
 	"{q?: ({a: string} | {b: string}) & string}": "`q`: `{ a: string; }` and `{ b: string; }` are joined with `string`",
 }
@@ -147,7 +154,7 @@ func TestJoinedObject_BrandsBuild(t *testing.T) {
 func TestJoinedObject_DroppedPlacesSayNothing(t *testing.T) {
 	eachJoin(t, []string{
 		"{x: string; save(input: Plain): Plain}", "{x: string; save: (input: Plain) => Plain}", "{x: string; [tag]: Plain}",
-		"{x: string; later: Promise<Plain>}", "{x: string} | (() => Plain)",
+		"{x: string; later: Promise<Plain>}", "string & {readonly __brand: Plain}", "{x: string} | (() => Plain)",
 	}, requireNoJoin)
 }
 
@@ -156,6 +163,28 @@ func TestJoinedObject_Builder(t *testing.T) {
 	messages := optionMessages(t, protocol.OpScanFiles, call)
 	if len(messages) != 1 || !strings.Contains(messages[0], diagnostics.CodeObjectJoinedWithPrimitive+" `n`: ") {
 		t.Errorf("want one message, got %q", messages)
+	}
+}
+
+func TestJoinedObject_TwoJoinsInAUnionStayApart(t *testing.T) {
+	eachJoin(t, []string{"({a: string} & number) | ({b: string} & bigint)"}, func(t *testing.T, _ string, messages []string) {
+		want := []string{"`{ a: string; }` is joined with `number`", "`{ b: string; }` is joined with `bigint`"}
+		slices.Sort(messages)
+		if !slices.EqualFunc(messages, want, strings.HasPrefix) {
+			t.Errorf("want one message per join, got %q", messages)
+		}
+	})
+}
+
+// An empty bag asks for nothing, so the object beside it stays.
+func TestEmptyBag_KeepsTheObjectBesideIt(t *testing.T) {
+	sites, _ := scanJoin(t, `getRunTypeId<TF.FormattedSet<Set<string>, {}> & {note: string}>();
+getRunTypeId<Set<string> & {note: string}>();
+getRunTypeId<TF.FormattedMap<Map<string, string>, {}> & {note: string}>();
+getRunTypeId<Map<string, string> & {note: string}>();
+`)
+	if sites[0].ID != sites[1].ID || sites[2].ID != sites[3].ID {
+		t.Errorf("the object got lost: %v", sites)
 	}
 }
 

@@ -299,7 +299,6 @@ func (cache *Cache) projectPrimitiveInto(tsType *checker.Type, node *reflection.
 func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*checker.Type, *reflection.RunType) {
 	var classMember *checker.Type
 	rules := &reflection.RunType{}
-	hasRules := false
 	for _, member := range objectMembers {
 		carries, annotation := cache.liftRules(member, rules)
 		if annotation != nil {
@@ -309,7 +308,6 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 			rules.FormatAnnotation = annotation
 		}
 		if carries {
-			hasRules = true
 			continue
 		}
 		if typeid.IsBuiltinClassMember(cache.typeChecker, member) {
@@ -319,6 +317,7 @@ func (cache *Cache) splitBuiltinClassBrand(objectMembers []*checker.Type) (*chec
 		}
 	}
 	// The object merge keeps key rules.
+	hasRules := rules.FormatAnnotation != nil || len(rules.Contains) > 0
 	if !hasRules || len(rules.PatternProps) > 0 || len(rules.PropNames) > 0 {
 		return nil, nil
 	}

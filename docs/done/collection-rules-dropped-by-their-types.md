@@ -120,8 +120,11 @@ The PR gets a table test with the ids written down.
   read as `unknown`.
 - `contains` whose own type has no value is refused too, unless `minContains: 0`. `contains: number` on a `string[]`
   still builds.
-- Two ids move and nothing else: a recursive list with an empty bag, and a hand-written
-  `string[] & TF.StructuralBrand<'formattedArray', {}>`, which is now `string[]`.
-- Type cost ended lower than the plan: `RT.array(x, {minItems})` 267 / 69, `RT.record` 296 / 83, `RT.object` 440 / 159.
+- Two ids of working types move: a recursive list with an empty bag, and a hand-written
+  `string[] & TF.StructuralBrand<'formattedArray', {}>`, which is now `string[]`. A `Readonly` around two nested formatted objects with different `propertyNames` used to refuse
+  every key, and is now a build error.
+- Refused too: a union, an optional key or `| undefined` inside `patternProperties`, and `| undefined` in
+  `propertyNames`. An option set to `undefined` in a builder asks for nothing.
+- Type cost ended lower than the plan: `RT.array(x, {minItems})` 274 / 73, `RT.record` 296 / 83, `RT.object` 440 / 159.
   The budgets were lowered.
 - Docs changed after all: one line and one note in the collections page.

@@ -72,7 +72,7 @@ Built with the other todo of the same pull request.
 ### Change
 
 1. `typeid/joined_object.go`: the brand rule and the refusal. The id, the node and the error all use it.
-2. `resolver/joined_objects.go`: reports the code `data-object-joined-with-primitive`, once per member.
+2. `resolver/joined_objects.go`: reports the code `data-object-joined-with-primitive`, once per joined type.
 3. `resolver/format_site_checks.go`: a list whose `contains` has no value is `format-invalid-params`.
 
 ### The brand rule: one function, asked by the id and by the node; the error is what it returned
@@ -101,7 +101,7 @@ Method: 37 tsconfigs read by the compiler (28,100 joins: packages, examples, dri
 Ran for the collection mistakes, same road for joins: root, property (`a`: …), union member, inside a list deeper down, library generic (`Page<string>`), a type only a function parameter reaches, `getRunTypeId`. Joins ran at root, in a property and in a union. One message per call, prefixed with the member's name.
 
 ### What TypeScript already makes `never`
-`string & number`, `string & object`, `null & {…}`, `undefined & {…}` arrive as `never`; nothing is left to name. At the root `createValidateFn` says nothing; in a property there is the existing warning `validate-non-data-property-dropped` (a is `never`). Unchanged. `{a; kind:'x'} & {kind:'y'}` is the known todo `validate-object-with-a-never-member`.
+`string & number`, `string & object`, `null & {…}`, `undefined & {…}` arrive as `never`; nothing is left to name. At the root `createValidateFn` says nothing; in a property there is the existing warning `validate-non-data-property-dropped` (a is `never`). Unchanged. `{a; kind:'x'} & {kind:'y'}` is another task, about objects with a `never` member.
 
 ## What shipped
 
@@ -111,3 +111,4 @@ Ran for the collection mistakes, same road for joins: root, property (`a`: …),
 - No error where mion drops the member anyway: a method, a symbol key, a function member, a `Promise`.
 - `({a: string} | {b: string}) & string` gives one message, as written, not one per union part.
 - `string & {length: 3}` counts as a brand and is not checked. The docs say so.
+- A tuple merge keeps its rule: `[{a: string}] & [number]` is `never`, like `[string] & [number]`, with no join error.

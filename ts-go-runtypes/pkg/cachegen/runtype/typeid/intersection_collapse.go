@@ -116,7 +116,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 		// Sentinels lift out before the merged hash: memberIDs skips their props, so a brand adds only the format key.
 		var rules liftedRules
 		var tupleLabels []string
-		var haveTupleLabels bool
+		var haveTupleLabels, carriesRules bool
 		var restMembers []*checker.Type
 		for _, objectMember := range objectMembers {
 			// `[A, B] & {__rtLabels?: ['x', 'y']}` must share `[x: A, y: B]`'s id; twin of the serialize side's projectTuple.
@@ -124,7 +124,9 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 				tupleLabels, haveTupleLabels = labels, true
 				continue
 			}
-			if computer.liftRules(objectMember, &rules) && !HasDataProperties(computer.typeChecker, objectMember) {
+			carries := computer.liftRules(objectMember, &rules)
+			carriesRules = carriesRules || carries
+			if carries && !HasDataProperties(computer.typeChecker, objectMember) {
 				continue
 			}
 			if IsFormatBrandMember(computer.typeChecker, objectMember) {
@@ -141,7 +143,7 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 			soleRest = restMembers[0]
 		}
 		rulesKey := computer.rulesKey(rules)
-		if restCount == 1 && rules.hasFormat && rulesKey == "" && !haveTupleLabels {
+		if restCount == 1 && carriesRules && rulesKey == "" && !haveTupleLabels {
 			return computer.Compute(soleRest)
 		}
 		if restCount == 1 && (rulesKey != "" || haveTupleLabels) {
@@ -199,7 +201,6 @@ func (computer *Computer) collapsedIntersectionID(tsType *checker.Type) string {
 type liftedRules struct {
 	containsIDs, patternIDs, propNamesIDs []string
 	annotations                           []*reflection.FormatAnnotation
-	hasFormat                             bool
 }
 
 func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bool {
@@ -223,10 +224,7 @@ func (computer *Computer) liftRules(tsType *checker.Type, rules *liftedRules) bo
 		rules.annotations = append(rules.annotations, annotation)
 		lifted = true
 	}
-	if CarriesFormat(computer.typeChecker, tsType) {
-		rules.hasFormat, lifted = true, true
-	}
-	return lifted
+	return lifted || CarriesFormat(computer.typeChecker, tsType)
 }
 
 func (computer *Computer) rulesKey(rules liftedRules) string {
@@ -268,10 +266,8 @@ var builtinClassNamesID = map[string]bool{"Date": true, "Map": true, "Set": true
 func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type) (*checker.Type, string, bool) {
 	var classMember *checker.Type
 	var rules liftedRules
-	hasRules := false
 	for _, member := range objectMembers {
 		if computer.liftRules(member, &rules) {
-			hasRules = true
 			continue
 		}
 		if IsBuiltinClassMember(computer.typeChecker, member) {
@@ -280,6 +276,7 @@ func (computer *Computer) splitBuiltinClassBrandID(objectMembers []*checker.Type
 			}
 		}
 	}
+	hasRules := len(rules.annotations) > 0 || len(rules.containsIDs) > 0
 	// Two brands are not the shape we handle, and the object merge keeps key rules.
 	if classMember == nil || !hasRules || len(rules.annotations) > 1 || len(rules.patternIDs) > 0 || len(rules.propNamesIDs) > 0 {
 		return nil, "", false

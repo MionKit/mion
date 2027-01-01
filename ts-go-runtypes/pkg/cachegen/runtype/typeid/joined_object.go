@@ -18,7 +18,7 @@ func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) *reflect
 	for _, member := range members {
 		flags := member.Flags()
 		switch {
-		case isLiteralFlags(flags), isPrimitiveBaseFlags(flags), flags&(checker.TypeFlagsTemplateLiteral|checker.TypeFlagsStringMapping) != 0:
+		case isLiteralFlags(flags), isPrimitiveBaseFlags(flags), flags&(checker.TypeFlagsTemplateLiteral|checker.TypeFlagsStringMapping|checker.TypeFlagsUniqueESSymbol|checker.TypeFlagsVoid) != 0:
 			// TypeScript splits a boolean or an enum into its values, which the user never wrote.
 			if flags&(checker.TypeFlagsBooleanLiteral|checker.TypeFlagsEnumLiteral) != 0 {
 				member = typeChecker.GetBaseTypeOfLiteralType(member)
@@ -63,7 +63,14 @@ func isLiteralOnly(typeChecker *checker.Checker, value *checker.Type, depth int)
 	case flags&(checker.TypeFlagsLiteral|checker.TypeFlagsUniqueESSymbol|checker.TypeFlagsUndefined|checker.TypeFlagsNull) != 0:
 		return true
 	case flags&checker.TypeFlagsUnion != 0:
-		return !slices.ContainsFunc(value.AsUnionOrIntersectionType().Types(), func(part *checker.Type) bool { return !isLiteralOnly(typeChecker, part, depth) })
+		booleans := 0
+		return !slices.ContainsFunc(value.AsUnionOrIntersectionType().Types(), func(part *checker.Type) bool {
+			if part.Flags()&checker.TypeFlagsBooleanLiteral != 0 {
+				booleans++
+			}
+			// `boolean` beside another part is listed as `true` and `false`.
+			return booleans == 2 || !isLiteralOnly(typeChecker, part, depth)
+		})
 	case depth == 0:
 		return false
 	case checker.IsTupleType(value):
