@@ -106,6 +106,7 @@ func (printer *dataOnlyPrinter) shape(n *reflection.RunType) (typeprint.Shape, e
 	shape, err := typeprint.CollectShape(printer.ctx.walk, n, drop, true, typeprint.MemberKey)
 	shape.SortMembers()
 	shape.WidenCheckedKeys()
+	shape.MergeRepeatedKeys()
 	return shape, err
 }
 
