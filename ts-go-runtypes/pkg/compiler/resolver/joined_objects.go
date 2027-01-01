@@ -27,10 +27,8 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 		}
 	}
 	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		// A function gives the value its Promise holds.
-		isAwaited := root.Return != nil && node == resolve(root.Return) && node.Kind == reflection.KindPromise
 		// What a brand holds is never read.
-		if node != root && !isAwaited && isDropped(node, resolve) || len(node.TypeMeta) > 0 {
+		if node != root && !isAwaitedReturn(root, node, resolve) && isDropped(node, resolve) || len(node.TypeMeta) > 0 {
 			return reflection.WalkSkipChildren
 		}
 		member := recorder.members[node.ID]
@@ -69,6 +67,11 @@ func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *re
 		return nil
 	}
 	return arms
+}
+
+// isAwaitedReturn: a function gives the value its Promise holds.
+func isAwaitedReturn(root, node *reflection.RunType, resolve func(*reflection.RunType) *reflection.RunType) bool {
+	return root.Return != nil && node.Kind == reflection.KindPromise && node.ID == resolve(root.Return).ID
 }
 
 // isDropped: no generated function reads what a method, a symbol key or other non-data holds.

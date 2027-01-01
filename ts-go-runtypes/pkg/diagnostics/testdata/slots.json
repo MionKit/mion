@@ -30,6 +30,11 @@
   "config-tsconfig-not-loaded": [
     "reason"
   ],
+  "data-enum-value-unknown": [
+    "member",
+    "why",
+    "enum"
+  ],
   "data-non-enumerable-required": [
     "property"
   ],

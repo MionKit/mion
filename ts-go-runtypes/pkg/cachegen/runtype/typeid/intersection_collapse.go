@@ -382,6 +382,8 @@ func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type 
 		if members, isNew := readEach(typeChecker, tsType.AsUnionOrIntersectionType().Types(), Readable); isNew {
 			return checkerIntersectionType(typeChecker, members)
 		}
+	case flags&checker.TypeFlagsEnum != 0:
+		return countedMember(typeChecker, tsType)
 	case flags&checker.TypeFlagsObject != 0 && tsType.ObjectFlags()&checker.ObjectFlagsMapped != 0:
 		return mappedSource(typeChecker, tsType)
 	}
@@ -445,8 +447,10 @@ func mappedSource(typeChecker *checker.Checker, tsType *checker.Type) *checker.T
 	return source
 }
 
+// isLiteralFlags counts an enum member without a value: TypeFlagsEnum is never the whole enum.
 func isLiteralFlags(flags checker.TypeFlags) bool {
-	return flags&checker.TypeFlagsStringLiteral != 0 ||
+	return flags&checker.TypeFlagsEnum != 0 ||
+		flags&checker.TypeFlagsStringLiteral != 0 ||
 		flags&checker.TypeFlagsNumberLiteral != 0 ||
 		flags&checker.TypeFlagsBooleanLiteral != 0 ||
 		flags&checker.TypeFlagsBigIntLiteral != 0
@@ -473,7 +477,7 @@ func literalExtendsPrimitiveFlags(literal, primitive checker.TypeFlags) bool {
 	switch {
 	case literal&checker.TypeFlagsStringLiteral != 0:
 		return primitive&checker.TypeFlagsString != 0
-	case literal&checker.TypeFlagsNumberLiteral != 0:
+	case literal&(checker.TypeFlagsNumberLiteral|checker.TypeFlagsEnum) != 0:
 		return primitive&checker.TypeFlagsNumber != 0
 	case literal&checker.TypeFlagsBooleanLiteral != 0:
 		return primitive&checker.TypeFlagsBoolean != 0

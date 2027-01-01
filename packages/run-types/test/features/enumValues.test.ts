@@ -57,6 +57,21 @@ enum Limits {
   Max = 3,
   Four = 1 << 2,
 }
+declare enum Level {
+  Low,
+  High,
+  Top = 7,
+  Over,
+}
+declare enum Half {
+  A = 0.5,
+  B,
+}
+// The first member's value is known only when the program runs.
+enum Size {
+  Word = 'abc'.length,
+  One = 1,
+}
 
 type Value = number | string;
 type Row = {a: Perm; b: Shift; c: Neg; d: Next; e: Frac; f: Text};
@@ -152,6 +167,20 @@ const CASES: EnumCase[] = [
     mock: createMockDataFn<Plain>(),
     ids: [getRunTypeId<Plain>(), getRunTypeId(plain)],
   },
+  {
+    name: 'a declared enum',
+    accepted: [0, 1, 7, 8],
+    validators: [createValidateFn<Level>(), createValidateFn(0 as Level)],
+    mock: createMockDataFn<Level>(),
+    ids: [getRunTypeId<Level>(), getRunTypeId(0 as Level)],
+  },
+  {
+    name: 'a declared enum after a fraction',
+    accepted: [0.5, 1.5],
+    validators: [createValidateFn<Half>(), createValidateFn(0.5 as Half)],
+    mock: createMockDataFn<Half>(),
+    ids: [getRunTypeId<Half>(), getRunTypeId(0.5 as Half)],
+  },
 ];
 
 const TRIED: Value[] = [-5, -4, -2, -1, 0, 0.5, 1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 'a', 'ab', 'xy', 'c', 'All', '1'];
@@ -228,6 +257,46 @@ describe('enum values are the ones TypeScript gives', () => {
   it('a seed still gives the same members of a plain enum', () => {
     const mock = createMockDataFn<Plain>();
     expect([1, 2, 3, 4, 5, 6].map((seed) => mock({mock: {seed}}))).toEqual([0, 'c', 5, 5, 5, 5]);
+  });
+});
+
+describe('a member of a declared enum', () => {
+  type Branded = Level & {readonly __brand: 'level'};
+  const low = 0 as Level.Low;
+  const some = 0 as Level | null;
+  const branded = 0 as Branded;
+  const accepts = (validators: ((value: unknown) => boolean)[], values: unknown[]) => {
+    for (const isValid of validators) expect([null, ...TRIED].filter((value) => isValid(value))).toEqual(values);
+  };
+
+  it('alone it is its number', () => {
+    accepts([createValidateFn<Level.Low>(), createValidateFn(low)], [0]);
+    expect(getRunTypeId<Level.Low>()).toBe(getRunTypeId<0>());
+    expect(getRunTypeId(low)).toBe(getRunTypeId(0 as const));
+    expect(createMockDataFn<Level.High>()()).toBe(1);
+  });
+
+  it('in a union and branded', () => {
+    accepts([createValidateFn<Level | null>(), createValidateFn(some)], [null, 0, 1, 7, 8]);
+    accepts([createValidateFn<Branded>(), createValidateFn(branded)], [0, 1, 7, 8]);
+    expect(createJsonDecoderFn<Level | null>()('7')).toBe(7);
+  });
+});
+
+describe('an enum with a value known only at run time, its error lowered', () => {
+  const size = Size.One as Size;
+
+  it('accepts the members with a known value, and guesses none', () => {
+    // @mion-downgrade-error data-enum-value-unknown
+    const validators = [createValidateFn<Size>(), createValidateFn(size)];
+    for (const isSize of validators) expect([0, 1, 2, 3].filter((value) => isSize(value))).toEqual([1]);
+    // @mion-downgrade-error data-enum-value-unknown
+    expect(createMockDataFn<Size>()()).toBe(1);
+  });
+
+  it('a call that leaves the member out has no error', () => {
+    const isOne = createValidateFn<Exclude<Size, Size.Word>>();
+    expect([0, 1, 2, 3].filter((value) => isOne(value))).toEqual([1]);
   });
 });
 

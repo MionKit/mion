@@ -54,6 +54,10 @@ const CodeDataOnlyDepthOutOfRange = "data-only-depth-out-of-range"
 // Args: [the join, after the member that holds it].
 const CodeObjectJoinedWithPrimitive = "data-object-joined-with-primitive"
 
+// CodeEnumValueUnknown: a type uses an enum member no generated function can check, `NaN` included.
+// Args: [member, why, enum].
+const CodeEnumValueUnknown = "data-enum-value-unknown"
+
 // CodeCompositeMissingPrimitive: a JSON composite entry's soft-dep primitive has no rendered entry
 // in the graph. Always an internal invariant breach, never a user error.
 const CodeCompositeMissingPrimitive = "internal-json-primitive-missing"
@@ -780,6 +784,19 @@ export const isWeight = createValidateFn<Weight>();`,
 type Weight = number & {unit: string};
 interface Parcel { weight: Weight }
 export const isParcel = createValidateFn<Parcel>();`,
+	})
+
+	Register(Definition{Code: CodeEnumValueUnknown, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "An enum member has no value the build can check",
+		Headline: "`{member}` {why}. Give it a plain number or text. Not your enum? Leave the member out: `Exclude<{enum}, {member}>`.",
+		Summary:  "mion writes each enum value into the function it builds. `enum Size { Word = 'abc'.length }` gets its value only when the program runs, so there is nothing to write. The same goes for a value read from a call, from a `let`, or from a `const` with a written type (`const size: number = 7`): drop the `: number` and TypeScript knows it. A member that is `NaN` (`0 / 0`) is reported too, because `NaN` equals nothing, not even itself. The error shows at each call that uses the enum and points to the member. A `declare enum` member without a value is counted the way TypeScript counts: 0, 1, 2. If you lower this error to a warning, the function accepts only the members with a known value.",
+		Fix:      "enum Size { Word = 3, One = 1 } // instead of Word = 'abc'.length",
+		Example: `import {createValidateFn} from '@mionjs/run-types';
+enum Size { Word = 'abc'.length, One = 1 }
+export const isSize = createValidateFn<Size>();`,
+		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+enum Size { Word = 'abc'.length, One = 1 }
+interface Shirt { size: Size }
+export const isShirt = createValidateFn<Shirt>();`,
 	})
 
 	// data-only-depth-exceeded is always on: the returned `DataOnly<T>` type lists members the value will not have.

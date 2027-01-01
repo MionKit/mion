@@ -583,22 +583,11 @@ func (ctx *printContext) liveSymbolName(node *reflection.RunType, kindWord strin
 	return name, nil
 }
 
-// enumMemberFlag reports the `enumMember:` marker a single-member enum reference carries; the
-// container name is not reflected, so such references refuse.
-func enumMemberFlag(node *reflection.RunType) bool {
-	for _, flag := range node.Flags {
-		if strings.HasPrefix(flag, "enumMember:") {
-			return true
-		}
-	}
-	return false
-}
-
 // enumSpelling resolves an enum node to its in-scope declaration name.
 func (ctx *printContext) enumSpelling(node *reflection.RunType) (string, *Diagnostic) {
-	if enumMemberFlag(node) {
+	if node.RefusedEnum != "" && len(node.Values) == 0 {
 		return "", &Diagnostic{Code: CodeUnsupportedKind, Severity: SeverityError, Decl: declLabel(ctx.decl),
-			Message: "a single enum-member reference is not convertible yet (the reflected node does not carry the container name)"}
+			Message: fmt.Sprintf("enum member %q has no value the build can check: give it a plain number or text", node.TypeName)}
 	}
 	return ctx.liveSymbolName(node, "enum")
 }
