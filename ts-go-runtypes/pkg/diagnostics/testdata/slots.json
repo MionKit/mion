@@ -144,6 +144,11 @@
   "internal-wire-type-unprintable": [
     "type"
   ],
+  "json-infinite-value": [
+    "name",
+    "value",
+    "fix"
+  ],
   "json-prepare-all-members-skipped-root": [
     "type",
     "members"

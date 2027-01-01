@@ -62,6 +62,10 @@ const CodeObjectJoinedWithBuiltin = "data-object-joined-with-builtin"
 // Args: [member, why, enum].
 const CodeEnumValueUnknown = "data-enum-value-unknown"
 
+// CodeJsonInfiniteValue: a JSON function or a JSON schema of a type with an infinite number, which JSON cannot write.
+// Args: [the value after the member that holds it, which infinity, what to do].
+const CodeJsonInfiniteValue = "json-infinite-value"
+
 // CodeKeyRulesConflict: two key rules of one object that mion reads alike have different values.
 // Args: [member prefix, first key, second key, what both are read as, first value, second value].
 const CodeKeyRulesConflict = "data-key-rules-conflict"
@@ -818,6 +822,18 @@ export const isSize = createValidateFn<Size>();`,
 enum Size { Word = 'abc'.length, One = 1 }
 interface Shirt { size: Size }
 export const isShirt = createValidateFn<Shirt>();`,
+	})
+
+	Register(Definition{Code: CodeJsonInfiniteValue, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "An infinite number has no JSON form",
+		Headline: "{name} is `{value}`, which JSON writes as `null`, so it cannot be read back. {fix}",
+		Summary:  "JSON has no way to write an infinite number. `JSON.stringify` turns it into `null`, and the other side gets `null` instead of the number. So the JSON encoder, decoder, `createJsonParseFn` and JSON schema of a type that names one stop the build. A number past the largest one, like `1e999`, is `Infinity`, and so is an enum member like `Big = 1 / 0`. The other functions of the type work: validate, `createParseFn`, mock and the rest. A plain `number` is fine, as validate refuses `Infinity` there. If you lower this error to a warning, the value is written as `null`.",
+		Fix:      "type Limit = {max: number | 'none'}; // instead of {max: number | 1e999}\nenum Size { Small = 1, Big = 'big' } // instead of Big = 1 / 0",
+		Example: `import {createJsonEncoderFn} from '@mionjs/run-types';
+export const limitToJson = createJsonEncoderFn<1e999 | 'none'>();`,
+		NestedExample: `import {createJsonEncoderFn} from '@mionjs/run-types';
+enum Size { Small = 1, Big = 1 / 0 }
+interface Shirt { size: Size }
+export const shirtToJson = createJsonEncoderFn<Shirt>();`,
 	})
 
 	Register(Definition{Code: CodeKeyRulesConflict, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "Two key rules mion cannot tell apart",

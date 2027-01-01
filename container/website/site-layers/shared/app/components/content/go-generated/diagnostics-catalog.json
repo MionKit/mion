@@ -786,6 +786,15 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\ntype User = {id: string; name: string} & {id: number; age: number};\nexport const isUser = createValidateFn<User>();"
     },
     {
+      "code": "json-infinite-value",
+      "subsystem": "serialization",
+      "level": "devError",
+      "headline": "{name} is `{value}`, which JSON writes as `null`, so it cannot be read back. {fix}",
+      "summary": "JSON has no way to write an infinite number. `JSON.stringify` turns it into `null`, and the other side gets `null` instead of the number. So the JSON encoder, decoder, `createJsonParseFn` and JSON schema of a type that names one stop the build. A number past the largest one, like `1e999`, is `Infinity`, and so is an enum member like `Big = 1 / 0`. The other functions of the type work: validate, `createParseFn`, mock and the rest. A plain `number` is fine, as validate refuses `Infinity` there. If you lower this error to a warning, the value is written as `null`.",
+      "fix": "type Limit = {max: number | 'none'}; // instead of {max: number | 1e999}\nenum Size { Small = 1, Big = 'big' } // instead of Big = 1 / 0",
+      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\nexport const limitToJson = createJsonEncoderFn<1e999 | 'none'>();"
+    },
+    {
       "code": "json-prepare-all-members-skipped-root",
       "subsystem": "serialization",
       "level": "devError",
