@@ -4,7 +4,7 @@ type UserId = string & {readonly __brand: 'UserId'};
 type Kilos = number & {readonly unit: 'kg'};
 type Birthday = Date & {readonly __brand: 'Birthday'};
 
-// checks the string, the number and the date, never the brand
+// checks the string, number or date, never the brand
 export const isUserId = createValidateFn<UserId>();
 export const isKilos = createValidateFn<Kilos>();
 export const isBirthday = createValidateFn<Birthday>();
