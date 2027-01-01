@@ -548,6 +548,8 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 	closedArray.PropNames = namesCheck
 	grouped := objectNode(nil, indexSignature(&reflection.RunType{Kind: reflection.KindNumber}, text))
 	grouped.PatternProps = []*reflection.PatternPropCheck{{Source: `(a)\1`, Value: text}}
+	groupedFormat := objectNode(nil, indexSignature(short, flag))
+	groupedFormat.PatternProps = []*reflection.PatternPropCheck{{Source: "^(?<a>x)", Value: text}}
 	cases := []struct {
 		name     string
 		node     *reflection.RunType
@@ -578,6 +580,10 @@ func TestRender_WarnsAboutEachRuleItLeavesOut(t *testing.T) {
 		{"key formats with a value each", objectNode(nil, indexSignature(short, text), indexSignature(lower, flag)),
 			"{type:'object',additionalProperties:{anyOf:[{type:'string'},{type:'boolean'}]},tsIndexes:[{key:" + shortText + ",value:{type:'string'}},{key:" + lowerText + ",value:{type:'boolean'}}],propertyNames:{anyOf:[" + shortText + "," + lowerText + "]}}",
 			[]Warning{{"the type", "the `transform` of its keys"}, {"the type", "which value the format of a key asks for"}}},
+		{"a format on the key beside a grouped pattern", groupedFormat, "{type:'object',additionalProperties:{type:'boolean'},tsIndexes:[{key:" + shortText + ",value:{type:'boolean'}}],patternProperties:{'^(?<a>x)':{type:'string'}},propertyNames:{anyOf:[" + shortText + ",{pattern:'^(?<a>x)'}]}}", nil},
+		{"a format on the key beside a number key", objectNode(nil, indexSignature(short, flag), indexSignature(&reflection.RunType{Kind: reflection.KindNumber}, text)),
+			"{type:'object',additionalProperties:{type:'boolean'},tsIndexes:[{key:" + shortText + ",value:{type:'boolean'}},{key:{type:'number'},value:{type:'string'}}],patternProperties:{" + QuoteSingle(numberKeyPattern) +
+				":{anyOf:[{type:'string'},{type:'boolean'}]}},propertyNames:{anyOf:[" + shortText + ",{pattern:" + QuoteSingle(numberKeyPattern) + "}]}}", []Warning{{"the type", "which value the format of a key asks for"}}},
 		{"a symbol in a tuple", &reflection.RunType{Kind: reflection.KindTuple, Children: []*reflection.RunType{member(text), member(symbol)}},
 			"{type:'array',prefixItems:[{type:'string'},{jsType:'symbol'}],minItems:2,items:false}", []Warning{{"the type", "a symbol is never valid JSON"}}},
 		{"a symbol property is dropped in silence", objectNode(nil, property("tag", false, symbol)), "{type:'object',properties:{tag:{jsType:'symbol'}}}", nil},

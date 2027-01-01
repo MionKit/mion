@@ -34,6 +34,10 @@ func TestIndexKeyFormat_WritesCodeOnlyWhereTheAnswerCounts(t *testing.T) {
 			t.Errorf("%s, a format mion does not know:\n got %s\nwant %s", family.Key, got, plain)
 		}
 		short := keyedRecordText(family, key(&reflection.FormatAnnotation{Name: "stringFormat", Params: map[string]any{"maxLength": 3.0}}))
+		// Its key is read by number, which every check of the printed accessors must know.
+		number := key(&reflection.FormatAnnotation{Name: "numberFormat", Params: map[string]any{"max": 9.0}})
+		number.Kind = reflection.KindNumber
+		keyedRecordText(family, number)
 		if isChanged := short != plain; isChanged == slices.Contains(unchanged, family.Key) {
 			t.Errorf("%s, a lone formatted key, changed: %v\n got %s", family.Key, isChanged, short)
 		}

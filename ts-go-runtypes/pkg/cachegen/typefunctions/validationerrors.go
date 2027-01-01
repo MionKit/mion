@@ -608,9 +608,11 @@ func badKeyErrors(sigs []*reflection.RunType, ctx *EmitContext, key *codenode.Ac
 		return never
 	}
 	errors = fullStopCode(errors)
-	transforms := overrideHashForTag(index, "fmt") != "" || formatTransformExpr(index, key, ctx) != nil
-	if transforms {
-		rest = codenode.Code(badKeyTransformError(ctx, index, key), ";")
+	transforms := formatTransformExpr(index, key, ctx) != nil
+	if transforms && len(index.Overrides) == 0 {
+		path, _ := ctx.AccessPath(key.Node())
+		rest = codenode.Code(ctx.UsePureFn(purefnids.NewRunTypeErr), "(", ctx.pathArgument(), ",", ctx.errorsArgument(), ",'string',[", path, "],{name:",
+			quoteJS(index.FormatAnnotation.Name), ",formatPath:['", formats.TransformParamsKey, "'],val:true});")
 	}
 	// A transform, or a user's override, can refuse a key the format's own errors take.
 	if transforms || len(index.Overrides) > 0 {
@@ -621,13 +623,6 @@ func badKeyErrors(sigs []*reflection.RunType, ctx *EmitContext, key *codenode.Ac
 		return codenode.Code("if(", isNumberText(key).Ungrouped(), "){", errors.Node, "}else ", never)
 	}
 	return codenode.Code("{", errors.Node, "}")
-}
-
-// badKeyTransformError reports a key its format's transform would rewrite.
-func badKeyTransformError(ctx *EmitContext, index *reflection.RunType, key *codenode.Accessor) *codenode.Node {
-	path, _ := ctx.AccessPath(key.Node())
-	return codenode.Code(ctx.UsePureFn(purefnids.NewRunTypeErr), "(", ctx.pathArgument(), ",", ctx.errorsArgument(), ",'string',[", path, "],{name:",
-		quoteJS(index.FormatAnnotation.Name), ",formatPath:['", formats.TransformParamsKey, "'],val:true})")
 }
 
 func emitIndexSignatureValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {

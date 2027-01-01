@@ -16,6 +16,9 @@ type Big = Record<TF.Email, bigint> | Record<string, number | bigint>;
 type TwoValues = {[k: TF.Email]: Date; [k: TF.UUIDv4]: bigint};
 // The keys of the first also fit the second, and a number key can fit both.
 type Overlap = {[k: TF.String<{maxLength: 2}>]: Date; [k: TF.String<{maxLength: 9}>]: bigint; [k: number]: bigint};
+type AfterTemplate = {[k: `a${string}`]: bigint; [k: TF.String<{allowedValues: {val: ['ab', 'ac', 'b']}}>]: bigint | Date};
+// The first has the value type of the last, and the second stands between them.
+type Between = Record<TF.Email, Date> & Record<TF.String<{maxLength: 9}>, Date | bigint> & Record<string, Date>;
 
 it('the key picks the type of its value, in every codec', () => {
   const value = {'a@b.com': day, [uuid]: 5n} as unknown as TwoValues;
@@ -33,6 +36,11 @@ it('the key picks the type of its value, in every codec', () => {
     expect(decode(encode({...value})!)).toEqual(value);
   expect(createValidateFn<TwoValues>()(value)).toBe(true);
   expect(createValidateFn<TwoValues>()({'a@b.com': 5n})).toBe(false);
+});
+
+it('a wider signature of the same value changes nothing', () => {
+  expect(createValidateFn<Between>()({'a@b.com': 1n})).toBe(false);
+  expect(createValidateFn<Between>()({ab: 1n})).toBe(true);
 });
 
 it('the key picks the member of a union, which its JSON names', () => {
@@ -63,6 +71,7 @@ it('a mock gives each key the value its format asks for', () => {
   const rows: [() => unknown, (value: unknown) => boolean][] = [
     [createMockDataFn<TwoValues>(), createValidateFn<TwoValues>()],
     [createMockDataFn<Overlap>(), createValidateFn<Overlap>()],
+    [createMockDataFn<AfterTemplate>(), createValidateFn<AfterTemplate>()],
   ];
   for (const [mock, isValid] of rows) for (let i = 0; i < 40; i++) expect(isValid(mock())).toBe(true);
 });

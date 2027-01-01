@@ -801,11 +801,10 @@ func mockIndexSignature(body *codeBuilder, record *codenode.Accessor, signature 
 		for _, name := range mockTakenNames(index, names) {
 			isFree.Add(key, "!==", name)
 		}
-		keyText := codenode.Argument("k")
-		if mockEarlierFormats(signature, signatures, keyText, ctx) != nil {
-			keyText = ctx.element("text", nil)
+		keyText := ctx.element("text", nil)
+		if others := mockEarlierKeys(signature, signatures, keyText, ctx); others != nil {
 			loop.add("const ", keyText, "=String(", key, ");")
-			isFree.Add(mockEarlierFormats(signature, signatures, keyText, ctx))
+			isFree.Add(others)
 		}
 		if free := isFree.Done(); free != nil {
 			drawn := ctx.element("value", nil)
@@ -827,9 +826,7 @@ func mockFormattedKey(loop *codeBuilder, record *codenode.Accessor, signature *r
 		fits.Add(key, "!=="+quoteJS(name))
 	}
 	fits.Add(indexSignatureKeyGuard(signature, ctx, key))
-	if others := mockEarlierFormats(signature, signatures, key, ctx); others != nil {
-		fits.Add(others)
-	}
+	fits.Item("", mockEarlierKeys(signature, signatures, key, ctx), "")
 	loop.add("let ", key, "='',", isNew, "=false;for(let "+attempt+"=0;!", isNew, "&&"+attempt+"<5;"+attempt+"++){",
 		key, "=String(", draw, ");", isNew, "=", fits.Done(), "}")
 	at := key
@@ -839,14 +836,14 @@ func mockFormattedKey(loop *codeBuilder, record *codenode.Accessor, signature *r
 	loop.add("if(", isNew, "){", used, ".add(", key, ");", record.Index(at), "=", value, "}")
 }
 
-// mockEarlierFormats: no formatted signature that is read before this one takes key; nil when there is none.
-func mockEarlierFormats(signature *reflection.RunType, signatures []*reflection.RunType, key *codenode.Accessor, ctx *EmitContext) *codenode.Node {
+// mockEarlierKeys: no signature that is read before this one takes key, for a pair with a format in it; nil when there is none.
+func mockEarlierKeys(signature *reflection.RunType, signatures []*reflection.RunType, key *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	var tests []*codenode.Node
 	for _, other := range orderIndexSignatures(signatures, ctx) {
 		if other == signature {
 			break
 		}
-		if checkedKeyFormat(other, ctx) != nil && indexSigValueID(other, ctx) != indexSigValueID(signature, ctx) {
+		if (checkedKeyFormat(signature, ctx) != nil || checkedKeyFormat(other, ctx) != nil) && indexSigValueID(other, ctx) != indexSigValueID(signature, ctx) {
 			tests = append(tests, codenode.Not(indexSignatureKeyGuard(other, ctx, key)))
 		}
 	}

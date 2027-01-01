@@ -51,7 +51,7 @@ export type TypeShape =
   | {kind: 'tuple'; elems: TypeShape[]; labels?: string[]; optionalFrom?: number; rest?: TypeShape}
   | {kind: 'object'; props: PropShape[]; index?: TypeShape; indexKey?: IndexKeyKind[]}
   // `key`: a format on the key type, `Record<TF.Email, V>`; generated only under `keyFormats`.
-  | {kind: 'record'; value: TypeShape; key?: FormatLeafName; structural?: ObjectStructural}
+  | {kind: 'record'; value: TypeShape; key?: (typeof KEY_FORMATS)[number]; structural?: ObjectStructural}
   | {kind: 'union'; members: TypeShape[]}
   | {kind: 'intersection'; members: TypeShape[]}
   // A Set takes the ARRAY structural bag (it is an array on the wire), a Map
@@ -724,7 +724,7 @@ export interface GenOptions {
 }
 
 /** The formats a record key is drawn from. **/
-const KEY_FORMATS: readonly FormatLeafName[] = ['email', 'uuid', 'maxLen8', 'integer', 'min0max100'];
+const KEY_FORMATS = ['email', 'uuid', 'maxLen8', 'integer', 'min0max100'] as const;
 
 export const WILD_GEN_OPTIONS: GenOptions = {
   maxDepth: 4,

@@ -57,6 +57,8 @@ func respell(accessor *codenode.Accessor, mode codenode.Mode) string {
 		return read + "[" + read + ".length-" + strconv.Itoa(accessor.Position()) + "]"
 	case codenode.StepUnwrap, codenode.StepReplaced:
 		return base
+	case codenode.StepNumber:
+		return "(+" + base + ")"
 	case codenode.StepNonNull:
 		if mode == codenode.TS {
 			return read + "!"

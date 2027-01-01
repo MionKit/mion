@@ -87,6 +87,21 @@ describe('fuzz / type-generation — oracle sweep over generated types', () => {
   );
 
   register(
+    'mocks records keyed by a format',
+    async () => {
+      const gen = {...GEN, keyFormats: true};
+      const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, gen, valueSource: 'mock'});
+      // GM6 holds T against DataOnly<T>, which no key format changes.
+      const found = report.violations.filter((v) => ['GM1', 'GM2', 'O1'].includes(v.oracle) || v.oracle.startsWith('TR'));
+      expect(found.map((v) => `[${v.oracle}] ${v.target} (seed=${v.seed}): ${v.message}`)).toEqual([]);
+      if (report.crashes.length > 0) throw new Error(renderCrashes(report.crashes));
+      expect(report.skippedInvalidTypes).toBeLessThanOrEqual(Math.ceil(report.runs * SUPPRESSION_CEILING));
+      expect(report.checkedMocks).toBeGreaterThanOrEqual(Math.ceil((report.runs - report.refusedMocks) * MOCK_FLOOR));
+    },
+    120_000
+  );
+
+  register(
     'mocks a type that holds itself',
     async () => {
       const report = await runTypeFuzz({seed: entrySeed('types'), iterations: 100, gen: GEN, onlyLoops: true});

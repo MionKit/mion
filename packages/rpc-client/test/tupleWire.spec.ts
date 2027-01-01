@@ -107,7 +107,7 @@ describe('tuple params on the wire', () => {
     });
   }
 
-  for (const id of ['pairClone', 'pairMutate', 'pairCompact'] as const) {
+  for (const id of ['pairClone', 'pairMutate', 'pairMutateStrict', 'pairCompact'] as const) {
     it(`${id}: an undefined slot reaches the handler and comes back as undefined, a null it holds stays`, async () => {
       const [answer, error] = await client.routes.tupleWire[id]([1, undefined, null]).call();
       expect(error).toBeUndefined();

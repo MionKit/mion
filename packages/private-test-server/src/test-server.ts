@@ -590,6 +590,7 @@ const routes = {
     // an optional slot in a param and in the answer, in every parser
     pairClone: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair)),
     pairMutate: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair), {parser: 'mutate'}),
+    pairMutateStrict: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair), {parser: {params: 'mutateStrict'}}),
     pairCompact: route((_ctx, pair: OptionalPair): PairAnswer => pairAnswer(pair), {parser: 'compact'}),
     // batch targets: a mapped param whose type cannot hold the `null` placeholder, next to params that need encoding
     when: route((_ctx, iso: string): {at: Date} => ({at: new Date(iso)})),

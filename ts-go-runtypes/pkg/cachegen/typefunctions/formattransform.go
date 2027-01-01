@@ -250,7 +250,7 @@ func writesIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
 // rebuilt as any, so no key the signature does not own goes through its value's cast.
 func typedRebuild(parent *reflection.RunType, sigs []*reflection.RunType, ctx *EmitContext) bool {
 	return parent != nil && len(sigs) == 1 && len(parent.Children) == 1 && !sigs[0].Readonly &&
-		!looseIndexSig(ctx.Profile(), parent, ctx.ResolveRef) && indexSignatureTier(sigs[0], ctx) == 2
+		!looseIndexSig(ctx.Profile(), parent, ctx.ResolveRef) && indexSignatureTier(sigs[0], ctx) == tierCatchAll
 }
 
 // writeTarget writes past a cast (a union member read through its type): scriptc takes no write to a cast.

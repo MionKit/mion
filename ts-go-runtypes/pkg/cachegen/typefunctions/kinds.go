@@ -149,15 +149,26 @@ func indexSignatureKeyRegex(rt *reflection.RunType, ctx *EmitContext) (string, b
 	return "", false
 }
 
-// indexSignatureTier ranks signatures narrowest-first (0 is narrowest): a pattern or a checked format, a number, any key.
+// The ranks of indexSignatureTier, narrowest first.
+const (
+	tierPattern = iota
+	tierFormat
+	tierNumber
+	tierCatchAll
+	tierCount
+)
+
 func indexSignatureTier(rt *reflection.RunType, ctx *EmitContext) int {
-	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned || checkedKeyFormat(rt, ctx) != nil {
-		return 0
+	if _, patterned := indexSignatureKeyRegex(rt, ctx); patterned {
+		return tierPattern
+	}
+	if checkedKeyFormat(rt, ctx) != nil {
+		return tierFormat
 	}
 	if isNumberKeyed(rt, ctx) {
-		return 1
+		return tierNumber
 	}
-	return 2
+	return tierCatchAll
 }
 
 // indexSignatureKeyGuard is the one key filter of every codec's index-signature arm, nil for a catch-all string one.
@@ -179,47 +190,39 @@ func indexSignatureKeyGuard(rt *reflection.RunType, ctx *EmitContext, key *coden
 }
 
 // orderIndexSignatures sorts narrowest-first; drops matching number siblings so Record<string | number, T> stays flat.
-// A format beside a catch-all of the same value refuses no key, so it is dropped too. No key reaches a second catch-all.
+// A format that only the catch-all follows, with the same value, refuses no key, so it is dropped too.
+// No key reaches a second catch-all.
 func orderIndexSignatures(sigs []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
 	if len(sigs) <= 1 {
 		return sigs
 	}
 	catchAllValue := ""
-	if first := slices.IndexFunc(sigs, func(sig *reflection.RunType) bool { return indexSignatureTier(sig, ctx) == 2 }); first >= 0 {
+	if first := slices.IndexFunc(sigs, func(sig *reflection.RunType) bool { return indexSignatureTier(sig, ctx) == tierCatchAll }); first >= 0 {
 		catchAllValue = indexSigValueID(sigs[first], ctx)
 	}
-	var buckets [3][]*reflection.RunType
+	var buckets [tierCount][]*reflection.RunType
 	var seenNum map[string]bool
 	for _, sig := range sigs {
 		tier := indexSignatureTier(sig, ctx)
 		valueID := indexSigValueID(sig, ctx)
-		switch tier {
-		case 0:
-			if valueID != "" && valueID == catchAllValue && checkedKeyFormat(sig, ctx) != nil {
+		if tier == tierNumber && valueID != "" {
+			if valueID == catchAllValue || seenNum[valueID] {
 				continue
 			}
-		case 1:
-			if valueID != "" {
-				if valueID == catchAllValue || seenNum[valueID] {
-					continue
-				}
-				if seenNum == nil {
-					seenNum = map[string]bool{}
-				}
-				seenNum[valueID] = true
+			if seenNum == nil {
+				seenNum = map[string]bool{}
 			}
-		case 2:
-			if len(buckets[tier]) > 0 {
-				continue
-			}
+			seenNum[valueID] = true
+		}
+		if tier == tierCatchAll && len(buckets[tier]) > 0 {
+			continue
 		}
 		buckets[tier] = append(buckets[tier], sig)
 	}
-	ordered := make([]*reflection.RunType, 0, len(buckets[0])+len(buckets[1])+len(buckets[2]))
-	ordered = append(ordered, buckets[0]...)
-	ordered = append(ordered, buckets[1]...)
-	ordered = append(ordered, buckets[2]...)
-	return ordered
+	if catchAllValue != "" && len(buckets[tierNumber]) == 0 {
+		buckets[tierFormat] = withoutIdleTail(buckets[tierFormat], func(sig *reflection.RunType) bool { return indexSigValueID(sig, ctx) == catchAllValue })
+	}
+	return slices.Concat(buckets[:]...)
 }
 
 // indexLoopArm's guard is nil for a catch-all.
@@ -244,7 +247,8 @@ func (arms indexLoopArms) throwBadKey(ctx *EmitContext, v, key *codenode.Accesso
 
 // indexLoopRules is how one index loop reads signatures in orderIndexSignatures order.
 type indexLoopRules struct {
-	// splitsPatterns: a patternProperties arm runs only where the type's own signatures leave the key as it is.
+	// splitsPatterns: a patternProperties arm runs only where the type's own signatures leave the key as it is,
+	// unless one has a format, which asks nothing of a key a pattern takes.
 	splitsPatterns bool
 	// isIdle reports a signature whose arm writes nothing; nil when every arm writes.
 	isIdle func(sig *reflection.RunType) bool
@@ -263,19 +267,20 @@ func compileIndexLoopArms(signatures []*reflection.RunType, ctx *EmitContext, ru
 	var arms indexLoopArms
 	var guarded, patterns []*reflection.RunType
 	var catchAll *reflection.RunType
+	hasFormat := slices.ContainsFunc(signatures, func(sig *reflection.RunType) bool { return indexSignatureTier(sig, ctx) == tierFormat })
 	for _, sig := range signatures {
 		switch {
-		case rules.splitsPatterns && isSyntheticPatternPropSig(sig):
+		case rules.splitsPatterns && !hasFormat && isSyntheticPatternPropSig(sig):
 			patterns = append(patterns, sig)
-		case indexSignatureTier(sig, ctx) == 2:
+		case indexSignatureTier(sig, ctx) == tierCatchAll:
 			catchAll = sig
 		default:
 			guarded = append(guarded, sig)
 		}
 	}
 	arms.refusesRest = catchAll == nil && len(guarded) > 0
-	if arms.refusesRest && len(guarded) == 1 {
-		arms.keyFormat = checkedKeyFormat(guarded[0], ctx)
+	if own := slices.DeleteFunc(slices.Clone(guarded), isSyntheticPatternPropSig); arms.refusesRest && len(own) == 1 {
+		arms.keyFormat = checkedKeyFormat(own[0], ctx)
 	}
 	if !arms.refusesRest && (catchAll == nil || rules.isIdle != nil && rules.isIdle(catchAll)) {
 		if patterns = withoutIdleTail(patterns, rules.isIdle); len(patterns) == 0 {

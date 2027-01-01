@@ -199,10 +199,12 @@ describe('typeGen — wild coverage', () => {
     let drawn = 0;
     for (let i = 0; i < 200; i++) {
       const plain = withSeededRandom(mixSeed(0x57, 'data', i), () => genType(DATA_GEN_OPTIONS));
-      eachShapeIn(plain, (s) => expect('key' in s && s.kind === 'record', 'a formatted key without the option').toBe(false));
+      eachShapeIn(plain, (shape) =>
+        expect('key' in shape && shape.kind === 'record', 'a formatted key without the option').toBe(false)
+      );
       const asked = withSeededRandom(mixSeed(0x57, 'data', i), () => genType({...DATA_GEN_OPTIONS, keyFormats: true}));
-      eachShapeIn(asked, (s) => {
-        if (s.kind === 'record' && 'key' in s) drawn++;
+      eachShapeIn(asked, (shape) => {
+        if (shape.kind === 'record' && 'key' in shape) drawn++;
       });
     }
     expect(drawn).toBeGreaterThan(0);

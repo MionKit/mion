@@ -369,7 +369,7 @@ func emitIndexSignaturesJsonMutate(parent *reflection.RunType, sigs []*reflectio
 		body.node(unsafeKeyThrow(key))
 	}
 	body.node(siblingNamedSkipCode(ordered[0], ctx, key))
-	if len(arms) == 1 && indexSignatureTier(arms[0].sig, ctx) == 2 {
+	if len(arms) == 1 && indexSignatureTier(arms[0].sig, ctx) == tierCatchAll {
 		body.code(arms[0].code)
 	} else if anyWork {
 		for i, arm := range arms {

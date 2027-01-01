@@ -1140,7 +1140,7 @@ func localKindType(local *codenode.Accessor) *codenode.TSType {
 	case codenode.StepKey:
 		return typeString
 	case codenode.StepArgument, codenode.StepElement, codenode.StepMember, codenode.StepOptionalMember, codenode.StepPosition, codenode.StepIndex,
-		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepCast, codenode.StepNonNull:
+		codenode.StepFromEnd, codenode.StepUnwrap, codenode.StepReplaced, codenode.StepCast, codenode.StepNonNull, codenode.StepNumber:
 		return nil
 	}
 	panic("unreachable")
