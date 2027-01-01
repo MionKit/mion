@@ -148,11 +148,12 @@ it('a strict check names the member once', () => {
   expect(errors({a: 1, c: 1, z: 1})).toHaveLength(2);
   const strict = createValidateFn<Dead>(undefined, {checkUnknowns: true});
   const strictParse = createParseFn<Dead>(undefined, {checkUnknowns: true});
-  for (const value of [{c: 1}, {a: 1, c: 1}]) {
+  const refused: unknown[] = [{c: 1}, {a: 1, c: 1}];
+  for (const value of refused) {
     expect(strict(value)).toBe(false);
     expectValidationError(strictParse, value);
   }
-  const unionKeys = createValidateFn<Dead | {b: string}>(undefined, {checkUnionUnknowns: true});
+  const unionKeys = createValidateFn<Dead | {b: string}>(undefined, {checkUnionUnknowns: true}) as Check;
   expect([unionKeys({b: 'x'}), unionKeys({c: 1}), unionKeys({a: 1, b: 'x'})]).toEqual([true, false, false]);
 });
 

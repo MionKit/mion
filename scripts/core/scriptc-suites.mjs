@@ -284,7 +284,7 @@ const SUITES = [
   {name: 'features/narrowedValueFirst', noCompile: 0, noRun: 0},
   {name: 'features/nativeDateFormat', noCompile: 0, noRun: 0},
   {name: 'features/nestedMarkerCalls', noCompile: 0, noRun: 1},
-  {name: 'features/neverMember', noCompile: 0, noRun: 0},
+  {name: 'features/neverMember', noCompile: 0, noRun: 2},
   {name: 'features/nonEnumerableGuard', noCompile: 8, noRun: 0, noCompileReason: 'class extends Error (scriptc 0.5.1 SC1090)'},
   {name: 'features/nonDataRuleValues', noCompile: 0, noRun: 0},
   {name: 'features/numberMultipleOf', noCompile: 0, noRun: 0},
@@ -441,6 +441,8 @@ const NO_RUN_FORMS = [
 // Standalone tests flagged `no-run` in plain passes for scriptc 0.5.1 limits: Record<string, T> segfaults, recursive/Set/Map<Self>
 // boundary stack overflow, closure wrapper identity on non-primitives, class/Date/mutate return layout conversion.
 const NO_RUN_TESTS = {
+  // A value cast to a type it does not fit: scriptc throws its own conversion error before mion reads it.
+  'features/neverMember': ['=every parse strategy refuses it > mutate', '=the type is read from a value'],
   // A value of the wrong kind, by a cast: scriptc throws its own conversion error before mion reads it.
   // Settings are copied where they become typed, so an error names both fields that ask for the same.
   'mocking/mockValues': [
