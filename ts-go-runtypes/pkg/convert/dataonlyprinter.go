@@ -100,7 +100,7 @@ func (printer *dataOnlyPrinter) printClass(w *typeprint.Walk, n *reflection.RunT
 	return withErr(printer.ctx.classSpelling(n))
 }
 
-// shape keeps public data members, guarded ones optional; a template-literal key reads as the string code indexes with.
+// shape keeps public data members, guarded ones optional; a template or formatted key reads as string.
 func (printer *dataOnlyPrinter) shape(n *reflection.RunType) (typeprint.Shape, error) {
 	drop := func(member *reflection.RunType) bool { return typeprint.IsNonDataMember(printer.ctx.walk, member) }
 	shape, err := typeprint.CollectShape(printer.ctx.walk, n, drop, true, typeprint.MemberKey)

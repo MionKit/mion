@@ -180,7 +180,7 @@ func TestTupleWire_OffRestDecodeChecksTheArrayOnce(t *testing.T) {
 	}
 }
 
-// The one rule every decoder and parser reads: a marker comes back as `undefined`, unless it is a `null` the slot holds.
+// Every decoder and parser reads this rule: a marker comes back as `undefined`, unless it is a `null` the slot holds.
 func TestWireTupleSlot_RestoresAbsent(t *testing.T) {
 	num := &reflection.RunType{ID: "num", Kind: reflection.KindNumber}
 	null := &reflection.RunType{ID: "nul", Kind: reflection.KindNull}

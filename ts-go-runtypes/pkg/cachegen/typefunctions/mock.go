@@ -836,7 +836,7 @@ func mockFormattedKey(loop *codeBuilder, record *codenode.Accessor, signature *r
 	loop.add("if(", isNew, "){", used, ".add(", key, ");", record.Index(at), "=", value, "}")
 }
 
-// mockEarlierKeys: no signature that is read before this one takes key, for a pair with a format in it; nil when there is none.
+// mockEarlierKeys: no signature read before this one takes key, for a pair with a format in it; nil for no such pair.
 func mockEarlierKeys(signature *reflection.RunType, signatures []*reflection.RunType, key *codenode.Accessor, ctx *EmitContext) *codenode.Node {
 	var tests []*codenode.Node
 	for _, other := range orderIndexSignatures(signatures, ctx) {

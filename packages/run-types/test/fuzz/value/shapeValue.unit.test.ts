@@ -8,9 +8,7 @@ import {withSeededRandom, mixSeed} from '../core/seededRng.ts';
 import {FORMAT_LEAVES, genType, isRecursive, type Decl, type GeneratedType, type TypeShape} from '../core/typeGen.ts';
 import {genValidValue, validValue, corruptValue, valueOracleSafe} from './shapeValue.ts';
 
-// Reference validator over the safe subset (an INDEPENDENT oracle for the
-// generated values). Methods / function-typed props are dropped (omitted from
-// the value), so a missing such prop is fine.
+// An independent oracle for the generated values; a missing method or function prop is fine, as both are dropped.
 function conforms(shape: TypeShape, value: unknown, decls: Map<string, Decl>): boolean {
   switch (shape.kind) {
     case 'number':

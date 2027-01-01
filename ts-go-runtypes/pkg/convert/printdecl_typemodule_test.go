@@ -235,7 +235,7 @@ type T = Base;
 	}
 }
 
-// T_ prints a template-literal or formatted key as string, what generated code indexes with; validation checks the pattern.
+// T_ prints a template or formatted key as string, as generated code indexes with it; validation checks it.
 func TestTypeModulePrinter_TemplateKeysPrintAsString(t *testing.T) {
 	roots, modules := typeModules(t, `
 import type * as TF from '@mionjs/run-types/formats';

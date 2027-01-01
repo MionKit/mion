@@ -859,7 +859,7 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	if len(indexes) == 1 && catchAll != nil {
 		return rules
 	}
-	// No document can say which value a key's format asks for, so each value fits them all.
+	// No document can say which value a key's format asks for, so any of them fits.
 	var values []string
 	for _, index := range formatted {
 		values = append(values, r.expr(index.value))
@@ -931,7 +931,6 @@ func (r *docRenderer) indexKeyRules(node *reflection.RunType, indexes []indexPai
 	return rules
 }
 
-// anyOfTexts is the one schema of texts when they are all equal.
 func anyOfTexts(texts []string) string {
 	var arms []string
 	for _, text := range texts {
