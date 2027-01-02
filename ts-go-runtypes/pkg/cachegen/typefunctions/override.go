@@ -74,7 +74,7 @@ func RunsOverride(runType *reflection.RunType, tag string, composedBy string, is
 	return overrideHashForTag(runType, tag) != "" || isRoot && composedByOverride(runType, composedBy)
 }
 
-// reachesParseOverride: a type at or under root is parsed or checked by the user's function, which a typed read would skip.
+// reachesParseOverride: a type at or under root has a user's parse or check, which a typed read would skip.
 func reachesParseOverride(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
 	return reachesNode(root, refTable, func(node *reflection.RunType) bool {
 		return node.Overrides["parseClone"] != "" || node.Overrides["validate"] != ""
@@ -92,7 +92,6 @@ func TransformsByOverride(runType *reflection.RunType, resolve func(ref *reflect
 // buildRedirectEntry mirrors collectJsonCompositeEntry's arg assembly.
 // SoftDeps makes initFromTuple register the custom function's module before the redirect materializes.
 // usePureFn, not getPureFn, throws on a missing module, so an emitter bug never degrades to the family identity.
-// A skeleton puts the cycle check in front of the call.
 // Never disk-cached: trivial to re-derive under a content-addressed cfn key.
 func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, skeleton *CircularSkeleton, opts RenderOpts) *entrymodules.Entry {
 	typed := opts.EmitMode.EmitsTypes()

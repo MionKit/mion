@@ -73,7 +73,7 @@ func (emitter ParseEmitter) childCompiler() parseChildCompiler {
 	return compileParseChild
 }
 
-// EmitConstraints appends the node's format, contains, patternProperties and propertyNames checks to base.
+// EmitConstraints appends the node's own checks, then the user's when it runs after parse.
 func (emitter ParseEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitContext, base RTCode) RTCode {
 	if rt == nil {
 		return base
@@ -94,7 +94,7 @@ type validatorRole int
 
 const (
 	validatorNone validatorRole = iota
-	// validatorReplacesParse: the value is decoded and rewritten, then the user's function alone checks it.
+	// validatorReplacesParse: the value is decoded and rewritten, then only its validate function checks it.
 	validatorReplacesParse
 	// validatorAfterParse: a part has an `overrideParse`, which only the generated parse runs, so the check comes after it.
 	validatorAfterParse
@@ -126,7 +126,6 @@ func parsedByUser(rt *reflection.RunType, ctx *EmitContext) bool {
 	return rt != nil && (overrideHashForTag(rt, parseFamilyTag(ctx)) != "" || rt.Overrides["validate"] != "")
 }
 
-// emitDecodeThenValidate is decode, rewrite, then the user's check.
 func emitDecodeThenValidate(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy) RTCode {
 	v := ctx.Accessor()
 	restore, isNoop := "restoreFromJsonClone", isNoopForRestoreJsonSafe

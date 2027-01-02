@@ -510,10 +510,9 @@ func tryInlineLeafValidateCheck(member *reflection.RunType, ctx *EmitContext, v 
 	return rt.Node
 }
 
-// isInlinableLeafValidateKind reports whether member's validate is a single-expression LEAF for tryInlineLeafValidateCheck.
-// Excluded: a user's own check, format, contains, patternProperties or propertyNames checks and template literals (they hoist a line),
-// compound kinds and Map / Set (they recurse), NonSerializable (CodeNS), and any / unknown / never / symbol
-// (a constant or diagnostic arm, no discriminating value).
+// isInlinableLeafValidateKind reports whether member's validate is one expression for tryInlineLeafValidateCheck.
+// Excluded: a user's own check (inlining skips it), constraints and template literals (they hoist a line),
+// compound kinds (they recurse), any / unknown / never / symbol (a constant or diagnostic discriminates nothing).
 //
 //mion:every-kind TestIsInlinableLeafValidateKind_EveryKindHasARow
 func isInlinableLeafValidateKind(member *reflection.RunType) bool {
@@ -530,8 +529,7 @@ func isInlinableLeafValidateKind(member *reflection.RunType) bool {
 		reflection.KindMethodSignature, reflection.KindCallSignature:
 		return true
 	case reflection.KindClass:
-		// Date, URL and the Temporal builtins emit a bare `instanceof` with no CompileChild; Map / Set
-		// and a plain user class recurse through CompileChild, NonSerializable emits CodeNS.
+		// These emit a bare `instanceof`; Map / Set and a user class recurse, NonSerializable emits CodeNS.
 		return member.SubKind == reflection.SubKindDate || member.SubKind == reflection.SubKindUrl ||
 			reflection.IsTemporalSubKind(member.SubKind)
 	case reflection.KindNever, reflection.KindAny, reflection.KindUnknown, reflection.KindSymbol,
