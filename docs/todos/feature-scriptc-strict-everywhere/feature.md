@@ -241,6 +241,9 @@ Flat todos outside the feature's build order, each with what it waits for:
 - `scriptc-installed-packages-typed.md`: installed packages' types reach scriptc as the exact generated types, no
   cast; likely a new architecture for packages (owner, 2026-12-25). Waits for part 5b.
 
+- `scriptc-strict-message-for-an-override.md`: a strict build with an override fails with a message about mion's own
+  code. Waits for part 4, which may make it pass.
+
 ## Direction
 
 The implementer plans each part. Measure first: build rows alone with `--strict --tier static-only` and list every
