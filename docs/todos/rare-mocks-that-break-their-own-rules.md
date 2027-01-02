@@ -10,7 +10,7 @@ created: 2026-12-31
 
 ## Size
 
-`medium`: sixteen small causes, all in the mock generator and its helpers.
+`medium`: seventeen small causes, all in the mock generator and its helpers.
 
 ## Order
 
@@ -58,6 +58,12 @@ Found while making limits that nothing fits throw, run on 2027-01-02, without a 
 | -------------------------------------- | -------------------------------------------------- | -------------- |
 | 18. `TFT.PlainTime<{min: 'now+PT2H'}>` | within 18 µs of its limit, about 1 of 4 is refused | a later moment |
 
+Found while planning the dev server facts, run on 2027-01-02:
+
+| types in one project                                                                                         | today           | right                    |
+| ------------------------------------------------------------------------------------------------------------ | --------------- | ------------------------ |
+| 19. `FormatString<{pattern: {source: '^[a-z]+$'; flags: ''; mockSamples: ['a']}}>` and the same with `['b']` | both mock `'a'` | `format-sample-conflict` |
+
 - 8: same for a template key beside `patternProperties` and `propertyNames: TF.String<{maxLength: 7}>`: the names fit
   neither key rule (found 2027-01-01, from the code).
 - 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
@@ -67,6 +73,8 @@ Found while making limits that nothing fits throw, run on 2027-01-02, without a 
   to 40 lines in Go. No valid mock changed.
 - 9: the draw goes in whole steps from the minimum. With settings in `values` the result is already cut at the maximum.
 - 10: the same cause as row 1. For a `bigint` the same options throw a raw `RangeError` that names no option.
+- 19: `mockSamples` beside the pattern reports the conflict already. Generated samples are stored in the same place as
+  the written ones, so the check must tell the two apart.
 - 12: owner rule: an option that is passed is checked, used or not. `enumIndex: -1` throws already. An index past the
   last member can only be checked where a union is mocked.
 - 13 to 15: no value can pass, but nobody wrote a sample, so the build does not see it. Generated samples differ per
