@@ -33,16 +33,21 @@ func plainBase(rt *reflection.RunType) (reflection.ReflectionKind, bool) {
 	return kind, kind == reflection.KindString || kind == reflection.KindNumber || kind == reflection.KindBigInt
 }
 
-// LiteralCheck is the code judging a fixed value by the format joined to it, empty when nothing can be decided.
-func LiteralCheck(rt *reflection.RunType) (body string, pureFns []string) {
+// LiteralFormat is the format joined to a fixed value, which LookupForRunType does not find.
+func LiteralFormat(rt *reflection.RunType) (formats.Emitter, bool) {
 	if rt.Kind != reflection.KindLiteral || rt.FormatAnnotation == nil || rt.FormatAnnotation.Refused() != "" {
-		return "", nil
+		return nil, false
 	}
 	base, ok := plainBase(rt)
 	if !ok {
-		return "", nil
+		return nil, false
 	}
-	emitter, ok := formats.Lookup(base, rt.FormatAnnotation.Name)
+	return formats.Lookup(base, rt.FormatAnnotation.Name)
+}
+
+// LiteralCheck is the code judging a fixed value by the format joined to it, empty when nothing can be decided.
+func LiteralCheck(rt *reflection.RunType) (body string, pureFns []string) {
+	emitter, ok := LiteralFormat(rt)
 	if !ok {
 		return "", nil
 	}

@@ -69,7 +69,7 @@ change touched, review its report against the code, and commit it as its own com
   checks samples. The rewrite changes it → one message about the rewrite. Else a rule refuses it → one message that
   names the rule. Never both for one value.
 - One message for each value, also in an enum. More than 5 at one call → 5 and the number not listed.
-- Not decided → builds, no message: no engine, out of time, a pattern that does not compile. A `now` limit is skipped.
+- Not decided → builds, no message: no engine, out of time. A `now` limit is skipped.
 - **Rewrite beside a plain member**: a union with a rewriting text, number or bigint member, and a plain one of the same
   kind. A user's `overrideFormatTransform` counts as a rewrite.
 - Plain = accepts every value: no rule, and no `overrideValidate` of its own.
@@ -87,4 +87,5 @@ change touched, review its report against the code, and commit it as its own com
 - A bigint or date limit is named without its value: ``breaks its `max` ``. A rule about one part names the part:
   ``breaks its `label minLength: 2` ``.
 - A value the engine gives up on is tried once in a session, not at each scan.
-- `'abc' & TF.String<{pattern: {source: '('}}>` has no error, as before: the pattern of a fixed value is never checked.
+- A pattern that does not compile, is unsafe or cannot be read has its usual error beside a fixed value too. Messages
+  about samples are left out there: nothing uses the samples of a fixed value.
