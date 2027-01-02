@@ -1,0 +1,149 @@
+// An override on the key type of a record runs on each of its keys, as it does on a `Map` key.
+
+import {it, expect} from 'vitest';
+import {
+  createGetValidationErrorsFn,
+  createJsonEncoderFn,
+  createJsonParseFn,
+  createParseFn,
+  createRemoveUnknownKeysFn,
+  createValidateFn,
+  overrideFormatTransform,
+  overrideGetValidationErrors,
+  overrideParse,
+  overrideValidate,
+} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
+
+type Id = string & {readonly __brand: 'recordKeyId'};
+overrideValidate<Id>((v): v is Id => v === 'ok');
+type ById = Record<Id, number>;
+type ByIdSignature = {[id: Id]: number; total: number};
+const ids = (key: string) => ({[key]: 1}) as ById;
+
+// The brand check is a `typeof`, so it refuses a key given as text.
+type NumId = number & {readonly __brand: 'recordKeyNumId'};
+overrideValidate<NumId>((v): v is NumId => typeof v === 'number' && v === 1);
+type ByNumId = Record<NumId, string>;
+
+type Tagged = `tag${string}`;
+overrideValidate<Tagged>((v): v is Tagged => v === 'tagged');
+type ByTag = Record<Tagged, number>;
+
+type Code = TF.String<{maxLength: 6; pattern: {source: '^c'; mockSamples: ['c']}}>;
+overrideValidate<Code>((v): v is Code => v === 'other');
+type ByCode = Record<Code, number>;
+
+type Listed = string & {readonly __brand: 'recordKeyListed'};
+overrideGetValidationErrors<Listed>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type ListedTag = `listed${string}`;
+overrideGetValidationErrors<ListedTag>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type ListedFormat = TF.String<{maxLength: 7}>;
+overrideGetValidationErrors<ListedFormat>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+
+type Upper = string & {readonly __brand: 'recordKeyUpper'};
+overrideFormatTransform<Upper>((v) => (v as string).toUpperCase() as Upper);
+
+type Renamed = string & {readonly __brand: 'recordKeyRenamed'};
+overrideParse<Renamed>((v) => ('parsed ' + String(v)) as Renamed);
+
+// Only the template key has an override.
+type Mixed = {[tag: Tagged]: number; [other: `plain${string}`]: string};
+
+const refusedKey = (key: string) => `rt-parse-validation-error: expected string at $.${key}, got string`;
+
+/** Call inside a describe. */
+export function registerRecordKeysCase(): void {
+  it('RecordKeys — validate and its errors ask the override for each key', () => {
+    const validate = createValidateFn<ById>();
+    expect(validate(ids('ok'))).toBe(true);
+    expect(validate(ids('no'))).toBe(false);
+    expect(createValidateFn(ids('ok'))(ids('no'))).toBe(false);
+    expect(createValidateFn<ById>(undefined, {typedInput: true})(ids('no'))).toBe(false);
+    expect(createValidateFn<ById>(undefined, {checkUnknowns: true})(ids('no'))).toBe(false);
+    expect(createValidateFn<ByIdSignature>()({ok: 1, total: 2} as ByIdSignature)).toBe(true);
+    expect(createValidateFn<ByIdSignature>()({no: 1, total: 2} as ByIdSignature)).toBe(false);
+    expect(createGetValidationErrorsFn<ById>()(ids('no'))).toEqual([{path: ['no'], expected: 'never'}]);
+    expect(createGetValidationErrorsFn<ById>()(ids('ok'))).toEqual([]);
+  });
+
+  it('RecordKeys — parse refuses a key the override refuses', () => {
+    for (const parse of [
+      createParseFn<ById>(),
+      createParseFn<ById>(undefined, {strategy: 'mutate'}),
+      createParseFn<ById>(undefined, {strategy: 'compact'}),
+    ]) {
+      expect(parse({ok: 1})).toEqual({ok: 1});
+      expect(() => parse({no: 1})).toThrow(refusedKey('no'));
+    }
+    expect(() => createJsonParseFn<ById>()('{"no":1}')).toThrow(refusedKey('no'));
+  });
+
+  it('RecordKeys — a refused key is unknown, and fits no union member', () => {
+    expect(createRemoveUnknownKeysFn<ById>()({ok: 1, no: 2} as ById)).toEqual({ok: 1});
+    const encode = createJsonEncoderFn<Record<Id, Date> | boolean[]>();
+    expect(() => encode({no: new Date(0)} as Record<Id, Date>)).toThrow('item does not belong to the union');
+  });
+
+  it('RecordKeys — a number key reaches the override as a number', () => {
+    expect(createValidateFn<ByNumId>()({1: 'a'} as ByNumId)).toBe(true);
+    expect(createValidateFn<ByNumId>()({2: 'a'} as ByNumId)).toBe(false);
+    expect(createParseFn<ByNumId>()({1: 'a'})).toEqual({1: 'a'});
+    expect(() => createParseFn<ByNumId>()({2: 'a'})).toThrow(refusedKey('2'));
+    expect(createGetValidationErrorsFn<ByNumId>()({2: 'a'} as ByNumId)).toEqual([{path: ['2'], expected: 'never'}]);
+  });
+
+  it('RecordKeys — a template key must fit its template and the override', () => {
+    const validate = createValidateFn<ByTag>();
+    expect(validate({tagged: 1})).toBe(true);
+    expect(validate({tagOther: 1})).toBe(false);
+    expect(validate({other: 1} as never)).toBe(false);
+    expect(() => createParseFn<ByTag>()({tagOther: 1})).toThrow(refusedKey('tagOther'));
+  });
+
+  it('RecordKeys — the override answers in place of a pattern', () => {
+    expect(createValidateFn<Code>()('other')).toBe(true);
+    expect(createValidateFn<ByCode>()({other: 1} as ByCode)).toBe(true);
+    expect(createValidateFn<ByCode>()({code: 1} as ByCode)).toBe(false);
+  });
+
+  it('RecordKeys — a key rule with no override keeps its own check', () => {
+    const validate = createValidateFn<Mixed>();
+    expect(validate({tagged: 1, plainA: 'a'})).toBe(true);
+    expect(validate({tagOther: 1})).toBe(false);
+    expect(validate({plainA: 1} as never)).toBe(false);
+    expect(validate({other: 'a'} as never)).toBe(false);
+    expect(createParseFn<Mixed>()({tagged: 1, plainA: 'a'})).toEqual({tagged: 1, plainA: 'a'});
+  });
+
+  it('RecordKeys — an errors override lists the errors of each key', () => {
+    const atKey = (key: string) => [{path: [key], expected: 'override'}];
+    expect(createGetValidationErrorsFn<Record<Listed, number>>()({a: 1} as Record<Listed, number>)).toEqual(atKey('a'));
+    expect(createGetValidationErrorsFn<Record<Listed, unknown>>()({a: 1} as Record<Listed, unknown>)).toEqual(atKey('a'));
+    const listTag = createGetValidationErrorsFn<Record<ListedTag, number>>();
+    expect(listTag({listedA: 1})).toEqual(atKey('listedA'));
+    expect(listTag({other: 1} as never)).toEqual(atKey('other'));
+    const listFormat = createGetValidationErrorsFn<Record<ListedFormat, number>>();
+    expect(listFormat({a: 1} as Record<ListedFormat, number>)).toEqual(atKey('a'));
+    expect(listFormat({longerKey: 1} as Record<ListedFormat, number>)).toEqual(atKey('longerKey'));
+  });
+
+  it('RecordKeys — a key is checked, never rewritten or parsed', () => {
+    const upper = createParseFn<Record<Upper, number>>();
+    expect(upper({OK: 1})).toEqual({OK: 1});
+    expect(() => upper({ok: 1})).toThrow(refusedKey('ok'));
+    expect(createParseFn<Record<Renamed, number>>()({a: 1})).toEqual({a: 1});
+  });
+}
