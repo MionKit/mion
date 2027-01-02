@@ -466,8 +466,8 @@ const NO_RUN_TESTS = {
   // The binary types a JSON value as the first union member that fits; a missing `any` field fits, so it adds the key.
   'features/unionParseKeepsKeys': ['=a parser that refuses unknown keys picks as before > checkUnknowns writes no key back'],
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
-  // A binary refuses to cast a Map or a Set whose items have an optional key to a union of two,
-  // and to take one that `mutate` wrote into, with or without a union.
+  // value-of-another-collection-type: these Maps and Sets are built with other item types than the declared ones.
+  // `mutate` also writes into one, which a typed Map or Set then refuses.
   'features/unionMemberKeepsKeys': [
     '=a value of one member comes back equal > clone: mapValues',
     '=a value of one member comes back equal > clone: mapKeys',

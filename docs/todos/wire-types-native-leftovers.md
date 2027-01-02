@@ -35,6 +35,10 @@ its blocker is gone.
 4. A record that mixes a declared key with others, `{id: TF.Uppercase; [k: string]: TF.Lowercase | TF.Uppercase}`, is left
    out of the native `format-transform/Containers` parse. Parse builds it as an untyped object, which scriptc cannot
    write to. Node is right. Fix: put the case back once scriptc builds it.
+5. A native `clone` decoder refuses its own JSON for an optional key that is one of two Maps (reported 2027-01-02 while
+   building #1026, cause not known, run it first):
+   `{k?: Map<string, {id: string; a?: string}> | Map<string, {n: number}>}` throws `expected union at $.k, got array`.
+   With a required key it works.
 
 ## Done when
 

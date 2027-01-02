@@ -50,6 +50,15 @@ rewrites in parse, which only changed when it was found.
    type U = {b?: unknown[]} | {b: [unknown | null]; id: string};
    // {b: []} is written as {"b":[null]}, and comes back as {b: [null]}
    ```
+6. Two parse strategies differ when an `overrideValidate` refuses one member of a union:
+
+   ```ts
+   type Small = {id: string}; type Big = {id: string; more: string};
+   overrideValidate<Big>((v): v is Big => v?.more === 'ok');
+   // Small | Big, {id: 'i', more: 'no'}: parse gives {id: 'i'} with clone, {id: 'i', more: 'no'} with compact
+   ```
+
+   Right: both drop `more`. Add it to `test/suites/overrides/UnionMemberPick.ts`.
 
 ## Direction
 
@@ -64,5 +73,6 @@ None.
 
 - Cases 1 to 4 give one answer in parse and in decode with validate, in each strategy, through both call shapes.
 - Case 5 comes back as `{b: []}` in each strategy.
+- Case 6 gives `{id: 'i'}` in `clone` and `compact`.
 - The parse fuzz lane passes with 2,500 rounds on three seeds.
 - The simplify-comments pass ran on every touched source file, as its own commit.

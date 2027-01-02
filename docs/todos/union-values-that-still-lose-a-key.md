@@ -27,6 +27,8 @@ type B = {id: string; next?: B; b?: string};
 // 2. An index signature beside an object, as the whole type. As a property ({p: ...} | {p: ...}) it is right.
 type Open = {[key: string]: {id: string}} | {c: {id: string; email: string}};
 // {c: {id: 'i', email: 'e'}} is written as {"c":{"id":"i"}}
+// compact too, once both keys are optional: {[key: string]: {id: string; a?: string}} | {c: {id: string; b?: string}}
+// {c: {id: 'i', b: 'b'}} is written as [0,{"c":["i",0]}]
 
 // 3. A class beside a plain object, as the whole type. As a property it is right.
 class F {f = 'f'}
