@@ -14,7 +14,8 @@ created: 2027-01-01
 
 ## Order
 
-Any time. The owner has not picked it yet.
+Any time, low priority. Owner, 2027-01-02: a lost getter is fine as long as all declared data is sent and received. So
+only the places where our own code loses declared data count.
 
 ## Intent
 
