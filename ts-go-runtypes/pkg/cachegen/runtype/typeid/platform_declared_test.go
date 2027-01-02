@@ -7,7 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/testfixtures"
 )
 
-// Where a type is declared decides if it is data: a platform type stays not data unless another file adds a member.
+// Where a type is declared decides if it is data: a platform type stays not data, whatever another file adds to it.
 
 type platformIntent struct {
 	// Extra tsconfig compiler options; empty lists the staged runtime packages in `types`.
@@ -91,10 +91,15 @@ var (
 	// A second declaration of an existing method name counts as a restatement, whatever its parameters.
 	addedOverload = platformIntent{spelled: "Headers", extra: globals("interface Headers {get(name: string, fallback: string): string}\n"), notData: true, builtin: "Headers"}
 
-	addedMember      = platformIntent{spelled: "Headers", extra: globals("interface Headers {mine: string}\n")}
-	addedCallSig     = platformIntent{spelled: "Headers", extra: globals("interface Headers {(): void}\n")}
-	interfaceExtends = platformIntent{spelled: "Headers", extra: globals("interface Base {a: string}\ninterface Headers extends Base {}\n")}
-	classExtends     = platformIntent{spelled: "RuntimeHandle", extra: globals("declare class Base {a: string}\ndeclare class RuntimeHandle extends Base {}\n")}
+	addedMember      = platformIntent{spelled: "Headers", extra: globals("interface Headers {mine: string}\n"), notData: true, builtin: "Headers"}
+	addedCallSig     = platformIntent{spelled: "Headers", extra: globals("interface Headers {(): void}\n"), notData: true, builtin: "Headers"}
+	interfaceExtends = platformIntent{spelled: "Headers", extra: globals("interface Base {a: string}\ninterface Headers extends Base {}\n"), notData: true, builtin: "Headers"}
+	classExtends     = platformIntent{spelled: "RuntimeHandle", extra: globals("declare class Base {a: string}\ndeclare class RuntimeHandle extends Base {}\n"), notData: true, builtin: "RuntimeHandle"}
+	packageAdds      = platformIntent{spelled: "Error", notData: true, builtin: "Error", extra: map[string]string{"node_modules/@types/handles-more/index.d.ts": "interface Error {code: string}\n"}, options: `"types":["node","handles","handles-more"]`}
+	projectAdds      = platformIntent{spelled: "Error", notData: true, builtin: "Error", extra: map[string]string{"augment.ts": "export {};\ndeclare global {\n  interface Error {code: string}\n}\n"}}
+	envUnfilled      = platformIntent{spelled: "NodeJS.Env", notData: true, builtin: "Env", extra: envGlobals("")}
+	envRestated      = platformIntent{spelled: "NodeJS.Env", notData: true, builtin: "Env", extra: envGlobals("TZ?: string")}
+	envFilled        = platformIntent{spelled: "NodeJS.Env", extra: envGlobals("PORT: string")}
 	userOnlyShape    = platformIntent{spelled: "Widget", extra: globals("interface Widget {id: string}\ndeclare var Widget: {new (): Widget};\n")}
 	userOnlyClass    = platformIntent{spelled: "Emitter", extra: globals("declare class Emitter {on(): void}\n")}
 	libraryClass     = platformIntent{spelled: "Dto", imports: "import {Dto} from 'dto-lib';\n"}
@@ -147,9 +152,17 @@ interface AmbientGlobal {
 }
 `
 
+// envGlobals fills an interface with no runtime value, as a project does with `NodeJS.ProcessEnv`.
+func envGlobals(member string) map[string]string {
+	return map[string]string{
+		"node_modules/@types/handles/index.d.ts": "declare namespace NodeJS {\n  interface Dict<T> {[key: string]: T | undefined}\n  interface Env extends Dict<string> {TZ?: string}\n}\n",
+		"augment.ts":                             "export {};\ndeclare global {\n  namespace NodeJS {\n    interface Env {" + member + "}\n  }\n}\n",
+	}
+}
+
 var allPlatformIntents = []platformIntent{
 	emptyMerge, restatedMembers, varOnly, packageRestates, ambientModule, globalNamespace, declareGlobal, inheritedRestated,
-	addedOverload, addedMember, addedCallSig, interfaceExtends, classExtends, userOnlyShape, userOnlyClass, libraryClass,
+	addedOverload, addedMember, addedCallSig, interfaceExtends, classExtends, packageAdds, projectAdds, envUnfilled, envRestated, envFilled, userOnlyShape, userOnlyClass, libraryClass,
 	notInTypes, namespaceNotIn, noTypesList, libWithoutTypes, ambientLibrary, ambientLibraryGlobal, customTypeRoot,
 	nodeModulesNotInTypes, referenceChain, wildcardTypes, firstPartyReference, dependencyReference, moduleClassInTypes,
 }
@@ -281,27 +294,56 @@ func TestPlatformDeclared_AddedOverloadIsARestatement_Value(t *testing.T) {
 	addedOverload.checkRoot(t, true)
 }
 
-func TestPlatformDeclared_AddedMemberStaysData_Static(t *testing.T) { addedMember.checkRoot(t, false) }
-func TestPlatformDeclared_AddedMemberStaysData_Value(t *testing.T)  { addedMember.checkRoot(t, true) }
+func TestPlatformDeclared_AddedMemberStaysNotData_Static(t *testing.T) {
+	addedMember.checkRoot(t, false)
+}
+func TestPlatformDeclared_AddedMemberStaysNotData_Value(t *testing.T) { addedMember.checkRoot(t, true) }
 
-func TestPlatformDeclared_AddedCallSignatureStaysData_Static(t *testing.T) {
+func TestPlatformDeclared_PackageAddedMemberStaysNotData_Static(t *testing.T) {
+	packageAdds.checkRoot(t, false)
+}
+func TestPlatformDeclared_PackageAddedMemberStaysNotData_Value(t *testing.T) {
+	packageAdds.checkRoot(t, true)
+}
+
+func TestPlatformDeclared_ProjectAddedMemberStaysNotData_Static(t *testing.T) {
+	projectAdds.checkRoot(t, false)
+}
+func TestPlatformDeclared_ProjectAddedMemberStaysNotData_Value(t *testing.T) {
+	projectAdds.checkRoot(t, true)
+}
+
+func TestPlatformDeclared_InterfaceTheProjectFills_Static(t *testing.T) {
+	for _, intent := range []platformIntent{envUnfilled, envRestated, envFilled} {
+		intent.checkRoot(t, false)
+	}
+}
+func TestPlatformDeclared_InterfaceTheProjectFills_Value(t *testing.T) {
+	for _, intent := range []platformIntent{envUnfilled, envRestated, envFilled} {
+		intent.checkRoot(t, true)
+	}
+}
+
+func TestPlatformDeclared_AddedCallSignatureStaysNotData_Static(t *testing.T) {
 	addedCallSig.checkRoot(t, false)
 }
-func TestPlatformDeclared_AddedCallSignatureStaysData_Value(t *testing.T) {
+func TestPlatformDeclared_AddedCallSignatureStaysNotData_Value(t *testing.T) {
 	addedCallSig.checkRoot(t, true)
 }
 
-func TestPlatformDeclared_InterfaceHeritageStaysData_Static(t *testing.T) {
+func TestPlatformDeclared_InterfaceHeritageStaysNotData_Static(t *testing.T) {
 	interfaceExtends.checkRoot(t, false)
 }
-func TestPlatformDeclared_InterfaceHeritageStaysData_Value(t *testing.T) {
+func TestPlatformDeclared_InterfaceHeritageStaysNotData_Value(t *testing.T) {
 	interfaceExtends.checkRoot(t, true)
 }
 
-func TestPlatformDeclared_ClassHeritageStaysData_Static(t *testing.T) {
+func TestPlatformDeclared_ClassHeritageStaysNotData_Static(t *testing.T) {
 	classExtends.checkRoot(t, false)
 }
-func TestPlatformDeclared_ClassHeritageStaysData_Value(t *testing.T) { classExtends.checkRoot(t, true) }
+func TestPlatformDeclared_ClassHeritageStaysNotData_Value(t *testing.T) {
+	classExtends.checkRoot(t, true)
+}
 
 func TestPlatformDeclared_UserOnlyShapeStaysData_Static(t *testing.T) {
 	userOnlyShape.checkRoot(t, false)
@@ -393,7 +435,7 @@ func TestPlatformDeclared_FormEquivalence(t *testing.T) {
 	}
 }
 
-// A view keeps its lib name unless a package adds a member, which makes it the author's and `Uint8Array` stands in.
+// A view keeps its lib name, also when a package adds a member to it.
 func binaryViewBuiltin(t *testing.T, restated string, valueShape bool) string {
 	t.Helper()
 	intent := platformIntent{spelled: "Float32Array", extra: map[string]string{"node_modules/@types/typed/index.d.ts": restated}}
@@ -417,14 +459,14 @@ func TestPlatformDeclared_BinaryViewRestatedByRuntimePackage_Value(t *testing.T)
 }
 
 func TestPlatformDeclared_BinaryViewExtendedByRuntimePackage_Static(t *testing.T) {
-	if got := binaryViewBuiltin(t, "interface Float32Array {extra(): void}\n", false); got != "Uint8Array" {
-		t.Errorf("builtin = %q, want Uint8Array standing in for a view the lib alone does not declare", got)
+	if got := binaryViewBuiltin(t, "interface Float32Array {extra(): void}\n", false); got != "Float32Array" {
+		t.Errorf("builtin = %q, want the lib name", got)
 	}
 }
 
 func TestPlatformDeclared_BinaryViewExtendedByRuntimePackage_Value(t *testing.T) {
-	if got := binaryViewBuiltin(t, "interface Float32Array {extra(): void}\n", true); got != "Uint8Array" {
-		t.Errorf("builtin = %q, want Uint8Array standing in for a view the lib alone does not declare", got)
+	if got := binaryViewBuiltin(t, "interface Float32Array {extra(): void}\n", true); got != "Float32Array" {
+		t.Errorf("builtin = %q, want the lib name", got)
 	}
 }
 

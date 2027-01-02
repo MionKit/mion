@@ -5,6 +5,7 @@
 package typeid
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/typescript-go/shim/ast"
@@ -13,7 +14,7 @@ import (
 )
 
 // platformDeclaredGlobalOf finds a lib or environment class; run it AFTER the supported natives.
-func platformDeclaredGlobalOf(typeChecker *checker.Checker, environment Environment, tsType *checker.Type) (string, bool) {
+func platformDeclaredGlobalOf(environment Environment, tsType *checker.Type) (string, bool) {
 	if tsType == nil {
 		return "", false
 	}
@@ -25,39 +26,25 @@ func platformDeclaredGlobalOf(typeChecker *checker.Checker, environment Environm
 	if symbol.Flags&(ast.SymbolFlagsInterface|ast.SymbolFlagsClass) == 0 {
 		return "", false
 	}
-	if !declaredByPlatform(typeChecker, environment, tsType, symbol) {
+	// One platform declaration is enough: a member the project adds to `Error` does not make it data.
+	isPlatform := func(declaration *ast.Node) bool { return isPlatformDeclaration(declaration, environment) }
+	if !slices.ContainsFunc(symbol.Declarations, isPlatform) || isFilledByProject(symbol, isPlatform) {
 		return "", false
 	}
 	return symbol.Name, true
 }
 
-// declaredByPlatform: a platform declaration exists and no other one adds a member or a heritage clause.
-func declaredByPlatform(typeChecker *checker.Checker, environment Environment, tsType *checker.Type, symbol *ast.Symbol) bool {
-	return declaredBy(typeChecker, tsType, symbol, func(declaration *ast.Node) bool {
-		return isPlatformDeclaration(declaration, environment)
+// isFilledByProject: an interface no runtime value has the name of, left open for the project to add members to, as
+// `NodeJS.ProcessEnv` is. With such members it is the project's own type.
+func isFilledByProject(symbol *ast.Symbol, isPlatform func(*ast.Node) bool) bool {
+	return symbol.Flags&ast.SymbolFlagsValue == 0 && slices.ContainsFunc(symbol.Declarations, func(declaration *ast.Node) bool {
+		return !isPlatform(declaration) && ast.IsInterfaceDeclaration(declaration) &&
+			(declaration.AsInterfaceDeclaration().HeritageClauses != nil || slices.ContainsFunc(declaration.Members(), func(member *ast.Node) bool {
+				// The member's own symbol knows its file only; the merged one has every declaration.
+				merged := symbol.Members[member.Symbol().Name]
+				return merged == nil || !slices.ContainsFunc(merged.Declarations, isPlatform)
+			}))
 	})
-}
-
-// declaredBy is declaredByPlatform with a caller-chosen platform test (IsNativeUrl passes `.d.ts` files).
-func declaredBy(typeChecker *checker.Checker, tsType *checker.Type, symbol *ast.Symbol, isPlatform func(*ast.Node) bool) bool {
-	hasPlatform, hasAuthored := false, false
-	for _, declaration := range symbol.Declarations {
-		if isPlatform(declaration) {
-			hasPlatform = true
-		} else {
-			hasAuthored = true
-		}
-	}
-	if !hasPlatform || !hasAuthored {
-		return hasPlatform
-	}
-	platformMembers := platformMemberNames(typeChecker, tsType, symbol, isPlatform)
-	for _, declaration := range symbol.Declarations {
-		if !isPlatform(declaration) && addsMembers(declaration, platformMembers) {
-			return false
-		}
-	}
-	return true
 }
 
 // isPlatformDeclaration: lib or environment globals only; a module export of a loaded package stays data.
@@ -101,59 +88,6 @@ func InsideGlobalAugmentation(declaration *ast.Node) bool {
 	return false
 }
 
-// platformMemberNames is every member name the platform declarations give the type, own and inherited.
-// Authored heritage is refused by addsMembers first, so the base types here are the platform's.
-func platformMemberNames(typeChecker *checker.Checker, tsType *checker.Type, symbol *ast.Symbol, isPlatform func(*ast.Node) bool) map[string]bool {
-	names := map[string]bool{}
-	for _, declaration := range symbol.Declarations {
-		if !isPlatform(declaration) {
-			continue
-		}
-		for _, member := range shapeMembers(declaration) {
-			if memberSymbol := member.Symbol(); memberSymbol != nil {
-				names[memberSymbol.Name] = true
-			}
-		}
-	}
-	for _, baseType := range BaseTypesOf(typeChecker, tsType) {
-		for _, property := range typeChecker.GetPropertiesOfType(baseType) {
-			names[property.Name] = true
-		}
-	}
-	return names
-}
-
-// shapeMembers are the member nodes of an interface or class declaration; a `var`, function or namespace has none.
-func shapeMembers(declaration *ast.Node) []*ast.Node {
-	if declaration.Kind == ast.KindInterfaceDeclaration || declaration.Kind == ast.KindClassDeclaration {
-		return declaration.Members()
-	}
-	return nil
-}
-
-// addsMembers matches by name, so an extra overload is a restatement, not an added member.
-func addsMembers(declaration *ast.Node, platformMembers map[string]bool) bool {
-	switch declaration.Kind {
-	case ast.KindInterfaceDeclaration:
-		if declaration.AsInterfaceDeclaration().HeritageClauses != nil {
-			return true
-		}
-	case ast.KindClassDeclaration:
-		if declaration.AsClassDeclaration().HeritageClauses != nil {
-			return true
-		}
-	default:
-		return false
-	}
-	for _, member := range shapeMembers(declaration) {
-		memberSymbol := member.Symbol()
-		if memberSymbol == nil || !platformMembers[memberSymbol.Name] {
-			return true
-		}
-	}
-	return false
-}
-
 // symbolForLibLookup resolves the declaration symbol behind a possibly
 // instantiated type: a generic reference (`ArrayIterator<number>`) carries the
 // instantiation, and only its target names the declaration.
@@ -176,7 +110,7 @@ func NotDataBuiltinOf(typeChecker *checker.Checker, environment Environment, tsT
 	if name, ok := BinaryRootBaseOf(typeChecker, tsType); ok {
 		return name, true
 	}
-	return platformDeclaredGlobalOf(typeChecker, environment, tsType)
+	return platformDeclaredGlobalOf(environment, tsType)
 }
 
 // IsBinaryBuiltin reports a binary type NotDataBuiltinOf takes whole: a view, a raw buffer or a raw-buffer subclass.
@@ -215,7 +149,7 @@ func isNonPublic(member *ast.Symbol) bool {
 // binaryViewClassRef is the view's `globalThis.<name>`; `Uint8Array` stands in for a non-lib one.
 func binaryViewClassRef(typeChecker *checker.Checker, tsType *checker.Type) string {
 	// Lib only: a name a runtime types package declares (`Buffer`) is no global in every runtime.
-	if name, ok := platformDeclaredGlobalOf(typeChecker, nil, tsType); ok {
+	if name, ok := platformDeclaredGlobalOf(nil, tsType); ok {
 		return name
 	}
 	return "Uint8Array"

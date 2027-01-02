@@ -6,8 +6,10 @@ Read before changing what counts as data or what enters a structural type id.
 
 - Decided by where it is declared: `typeid.NotDataBuiltinOf` ([libglobal.go](libglobal.go)).
 - Interface or class with ≥1 declaration in the platform = not data.
-- Unless another declaration adds a member the platform lacks (own or inherited), or extends something.
-- An empty merge, a `var` or a restated member list changes nothing.
+- A declaration merged into it changes nothing, whatever it adds: a patched built-in is the plain one, same id and code.
+  Data members a project patches in are a warning (`PatchedBuiltins`, [patched_builtin.go](patched_builtin.go)).
+- Except an interface with no runtime value (`NodeJS.ProcessEnv`): it is made to be filled, so with members
+  of the project it is the project's type (`isFilledByProject`).
 - No name list, ever. No folder test.
 
 ### The platform = bundled lib + environment the project loads
