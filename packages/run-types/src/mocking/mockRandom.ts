@@ -42,8 +42,8 @@ export function mulberry32(state: number): () => number {
 export class MockRandom {
   // Undefined in native mode; the presence of a stream is what switches every method to seeded behavior.
   private readonly next: (() => number) | undefined;
-  // Follows the size of the mock: a text takes one number per character.
-  private draws = 0;
+  /** Internal: the numbers drawn so far. A text takes one per character, a date one, a fixed word none. **/
+  draws = 0;
   /** Internal: a union had to end the mock for its size. **/
   wasCut = false;
 
@@ -99,7 +99,7 @@ export class MockRandom {
 
   /** Internal: asked by a union that can end the mock. Another limit changes what a seed gives. **/
   isPastSize(): boolean {
-    // About 100 kB of JSON.
+    // About 100 kB of text.
     if (this.draws <= 80_000) return false;
     this.wasCut = true;
     return true;

@@ -237,7 +237,7 @@ describe('the arms of a union', () => {
     expect(start(ending, 3, -1).left).toBe(3);
   });
 
-  it('past the size limit takes the soonest arm without a draw, unless an arm is forced or none ends', () => {
+  it('past the size limit draws an arm that reaches no loop, else takes the soonest one', () => {
     const call = callWith({});
     for (let count = 0; count < 80_000; count++) call.r.float();
     expect(call.r.isPastSize()).toBe(false);
@@ -246,6 +246,10 @@ describe('the arms of a union', () => {
     expect(call.r.wasCut).toBe(false);
     expect([1, 2, 3, 4].map(() => start(call, 3, 2).arm)).toEqual([2, 2, 2, 2]);
     expect(call.r.wasCut).toBe(true);
+    const free = [1, 2, 3, 4, 5, 6, 7, 8].map(() => start(call, 4, 2, -1, [0, 2]).arm);
+    expect(new Set(free)).toEqual(new Set([0, 2]));
+    expect(start({...call, ending: true}, 4, 2, -1, [0, 3]).arm).toBe(2);
+    expect(start(call, 4, 2, 1, [0, 3]).arm).toBe(1);
     expect(start({...call, o: callWith({unionIndex: 1}).o}, 3, 2).arm).toBe(1);
     expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(() => start(call, 3, -1).arm)).size).toBe(3);
   });

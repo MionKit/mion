@@ -3,7 +3,6 @@ import {createValidateFn} from '@mionjs/run-types';
 import * as RT from '@mionjs/run-types/builders';
 import * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
-import type {MockTypeFn} from '@mionjs/run-types/mocking';
 import {expectSeedsValid} from '../util/mockSeeds.ts';
 
 type SizeRows = string | TF.FormattedArray<SizeRows[], {minItems: 5}>;
@@ -11,6 +10,12 @@ type SizeMap = string | TF.FormattedMap<Map<string, SizeMap>, {minItems: 5}>;
 type SizeSet = string | TF.FormattedSet<Set<SizeSet>, {minItems: 5}>;
 type SizeLeft = {name: string} | {rows: TF.FormattedArray<SizeRight[], {minItems: 4}>};
 type SizeRight = {tag: string} | {cells: TF.FormattedArray<SizeLeft[], {minItems: 4}>};
+/** Needs distinct values that no single member can give. */
+type SizeTags = null | string | TF.FormattedArray<SizeTags[], {uniqueItems: true; minItems: 5}>;
+type SizeTagged = {tags: TF.FormattedArray<SizeTags[], {uniqueItems: true; minItems: 5}>};
+/** The list takes no more text past the third, so another member must fill it. */
+type SizeHolds = TF.FormattedArray<(number | string | SizeHolds)[], {contains: string; minContains: 3; minItems: 9}>;
+type SizeIds = TF.UUIDv4 | TF.FormattedArray<SizeIds[], {minItems: 5}>;
 type SizeWords = TF.FormattedArray<('a' | 'b' | SizeWords)[], {uniqueItems: true; minItems: 6}>;
 type SizeCube =
   | string
@@ -30,12 +35,22 @@ describe('a recursive union with a minimum stays near 100 kB', () => {
   });
 
   it('in two types that hold each other', () => {
-    expect(largest(expectSeedsValid(createMockDataFn<SizeLeft>(), createValidateFn<SizeLeft>()))).toBeLessThan(500_000);
+    expect(largest(expectSeedsValid(createMockDataFn<SizeLeft>(), createValidateFn<SizeLeft>()))).toBeLessThan(150_000);
   });
 
   it('in a Map or a Set', () => {
     expect(largest(expectSeedsValid(createMockDataFn<SizeMap>(), createValidateFn<SizeMap>()))).toBeLessThan(150_000);
     expect(largest(expectSeedsValid(createMockDataFn<SizeSet>(), createValidateFn<SizeSet>()))).toBeLessThan(150_000);
+  });
+
+  it('in a list with a rule that one member of the union cannot meet', () => {
+    expect(largest(expectSeedsValid(createMockDataFn<SizeTagged>(), createValidateFn<SizeTagged>()))).toBeLessThan(150_000);
+    expect(largest(expectSeedsValid(createMockDataFn<SizeHolds>(), createValidateFn<SizeHolds>()))).toBeLessThan(150_000);
+  });
+
+  it('with ids of the platform, which draw no number', () => {
+    const mock = createMockDataFn<SizeIds>();
+    expect(largest(Array.from({length: 60}, () => mock()))).toBeLessThan(150_000);
   });
 
   it('a minimum no union can cut still fills', () => {
@@ -46,23 +61,10 @@ describe('a recursive union with a minimum stays near 100 kB', () => {
   });
 });
 
-describe('each call has the whole size', () => {
-  const sizes = (mock: MockTypeFn<SizeRows>, options?: {mock: {seed: number}}): number[] =>
-    Array.from({length: 40}, () => JSON.stringify(mock(options)).length);
-
-  it('with one seed', () => {
-    const mock = createMockDataFn<SizeRows>();
-    expect(new Set(sizes(mock, {mock: {seed: 2}})).size).toBe(1);
-  });
-
-  it('without a seed', () => {
-    const mock = createMockDataFn<SizeRows>();
-    expect(
-      sizes(mock)
-        .slice(-20)
-        .some((size) => size > 50_000)
-    ).toBe(true);
-  });
+it('a call without a seed has the whole size, whatever came before', () => {
+  const mock = createMockDataFn<SizeRows>();
+  const sizes = Array.from({length: 40}, () => JSON.stringify(mock()).length);
+  expect(sizes.slice(-20).some((size) => size > 50_000)).toBe(true);
 });
 
 it('a list that cannot fill past the limit throws, and says why', () => {

@@ -55,7 +55,7 @@ export interface UnionTry {
   count: number;
   soonest: number;
 }
-export type UnionStart = (call: MockCall, count: number, soonest: number, named?: number) => UnionTry;
+export type UnionStart = (call: MockCall, count: number, soonest: number, named?: number, free?: number[]) => UnionTry;
 export type UnionNext = (at: UnionTry, error: unknown) => UnionTry;
 export type RecordFits = (options: MockCall['o'], visits: number, declared: number, min: number) => void;
 
@@ -310,18 +310,26 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
 
 // Written out, not `UnionTry`: a native build would then read a second copy of `MockRandom` from the package.
 /** `soonest`: the arm with the shortest way to an end, -1 for none. `left`: the arms still to try, this one included.
- *  `named`: the arm `values` hold settings for, the only one to try; -1 for none. **/
+ *  `named`: the arm `values` hold settings for, the only one to try; -1 for none.
+ *  `free`: the arms that reach no loop. Past the size limit one of them is drawn: a list may need distinct values. **/
 export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
+  const int = utl.getPureFn(mockInt) as NumberDraw;
   const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
   return function _mock_union_start(
     call: MockCall,
     count: number,
     soonest: number,
-    named: number = -1
+    named: number = -1,
+    free?: number[]
   ): {call: MockCall; arm: number; left: number; count: number; soonest: number} {
     if (named >= 0) return {call, arm: named, left: 1, count, soonest: -1};
-    const isEnding = soonest >= 0 && call.o.unionIndex === undefined && (call.ending || call.r.isPastSize());
-    return {call, arm: isEnding ? soonest : unionArm(call.r, call.o.unionIndex, count), left: count, count, soonest};
+    let arm = soonest;
+    if (soonest < 0 || call.o.unionIndex !== undefined) arm = unionArm(call.r, call.o.unionIndex, count);
+    else if (!call.ending) {
+      if (!call.r.isPastSize()) arm = unionArm(call.r, undefined, count);
+      else if (free) arm = free[int(call.r, 0, free.length - 1)]!;
+    }
+    return {call, arm, left: count, count, soonest};
   };
 }, mockUnionStartId);
 
