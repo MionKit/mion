@@ -56,6 +56,12 @@ const FIXED_TYPES: Readonly<Record<string, string>> = {
   template: '{id: `user-${number}`; tag?: `${string}:${string}`; flag: `is-${boolean}`}',
   template_root: '`v${number}`',
   template_union: '`a-${number}` | `b-${string}` | 1',
+  union_shared_property:
+    '{next?: T; at: Date; op: string} | ' +
+    "{next?: T; at: Date; amount: number; note?: import('@mionjs/run-types/formats').String<{transform: {lowercase: true}}>}",
+  union_shared_list: '{next: T[]; list?: T; op: string} | {next?: T[]; list?: T; flag: boolean} | {amount: number}',
+  union_shared_before_label:
+    "{next?: Map<string, T>; op: string; kind: 'op'} | {next?: Map<string, T>; op: number; kind: 'amount'}",
   object_keyword: '{anything: object; list: object[]}',
 };
 

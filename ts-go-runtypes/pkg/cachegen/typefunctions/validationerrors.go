@@ -395,7 +395,7 @@ func (ValidationErrorsEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitCont
 // EmitDependencyCall pushes the access path around the call, so the child's errors carry it.
 // An override child gets its own copy of the path: user code may keep the array, and the live one is reused.
 func (ValidationErrorsEmitter) EmitDependencyCall(rt *reflection.RunType, childID string, ctx *EmitContext) *codenode.Node {
-	if ctx.walker.OverrideOpKey != "" && rt.Overrides[ctx.walker.OverrideOpKey] != "" {
+	if ctx.walker.hasOverride(rt) {
 		ownPath := codenode.Code(ctx.pathArgument(), ".slice()")
 		if path, _ := ctx.AccessPath(nil); path != nil {
 			ownPath = codenode.Code(ctx.pathArgument(), ".concat([", path, "])")

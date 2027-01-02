@@ -1013,6 +1013,29 @@ func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks [][]stri
 
 // emitTryObjectMemberArms expects src to be known as an object.
 func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
+	// Mutate tests each member with that member's own clone parser, where no local of this body reaches.
+	if strategy == parseStrategyMutate {
+		return emitObjectMemberArms(ctx, v, src, layout, subSlots, checkMemberKeys, label, strategy)
+	}
+	var members []*reflection.RunType
+	for _, member := range layout.ObjectMembers {
+		// The user's own rewrite may edit a built value another member would reuse.
+		if !parsedByUser(member.Resolved, ctx) && !rewritesValue(member.Resolved, ctx) {
+			members = append(members, member.Ref)
+		}
+	}
+	// Compact emits a member's object in the union's own frame (compileUnionObjectMemberParse).
+	depth := len(ctx.walker.Stack)
+	if strategy == parseStrategyClone {
+		depth++
+	}
+	shared, end := ctx.sharing(members, depth)
+	defer end()
+	arms, ok := emitObjectMemberArms(ctx, v, src, layout, subSlots, checkMemberKeys, label, strategy)
+	return statements(shared.declare(ctx), arms.Node), ok
+}
+
+func emitObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
 	defer ctx.proving(proven{at: src, kinds: jsonObject})()
 	members := layout.ObjectMembers
 	subChecks := make([][]string, len(members))
