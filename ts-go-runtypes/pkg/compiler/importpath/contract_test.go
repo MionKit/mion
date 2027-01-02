@@ -72,6 +72,7 @@ var printSites = map[string]int{
 	"../../cachegen/typefunctions/formats/formatstest/context.go Hoist":    2, // the name of a hoisted line, for a test
 	"../../cachegen/typefunctions/formats/rewrite_check.go Hoist":          1, // a hoisted line of the sample check
 	"../../cachegen/typefunctions/formats/rewrite_check.go RewriteCheck":   2, // the rewrite and the check of a sample
+	"../../cachegen/typefunctions/formats/rewrite_check.go LiteralCheck":   2, // the rewrite and the check of a fixed value
 	"../../cachegen/typefunctions/remove_unknown_keys.go emitTuple":        1, // a slot's number, in a diagnostic
 	"../../cachegen/typefunctions/mock_values.go mockRewrite":              1, // the sharing key of a string rewrite
 	"../../cachegen/typefunctions/mock_values.go Text":                     1, // the type a `v/<id>` module declares

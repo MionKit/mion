@@ -67,3 +67,28 @@ func RewriteCheck(emitter Emitter, annotation *reflection.FormatAnnotation) (bod
 	}
 	return ctx.Prologue() + ";return{rewrite:v=>" + rewrite.Src() + ",errors:v=>{const pth=[],er=[];" + errors.Src() + ";return er}}", ctx.PureFns
 }
+
+// RewriteRule is the rule LiteralCheck reports when the rewrite changes the literal.
+const RewriteRule = "transform"
+
+// LiteralCheck is a RewriteCheck body that judges one literal, whatever the sample: its rewrite first, then its rules.
+func LiteralCheck(emitter Emitter, annotation *reflection.FormatAnnotation, literal string, withRules, withRewrite bool) (body string, pureFns []string) {
+	ctx, value := NewCodeContext(), codenode.Argument("v")
+	rules, rewrite := "", ""
+	if withRules {
+		if errors := emitter.EmitValidationErrorsCheck(annotation, value, codenode.Argument("pth"), codenode.Argument("er"), ctx); errors != nil {
+			rules = errors.Src()
+		}
+	}
+	if transformer, ok := emitter.(FormatTransformer); ok && withRewrite {
+		if rewritten := transformer.EmitFormatTransform(annotation, value, ctx); rewritten != nil {
+			rewrite = "const text=" + rewritten.Src() + ";if(text!==v)return[{format:{formatPath:['" + RewriteRule + "'],val:''},text}];"
+		}
+	}
+	if rules == "" && rewrite == "" {
+		return "", nil
+	}
+	// A pattern that does not compile throws here: outside a `try` it would end the engine for every later check.
+	return "const judge=()=>{" + ctx.Prologue() + ";const v=" + literal + ",pth=[],er=[];" + rewrite + rules + ";return er};" +
+		"let found;return{rewrite:()=>found[0]?.text??'',errors:()=>{if(found)return found;try{found=judge()}catch{found=[]}return[]}}", ctx.PureFns
+}

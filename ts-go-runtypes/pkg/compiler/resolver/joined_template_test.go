@@ -59,9 +59,10 @@ func TestJoinedTemplate_RefusedRewrites(t *testing.T) {
 		requireJoinMessages(t, "`"+row.template+"` & "+row.format, rewriteMessage(row.rewrite, row.touched, row.template))
 	}
 	lowered := "(`ID-${string}` & TF.Lowercase)"
-	for _, typeText := range []string{"{id: " + lowered + "}", "{list?: " + lowered + "[]}", "Record<" + lowered + ", " + lowered + ">"} {
-		requireJoinMessages(t, typeText, rewriteMessage("transform.lowercase", "`ID-`", "ID-${string}"))
-	}
+	message := rewriteMessage("transform.lowercase", "`ID-`", "ID-${string}")
+	requireJoinMessages(t, "{id: "+lowered+"}", inMember("id", message))
+	requireJoinMessages(t, "{list?: "+lowered+"[]}", inMember("list", message))
+	requireJoinMessages(t, "Record<"+lowered+", "+lowered+">", message)
 }
 
 func TestJoinedTemplate_AcceptedRewrites(t *testing.T) {
@@ -95,9 +96,11 @@ func TestJoinedTemplate_OverriddenFunctions(t *testing.T) {
 
 func TestJoinedTemplate_Contradictions(t *testing.T) {
 	short := "(`id-${string}` & TF.String<{maxLength: 2}>)"
-	for _, typeText := range []string{short, short + "[]", "{id?: " + short + "}", short + " | number", "Map<" + short + ", number>", "Record<string, " + short + ">"} {
+	for _, typeText := range []string{short, short + "[]", short + " | number", "Record<string, " + short + ">"} {
 		requireJoinMessages(t, typeText, tooShortLimit)
 	}
+	requireJoinMessages(t, "{id?: "+short+"}", inMember("id", tooShortLimit))
+	requireJoinMessages(t, "Map<"+short+", number>", inMember("key", tooShortLimit))
 	for typeText, message := range map[string]string{
 		"`a${number}b${bigint}` & TF.String<{length: 3}>":                                               "`length: 3` is less than the 4 characters always in the template `a${number}b${bigint}`",
 		"`id-${string}` & TF.String<{allowedChars: {val: 'ID-'; ignoreCase: false}}>":                   "`allowedChars` leaves out `i`, a fixed character in the template `id-${string}`",
