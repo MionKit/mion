@@ -247,7 +247,9 @@ export const RULES_NODE: Record<string, MockCase> = {
   rule_fallback: {
     title: 'a union with a fallback arm',
     kind: 'union',
+    // @mion-downgrade-error format-invalid-params
     static: () => ({mock: createMockDataFn<RuleFallback>(), runType: getRunType<RuleFallback>()}),
+    // @mion-downgrade-error format-invalid-params
     value: () => ({mock: createMockDataFn(ruleFallback), runType: getRunType(ruleFallback)}),
   },
   pattern_unknown: {

@@ -270,8 +270,11 @@ describe('an answer for one field never gets round a contradiction', () => {
     expect(() => createMockDataFn<Name>()({values: {a: () => 'x'}})).toThrow(NO_VALUE);
     expect(() => createMockDataFn<Refused>()({values: {a: () => 'x'}})).toThrow("propertyNames refuses property 'a').");
     expect(() => createMockDataFn<NeverMember>()({values: {a: () => 'x'} as never})).toThrow(NO_VALUE);
+    // @mion-downgrade-error format-invalid-params
     expect(() => createMockDataFn<NoText>()({values: {items: () => 'x'}})).toThrow(NO_VALUE);
+    // @mion-downgrade-error format-invalid-params
     expect(() => createMockDataFn<NoTextSet>()({values: {items: () => 'x'}})).toThrow(NO_VALUE);
+    // @mion-downgrade-error format-invalid-params
     expect(() => createMockDataFn<NoPair>()({values: {keys: () => 'x'}})).toThrow(NO_VALUE);
     expect(() => createMockDataFn<{list: TwoOnly}>()({values: {list: () => [1, 2]}})).toThrow(NO_VALUE);
   });
@@ -282,6 +285,7 @@ describe('an answer for one field never gets round a contradiction', () => {
     const list = ['x'] as unknown as NoText;
     expect(() => createMockDataFn(property)({values: {a: () => 'x'}})).toThrow(NO_VALUE);
     expect(() => createMockDataFn(slot)({values: [() => 'x']})).toThrow(NO_VALUE);
+    // @mion-downgrade-error format-invalid-params
     expect(() => createMockDataFn(list)({values: {items: () => 'x'}})).toThrow(NO_VALUE);
   });
 
