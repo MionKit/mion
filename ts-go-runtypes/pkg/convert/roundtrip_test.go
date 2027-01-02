@@ -817,7 +817,7 @@ func TestChain_SymbolIndexKeysEscape(t *testing.T) {
 
 func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 	head := "import type * as TF from '@mionjs/run-types/formats';\n" +
-		"export class Box { width: number = 1; }\nexport class Crate<T> { load!: T; }\nexport class List extends Array<number> {}\n"
+		"export class Box { width: number = 1; }\nexport class Crate<T> { load!: T; }\n"
 	for _, body := range []string{
 		"TF.FormattedObject<object, {propertyNames: TF.String<{maxLength: 1}>}>",
 		"TF.FormattedObject<object, {patternProperties: {'^a': number}}>",
@@ -837,7 +837,6 @@ func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 		"TF.FormattedObject<[number, string], {minProperties: 1}>",
 		"TF.FormattedObject<string[], {maxProperties: 3}>",
 		"TF.FormattedObject<Map<string, number>, {propertyNames: TF.String<{maxLength: 1}>}>",
-		"TF.FormattedArray<List, {maxItems: 3}>",
 		"TF.FormattedArray<TF.FormattedObject<string[], {propertyNames: TF.String<{maxLength: 1}>}>, {maxItems: 3}>",
 		"TF.FormattedArray<{a: string}, {contains: string}>",
 	} {
@@ -858,6 +857,21 @@ func TestChain_StructuralParamsWithoutABuilderEscape(t *testing.T) {
 		t.Errorf("a nested `object` lost its params:\n%s", nested)
 	}
 	convertAndCheckIDs(t, nested, convert.TargetType)
+}
+
+// An interface that extends a built-in converts as what it is read as.
+func TestChain_ExtendedBuiltin(t *testing.T) {
+	builders := convertAndCheckIDs(t, `import type * as TF from '@mionjs/run-types/formats';
+export interface List extends Array<number> {}
+export interface Day extends Date {readonly __brand: 'Day'}
+export type Held = {list: TF.FormattedArray<List, {maxItems: 3}>; day: Day};
+`, convert.TargetBuilders)
+	for _, want := range []string{"RT.array(TF.number(), {maxItems: 3})", "getRunType<Date & {readonly __brand: 'Day'}>()"} {
+		if !strings.Contains(builders, want) {
+			t.Errorf("want %s in:\n%s", want, builders)
+		}
+	}
+	convertAndCheckIDs(t, builders, convert.TargetType)
 }
 
 func TestChain_RulesOfAMappedOrEmptyObject(t *testing.T) {

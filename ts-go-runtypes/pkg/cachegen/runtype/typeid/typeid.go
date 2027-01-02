@@ -509,10 +509,8 @@ func (computer *Computer) objectID(tsType *checker.Type) string {
 		return computer.tupleID(tsType, nil)
 	}
 
-	// Array. GetTypeArguments only works on TypeReference targets — an array-LIKE mapped hybrid (a mapped
-	// type over `T[] & {brand}`) passes IsArrayLikeType with no reference target and would segfault the
-	// checker, so gate on the Reference flag and let non-references fall through to the member walks.
-	if computer.typeChecker.IsArrayLikeType(tsType) && tsType.ObjectFlags()&checker.ObjectFlagsReference != 0 {
+	// Never IsArrayLikeType: it says yes to `class Names<K> extends Array<string>`, whose type argument is no item.
+	if checker.Checker_isArrayType(computer.typeChecker, tsType) {
 		typeArguments := computer.typeChecker.GetTypeArguments(tsType)
 		if len(typeArguments) > 0 {
 			child := computer.Compute(typeArguments[0])
@@ -1192,7 +1190,7 @@ func objectKind(typeChecker *checker.Checker, tsType *checker.Type) reflection.R
 	if checker.IsTupleType(tsType) {
 		return reflection.KindTuple
 	}
-	if typeChecker.IsArrayLikeType(tsType) {
+	if checker.Checker_isArrayType(typeChecker, tsType) {
 		return reflection.KindArray
 	}
 	// tsgo reports Temporal types (namespace-member interfaces) as object literals; we treat them as atomic classes.

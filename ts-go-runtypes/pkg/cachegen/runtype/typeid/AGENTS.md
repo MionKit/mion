@@ -52,6 +52,10 @@ Read before changing what counts as data or what enters a structural type id.
 - Same rule as `string & {...}` ([joined_object.go](joined_object.go)): `Date & {__brand: 'Due'}` keeps the `Date`, the
   brand goes to `TypeMeta` and the id, no function checks it.
 - Any other object joined with a built-in, a list or a tuple = `RefusedJoin`, which the resolver reports.
+- `extends` is the same rule: `interface Day extends Date {__brand: 'Day'}` is read as the `&` join, same id
+  ([extended_builtin.go](extended_builtin.go)). One that adds nothing is the bare built-in.
+- A class that extends a built-in is a build error unless both `serialize` and `deserialize` are registered for it
+  (resolver's [joined_objects.go](../../../compiler/resolver/joined_objects.go)). Its own members are never walked.
 - `Error & {...}` and `Blob & {...}` are read by their members. A row each in `joined_objects_test.go` pins it.
 
 ## `DataOnly<T>` keeps platform class shapes

@@ -54,7 +54,7 @@ const CodeDataOnlyDepthOutOfRange = "data-only-depth-out-of-range"
 // Args: [the join, after the member that holds it].
 const CodeObjectJoinedWithPrimitive = "data-object-joined-with-primitive"
 
-// CodeObjectJoinedWithBuiltin: an object that is no brand joins a Date, a Map, a list or another built-in.
+// CodeObjectJoinedWithBuiltin: an object that is no brand joins or extends a Date, a Map, a list or another built-in.
 // Args: [the join, after the member that holds it].
 const CodeObjectJoinedWithBuiltin = "data-object-joined-with-builtin"
 
@@ -799,8 +799,8 @@ export const isParcel = createValidateFn<Parcel>();`,
 	})
 
 	Register(Definition{Code: CodeObjectJoinedWithBuiltin, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "An object joined with a built-in",
-		Headline: "{join}: no JSON holds both. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",
-		Summary:  "A `Date`, `URL`, `Map`, `Set`, `Temporal` type, list or tuple has one JSON form, and it has no place for more members: `Date & {name: string}` would lose `name`. Two built-ins, such as `Date & Map<string, number>`, or two lists, such as `string[] & number[]`, have no common form either. So the build stops. A brand is allowed, because it only marks the type and holds no data: every member is named `__…`, is keyed by a symbol, or holds only literal values (`Date & {unit?: ['day']}`). A literal value is not checked, so `string[] & {length: 3}` accepts any length. To keep the members, put both in one object. A join inside a method or under a symbol key is not reported, because no function reads it.",
+		Headline: "{join}: no JSON holds both. Keep the two in one object: `{date: Date; label: string}`. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",
+		Summary:  "A `Date`, `URL`, `Map`, `Set`, `Temporal` type, list or tuple has one JSON form, and it has no place for more members: `Date & {name: string}` would lose `name`. `extends` follows the same rule as `&`, so `interface Meeting extends Date {name: string}` stops the build too. Two built-ins, such as `Date & Map<string, number>`, or two lists, such as `string[] & number[]`, have no common form either. A brand is allowed, because it only marks the type and holds no data: every member is named `__…`, is keyed by a symbol, or holds only literal values (`Date & {unit?: ['day']}`). An interface that adds nothing is the built-in itself. A literal value is not checked, so `string[] & {length: 3}` accepts any length. A class that extends a built-in always stops the build, also an empty one or one that extends `RegExp` or `Promise`: reading the JSON back would give a plain `Map`, not your class. Register both `serialize` and `deserialize` for it with `registerClassSerializer` and it builds. A class of a package that registers its own serializer builds after you lower this error for that call with `@mion-downgrade-error data-object-joined-with-builtin`, because mion cannot see a registration in compiled code. To keep the members, put both in one object. A join inside a method or under a symbol key is not reported, because no function reads it.",
 		Fix:      "type Day = Date & {readonly __brand: 'Day'}; // a brand\ninterface Meeting { date: Date; name: string } // both kept",
 		Example: `import {createValidateFn} from '@mionjs/run-types';
 type Meeting = Date & {name: string};

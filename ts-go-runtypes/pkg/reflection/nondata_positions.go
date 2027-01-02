@@ -245,7 +245,10 @@ func visitClass(walk *nonDataWalk, node *RunType, path string, level int) {
 	case SubKindSet:
 		walk.visitArguments(node, path, level, "<item>")
 	case SubKindNone:
-		visitMembers(walk, node, path, level)
+		// Its serializer decides the data; without one the build stops with data-object-joined-with-builtin.
+		if ExtendedBuiltin(node, walk.resolve) == "" {
+			visitMembers(walk, node, path, level)
+		}
 	}
 }
 

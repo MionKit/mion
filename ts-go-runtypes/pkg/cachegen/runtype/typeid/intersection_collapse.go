@@ -347,15 +347,27 @@ func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type 
 			return checkerStringMappingType(typeChecker, tsType.Symbol(), text)
 		}
 	case flags&checker.TypeFlagsIntersection != 0:
-		if members, isNew := readEach(typeChecker, tsType.AsUnionOrIntersectionType().Types(), Readable); isNew {
+		if members, isNew := readEach(typeChecker, tsType.AsUnionOrIntersectionType().Types(), readableMember); isNew {
 			return checkerIntersectionType(typeChecker, members)
 		}
 	case flags&checker.TypeFlagsEnum != 0:
 		return countedMember(typeChecker, tsType)
 	case flags&checker.TypeFlagsObject != 0 && tsType.ObjectFlags()&checker.ObjectFlagsMapped != 0:
 		return mappedSource(typeChecker, tsType)
+	case flags&checker.TypeFlagsObject != 0 && !isClass(tsType):
+		joined := joinedWithBase(typeChecker, tsType)
+		// The lib's own, such as `RegExpMatchArray`, is not data: nobody can write its two parts in one object.
+		if _, isLib := platformDeclaredGlobalOf(nil, tsType); isLib && joined != tsType {
+			return tsType
+		}
+		return joined
 	}
 	return tsType
+}
+
+// readableMember joins a class too: joined, its own serializer is out of reach.
+func readableMember(typeChecker *checker.Checker, member *checker.Type) *checker.Type {
+	return joinedWithBase(typeChecker, Readable(typeChecker, member))
 }
 
 // IndexKey is the index key both walks read: no key rule is a single text, so `x-${'red' & Brand}` is `x-${string}`.

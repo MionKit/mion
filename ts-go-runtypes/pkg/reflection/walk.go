@@ -8,7 +8,8 @@ const (
 	WalkContinue WalkAction = iota
 	// WalkSkipChildren keeps the node but does not descend into it.
 	WalkSkipChildren
-	// WalkSkipBrand descends into every child but the brand, which marks a type and holds no value.
+	// WalkSkipBrand descends into every child but the brand, which marks a type and holds no value, and the bases, whose
+	// members the node has itself.
 	WalkSkipBrand
 	// WalkStop ends the whole walk.
 	WalkStop
@@ -54,9 +55,9 @@ func WalkGraphResolved(root *RunType, resolve func(ref *RunType) *RunType, visit
 		case WalkSkipChildren:
 			return
 		case WalkSkipBrand:
-			if len(node.TypeMeta) > 0 {
+			if len(node.TypeMeta) > 0 || len(node.ExtendsArguments) > 0 {
 				unbranded := *node
-				unbranded.TypeMeta = nil
+				unbranded.TypeMeta, unbranded.ExtendsArguments = nil, nil
 				node = &unbranded
 			}
 		}

@@ -19,10 +19,15 @@ func TestCheckerShimMatchesChecker(t *testing.T) {
 		"getTemplateLiteralType":         "func(texts []string, types []*Type) *Type",
 		"getStringMappingType":           "func(symbol *ast.Symbol, t *Type) *Type",
 		"isTypeStrictSubtypeOf":          "func(source *Type, target *Type) bool",
+		"getUnionType":                   "func(types []*Type) *Type",
+		"getLiteralTypeFromProperty":     "func(prop *ast.Symbol, include TypeFlags, includeNonPublic bool) *Type",
+		"getTypeAliasInstantiation":      "func(symbol *ast.Symbol, typeArguments []*Type, alias *TypeAlias) *Type",
+		"instantiateType":                "func(t *Type, m *TypeMapper) *Type",
+		"newTypeMapper":                  "func(sources []*Type, targets []*Type) *TypeMapper",
 	}
 	const folder = "../../../../third_party/tsgolint/typescript-go/internal/checker/"
 	var declarations []ast.Decl
-	for _, name := range []string{"checker.go", "relater.go"} {
+	for _, name := range []string{"checker.go", "relater.go", "mapper.go"} {
 		parsed, err := parser.ParseFile(token.NewFileSet(), folder+name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -31,15 +36,15 @@ func TestCheckerShimMatchesChecker(t *testing.T) {
 	}
 	for _, declaration := range declarations {
 		method, ok := declaration.(*ast.FuncDecl)
-		if !ok || method.Recv == nil || linked[method.Name.Name] == "" {
+		if !ok || linked[method.Name.Name] == "" {
 			continue
 		}
 		if got := types.ExprString(method.Type); got != linked[method.Name.Name] {
-			t.Errorf("Checker.%s is now %s, was %s", method.Name.Name, got, linked[method.Name.Name])
+			t.Errorf("%s is now %s, was %s", method.Name.Name, got, linked[method.Name.Name])
 		}
 		delete(linked, method.Name.Name)
 	}
 	for name := range linked {
-		t.Errorf("the checker has no method %s", name)
+		t.Errorf("the checker has no function %s", name)
 	}
 }

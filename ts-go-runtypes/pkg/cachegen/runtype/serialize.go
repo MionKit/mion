@@ -819,9 +819,8 @@ func (cache *Cache) projectObjectType(tsType *checker.Type, node *reflection.Run
 		return
 	}
 
-	// GetTypeArguments works only on TypeReference targets: an array-LIKE mapped hybrid passes IsArrayLikeType
-	// with no reference target and would segfault the checker, hence the Reference gate (id twin: typeid.objectID).
-	if cache.typeChecker.IsArrayLikeType(tsType) && tsType.ObjectFlags()&checker.ObjectFlagsReference != 0 {
+	// The id twin is typeid.objectID.
+	if checker.Checker_isArrayType(cache.typeChecker, tsType) {
 		typeArguments := cache.typeChecker.GetTypeArguments(tsType)
 		if len(typeArguments) > 0 {
 			node.Kind = reflection.KindArray

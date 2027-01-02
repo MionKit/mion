@@ -116,7 +116,7 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
   },
   'data-object-joined-with-builtin': {
     headline:
-      "{join}: no JSON holds both. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",
+      "{join}: no JSON holds both. Keep the two in one object: `{date: Date; label: string}`. To brand a type, use members named `__…` (`{readonly __brand: 'Id'}`), symbol keys, or literal values only.",
     level: 'devError',
     family: 'runtype',
     slots: ['join'],

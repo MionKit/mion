@@ -167,14 +167,9 @@ func AllTupleOrArrayTypes(typeChecker *checker.Checker, members []*checker.Type)
 	return tuples > 0
 }
 
-// arrayElementType returns the element type of a plain (non-tuple) array reference, or nil. The Reference
-// gate mirrors serialize.go / typeid.go: an array-LIKE mapped hybrid passes IsArrayLikeType with no
-// reference target and would segfault GetTypeArguments.
+// arrayElementType returns the element type of a plain (non-tuple) array, or nil.
 func arrayElementType(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
-	if tsType == nil || checker.IsTupleType(tsType) {
-		return nil
-	}
-	if !typeChecker.IsArrayLikeType(tsType) || tsType.ObjectFlags()&checker.ObjectFlagsReference == 0 {
+	if tsType == nil || !checker.Checker_isArrayType(typeChecker, tsType) {
 		return nil
 	}
 	typeArguments := typeChecker.GetTypeArguments(tsType)
@@ -396,7 +391,7 @@ func readonlyTwin(typeChecker *checker.Checker, left, right *checker.Type, equal
 	if IsReadonlyCollection(typeChecker, left) == IsReadonlyCollection(typeChecker, right) {
 		return nil, false
 	}
-	if checker.IsTupleType(left) != checker.IsTupleType(right) || !typeChecker.IsArrayLikeType(left) || !typeChecker.IsArrayLikeType(right) {
+	if checker.IsTupleType(left) != checker.IsTupleType(right) || !checker.Checker_isArrayOrTupleType(typeChecker, left) || !checker.Checker_isArrayOrTupleType(typeChecker, right) {
 		return nil, false
 	}
 	leftArguments, rightArguments := typeChecker.GetTypeArguments(left), typeChecker.GetTypeArguments(right)
