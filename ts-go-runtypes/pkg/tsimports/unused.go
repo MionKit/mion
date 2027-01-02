@@ -11,7 +11,6 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
 
-// importedName is one name an import statement binds: its specifier, `* as X` clause or default name.
 type importedName struct {
 	symbol        *ast.Symbol
 	usedInSpans   bool
@@ -20,7 +19,6 @@ type importedName struct {
 
 // DropLeftUnused removes each imported name whose every use is in spans, the ranges a rewrite is about to replace.
 // A value import left with no name becomes `import {} from`, which runs its module exactly when the unused import did.
-// No edit spans a line break, so no line of the file moves.
 func DropLeftUnused(sourceFile *ast.SourceFile, file string, typeChecker *checker.Checker, spans [][2]int) []protocol.Replacement {
 	// A JavaScript file also names imports from JSDoc types, which the walk does not visit.
 	if len(spans) == 0 || ast.IsSourceFileJS(sourceFile) {
@@ -96,7 +94,7 @@ func markUses(sourceFile *ast.SourceFile, typeChecker *checker.Checker, byText m
 	sourceFile.AsNode().ForEachChild(visit)
 }
 
-// namedBy: identifier, spelled as name, is not a property or another declaration. In doubt it is a use, so the import stays.
+// namedBy: identifier is the import, not a property or declaration spelled alike. In doubt yes, so the import stays.
 func (name *importedName) namedBy(typeChecker *checker.Checker, identifier *ast.Node) bool {
 	parent := identifier.Parent
 	if ast.IsExportSpecifier(parent) {
@@ -152,7 +150,7 @@ func clauseEdits(sourceFile *ast.SourceFile, clause *ast.Node, dropped func(*ast
 	last := kept[len(kept)-1]
 	for index, name := range names {
 		if name == last {
-			// What follows the last kept name goes in one piece, the comma between them included.
+			// The names after the last kept one go with the comma before them.
 			if index < len(names)-1 {
 				edits = append(edits, lineEdits(sourceFile, last.End(), names[len(names)-1].End(), "")...)
 			}
@@ -165,7 +163,7 @@ func clauseEdits(sourceFile *ast.SourceFile, clause *ast.Node, dropped func(*ast
 	return edits
 }
 
-// lineEdits replaces [start, end) with text, one edit per line so that each line break stays.
+// lineEdits replaces [start, end) with text, one edit per line: the line breaks stay, so no line moves.
 func lineEdits(sourceFile *ast.SourceFile, start, end int, text string) []protocol.Replacement {
 	var edits []protocol.Replacement
 	for _, line := range strings.SplitAfter(sourceFile.Text()[start:end], "\n") {

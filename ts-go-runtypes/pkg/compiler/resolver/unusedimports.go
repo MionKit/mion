@@ -5,8 +5,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/tsimports"
 )
 
-// unusedImportReplacements drops the imported names that only code others replaces still used: a written TypeScript
-// source is type checked again, maybe with `noUnusedLocals`.
+// unusedImportReplacements drops names only replaced code used: the written source may be checked with `noUnusedLocals`.
 func (sess *Session) unusedImportReplacements(files []string, others []protocol.Replacement) ([]protocol.Replacement, error) {
 	var out []protocol.Replacement
 	for _, file := range files {

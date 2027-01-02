@@ -7,9 +7,8 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// A copy writes some types as `any`, which limits nothing: a type parameter limited by one (`E extends SomeClass`) is then
-// free, and TypeScript refuses what the limit allowed (`E['type']`). This file finds those uses. When unsure it answers
-// no: a copy that compiles must never become `any`.
+// A type copied as `any` no longer limits a type parameter (`E extends SomeClass`), so TypeScript refuses `E['type']`.
+// This file finds those uses. When unsure it answers no: a copy that compiles must never become `any`.
 
 // refuseBroken notes the copies of a written round that do not compile.
 func (copier *typeCopier) refuseBroken() {
@@ -38,7 +37,6 @@ func (copier *typeCopier) breaksInCopy(declaration *ast.Node) bool {
 	return declaration.ForEachChild(visit)
 }
 
-// typeParameterOf is the type parameter a reference names, nil for any other node.
 func (copier *typeCopier) typeParameterOf(node *ast.Node) *ast.Symbol {
 	if node.Kind != ast.KindTypeReference {
 		return nil
@@ -83,8 +81,8 @@ func (copier *typeCopier) lostLimit(reference *ast.Node, param *ast.Symbol) bool
 	return len(limits) > 0
 }
 
-// limitsOf lists what limits param where reference stands, inside the yes of each `check extends X ? yes : no`: narrowed
-// holds the X when check is param, limits its constraint and the X of any other check that names it.
+// limitsOf: narrowed holds the X of each `param extends X ? yes : no` whose yes holds reference.
+// limits holds param's constraint and the X of any other such check that names param.
 func (copier *typeCopier) limitsOf(reference *ast.Node, param *ast.Symbol) (limits, narrowed []*ast.Node) {
 	if constraint := constraintOf(param.Declarations[0]); constraint != nil {
 		limits = append(limits, constraint)
@@ -175,8 +173,8 @@ func (copier *typeCopier) needsLimit(reference *ast.Node, param *ast.Symbol) boo
 	return false
 }
 
-// argumentNeedsLimit: argument fills a type parameter whose own limit is still written, or whose keys limit another, as
-// in `Pick<E, 'type'>`. A callee already refused is `any` in the next round, which judges again.
+// argumentNeedsLimit: the parameter argument fills keeps a written limit, or its keys limit another (`Pick<E, 'type'>`).
+// A callee already refused is `any` in the next round, which judges again.
 func (copier *typeCopier) argumentNeedsLimit(typeName *ast.Node, arguments []*ast.Node, argument *ast.Node, isKey bool) bool {
 	if typeName == nil {
 		return false
@@ -214,7 +212,7 @@ func (copier *typeCopier) takesAnyKey(constraint *ast.Node) bool {
 		typeChecker.IsTypeAssignableTo(typeChecker.GetESSymbolType(), limit)
 }
 
-// fixedKey: key is there whatever the type parameters are, unlike `keyof E`; for a `K`, its limits are read.
+// fixedKey: key is there whatever the type parameters are, unlike `keyof E`.
 func (copier *typeCopier) fixedKey(key *ast.Node) bool {
 	key = ast.SkipTypeParentheses(key)
 	if param := copier.typeParameterOf(key); param != nil {
