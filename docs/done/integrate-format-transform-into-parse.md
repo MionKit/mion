@@ -83,6 +83,7 @@ change touched, review its report against the code, and commit it as its own com
    the client.
 8. `mutate` decode leaves a value of another shape alone, in its own commit.
 9. A type with `overrideFormatTransform` keeps its function under every `numberMode` and natively.
+10. The function given to `overrideFormatTransform` takes a usable type: a `Map`, a `Set`, a `Date` and a tuple keep theirs.
 
 Limits:
 

@@ -68,13 +68,32 @@ type Unbranded<T> = T extends string
   ? string
   : T extends number
     ? number
-    : T extends boolean
-      ? boolean
-      : T extends readonly (infer E)[]
-        ? Unbranded<E>[]
-        : T extends object
-          ? {[K in keyof T]: Unbranded<T[K]>}
-          : T;
+    : T extends bigint
+      ? bigint
+      : T extends boolean
+        ? boolean
+        : T extends Date
+          ? Date
+          : T extends ReadonlyMap<infer K, infer V>
+            ? T extends Map<any, any>
+              ? Map<Unbranded<K>, Unbranded<V>>
+              : ReadonlyMap<Unbranded<K>, Unbranded<V>>
+            : T extends ReadonlySet<infer E>
+              ? T extends Set<any>
+                ? Set<Unbranded<E>>
+                : ReadonlySet<Unbranded<E>>
+              : T extends UnmappedObject
+                ? T
+                : T extends readonly (infer E)[]
+                  ? {[K in keyof T]: 0} extends readonly unknown[] // no list for a branded one
+                    ? {[K in keyof T]: Unbranded<T[K]>}
+                    : Unbranded<E>[]
+                  : T extends object
+                    ? {[K in keyof T]: Unbranded<T[K]>}
+                    : T;
+
+/** A function, or a native object: `Temporal` values and typed arrays name themselves. **/
+type UnmappedObject = ((...args: never) => unknown) | URL | RegExp | {readonly [Symbol.toStringTag]: string};
 
 /** Replaces the rewrite of `T` in parse, in mocks and in the value a client sends. In parse, the fields of an
  *  object are rewritten before it runs. **/
