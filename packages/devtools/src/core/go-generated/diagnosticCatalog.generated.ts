@@ -699,6 +699,11 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type'],
   },
+  'mock-invalid-accepts-all': {
+    headline: '`invalid: true` on `any` or `unknown` always throws: every value is valid for this type.',
+    level: 'devError',
+    family: 'runtype',
+  },
   'mock-method-dropped': {
     headline: 'Method `{method}` is not data: the mock is made without it.',
     level: 'info',

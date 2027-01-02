@@ -6,7 +6,7 @@ import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockTypeFn} from '@mionjs/run-types/mocking';
 import type * as TF from '@mionjs/run-types/formats';
 import {clearClassSerializers} from '../../src/runtypes/classSerializerRegistry.ts';
-import {expectSeedsInvalid, seedsWhere} from '../util/mockSeeds.ts';
+import {expectNoInvalid, expectSeedsInvalid, NO_INVALID, seedsWhere} from '../util/mockSeeds.ts';
 
 interface Address {
   city: string;
@@ -34,6 +34,8 @@ class MockedMoney {
     return this.currency + this.amount;
   }
 }
+type Cell = string | number | boolean | null;
+type Flat = Cell | Cell[] | Record<string, Cell>;
 type Anything = string | number | boolean | null | string[] | Record<string, unknown>;
 interface Bill {
   price: MockedMoney;
@@ -142,10 +144,36 @@ describe('what an invalid mock holds', () => {
     expectSeedsInvalid(createMockDataFn<Fixed>(), createValidateFn<Fixed>());
   });
 
-  it('a type that accepts everything gives a valid mock', () => {
-    const isJson = createValidateFn<Json>();
-    expect(seedsWhere(createMockDataFn<Json>(), isJson, {invalid: true})).toHaveLength(200);
-    const mock = createMockDataFn<unknown>();
-    expect(mock({mock: {seed: 3, invalid: true}})).toEqual(mock({mock: {seed: 3}}));
+  it('a union of every kind of JSON is refused for what its list or object holds', () => {
+    expectSeedsInvalid(createMockDataFn<Anything>(), createValidateFn<Anything>());
+    expectSeedsInvalid(createMockDataFn<Flat>(), createValidateFn<Flat>());
+    const value = 'x' as Anything;
+    expectSeedsInvalid(createMockDataFn(value), createValidateFn(value));
+  });
+});
+
+describe('a type that accepts everything has no invalid mock', () => {
+  it('a type for any JSON, static: createMockDataFn<T>()', () => {
+    expectNoInvalid(createMockDataFn<Json>());
+  });
+
+  it('a type for any JSON, value: createMockDataFn(value)', () => {
+    const json = 'x' as Json;
+    expectNoInvalid(createMockDataFn(json));
+  });
+
+  it('however the option is written', () => {
+    // @mion-downgrade-error mock-invalid-accepts-all
+    expect(createMockDataFn<any>(undefined, {mock: {invalid: true}})).toThrow(NO_INVALID);
+    const invalid: boolean = Date.now() > 0;
+    expect(createMockDataFn<unknown>(undefined, {mock: {invalid}})).toThrow(NO_INVALID);
+    const free: unknown = 1;
+    expect(createMockDataFn(free, {mock: {invalid: true}})).toThrow(NO_INVALID);
+  });
+
+  it('a list or a record of anything still has one', () => {
+    expectSeedsInvalid(createMockDataFn<any[]>(), createValidateFn<any[]>(), {arrayLength: 0});
+    expectSeedsInvalid(createMockDataFn<Record<string, unknown>>(), createValidateFn<Record<string, unknown>>());
+    expectSeedsInvalid(createMockDataFn<{a?: any}>(), createValidateFn<{a?: any}>());
   });
 });

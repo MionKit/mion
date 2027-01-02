@@ -59,6 +59,7 @@ import {compileType, openClient, renderFixture, FN_KEYS, type CompiledType, type
 import {isValidTypeScript} from './tsValidate.ts';
 import {randomJunk} from '../value/fuzzRunner.ts';
 import type {ResolverClient} from '../../../../devtools/src/core/resolver-client.ts';
+import {LAST_VALUES, OTHER_VALUES} from '../../../src/mocking/breakMock.ts';
 import type {RunType} from '../../../src/runtypes/types.ts';
 import {RunTypeKind} from '../../../src/go-generated/runTypeKind.generated.ts';
 import {compactNullRisk} from '../roundtrip/roundtripOracle.ts';
@@ -442,12 +443,9 @@ function checkValidMock(compiled: CompiledType, seed: number, out: Violation[], 
 
 const INVALID_SEEDS = 3;
 const INVALID_LEAF_PROBABILITIES = [0.85, 1];
-const ONE_OF_EACH_KIND: readonly unknown[] = [undefined, null, true, 1, 1n, 'text', [], {}, Symbol('any')];
-
 function checkInvalidMock(compiled: CompiledType, seed: number, out: Violation[], stats: FuzzStats): void {
   const {validate, mockWith} = compiled.wired;
-  // `any` and `unknown` refuse nothing.
-  if (!validate || !mockWith || ONE_OF_EACH_KIND.every((value) => validate(value))) return;
+  if (!validate || !mockWith) return;
   const report = (message: string, value: unknown) =>
     out.push({oracle: 'GM4', target: compiled.title, seed, phase: 'invalid', message, value: snapshot(value)});
   let checked = false;
@@ -462,8 +460,17 @@ function checkInvalidMock(compiled: CompiledType, seed: number, out: Violation[]
     checked = true;
     for (const invalidLeafProbability of INVALID_LEAF_PROBABILITIES) {
       const invalid = {...valid, invalid: true, invalidLeafProbability};
-      const broken = mockWith(invalid);
       const title = JSON.stringify(invalid);
+      let broken: unknown;
+      try {
+        broken = mockWith(invalid);
+      } catch (error) {
+        const refused = [...OTHER_VALUES, ...LAST_VALUES].find((value) => !validate(value));
+        if (refused !== undefined) report(`no invalid mock, and the validator refuses one tried: ${title} ${error}`, refused);
+        if (!String(error).includes('Cannot make an invalid mock'))
+          report(`an invalid mock fails with ${error}: ${title}`, undefined);
+        continue;
+      }
       if (validate(broken)) report(`the validator accepts an invalid mock: ${title}`, broken);
       if (snapshot(mockWith(invalid)) !== snapshot(broken)) report(`one seed gave two invalid mocks: ${title}`, broken);
     }

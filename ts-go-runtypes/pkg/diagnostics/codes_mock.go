@@ -13,6 +13,7 @@ const (
 	CodeMKSymbolKeyedDropped      = "mock-symbol-key-dropped"
 	CodeMKUnionMemberDropped      = "mock-union-member-dropped"
 	CodeMKNonSerializablePropDrop = "mock-non-data-property-dropped"
+	CodeMKInvalidAcceptsAll       = "mock-invalid-accepts-all"
 )
 
 func init() {
@@ -57,6 +58,13 @@ export const mockData = createMockDataFn<() => void>();`,
 }`,
 			Example: `import {createMockDataFn} from '@mionjs/run-types/mocking';
 export const mockData = createMockDataFn<{id: symbol}>();`,
+		},
+		{Code: CodeMKInvalidAcceptsAll, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeRoot, Title: "No invalid mock exists",
+			Headline: "`invalid: true` on `any` or `unknown` always throws: every value is valid for this type.",
+			Summary:  "An invalid mock is a value that the validator of your type refuses. `any` and `unknown` refuse nothing, so the mock function throws. Write the type you expect, or remove `invalid`. Inside another type both are fine: `{id: any}` still refuses a text. A type for any JSON throws too, but only when you call the mock function.",
+			Fix:      "const mockBadUser = createMockDataFn<User>(undefined, {mock: {invalid: true}}); // instead of <unknown>",
+			Example: `import {createMockDataFn} from '@mionjs/run-types/mocking';
+export const mockData = createMockDataFn<unknown>(undefined, {mock: {invalid: true}});`,
 		},
 		{Code: CodeMKFunctionPropDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "RunType child-position member dropped",
 			Headline: "Property `{property}` is a function, which is not data: the mock is made without it.",

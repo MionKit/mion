@@ -383,7 +383,7 @@ ground truth O10 / O14 are checked against.
 The fixture's first reflection site is `createMockDataFn<T>()`. In both lanes T's validator
 must accept its mocks (**GM1**), one seed must give the same mock again (**GM2**), only a type
 that holds itself may throw at the depth limit (**GM3**), and `invalid: true` mocks must fail the
-validator and repeat for one seed (**GM4**). A type has no mock function exactly when it holds no
+validator and repeat for one seed, or throw when the validator accepts every kind of value tried (**GM4**). A type has no mock function exactly when it holds no
 data (**GM5**), and `DataOnly<T>` gives the same mock for one seed (**GM6**). A floor (`MOCK_FLOOR`) fails a run that mocked too few types.
 
 The harness ([`typeFuzzHarness.ts`](../packages/run-types/test/fuzz/type/typeFuzzHarness.ts))
