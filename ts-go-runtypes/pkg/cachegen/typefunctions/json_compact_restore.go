@@ -134,7 +134,7 @@ func (CompactFromJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitCont
 	return base
 }
 
-// emitObjectCompactFromJson decodes positional arrays using the encoder's shared collectCompactDeclaredSlots order.
+// emitObjectCompactFromJson reads each key at the place the encoder wrote it.
 func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Type: CodeNS}
@@ -149,8 +149,8 @@ func emitObjectCompactFromJson(rt *reflection.RunType, ctx *EmitContext, v *code
 	result := ctx.element("r", v)
 	var reqPrologues, optWrites codeBuilder
 	var reqEntries []RTCode
-	for pos, slot := range slots {
-		accessor := v.At(pos)
+	for _, slot := range slots {
+		accessor := v.At(slot.place)
 		read, ok := wireRead{}, false
 		if slot.optional && slot.restoresName {
 			read, ok = restoreSlotRead(slot, accessor, slot.positionalRead(accessor), ctx)

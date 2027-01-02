@@ -539,6 +539,7 @@ stops writing one of the positions. Replay with `MION_FUZZ_SEED`, widen with `MI
 A Go lane (`ts-go-runtypes/pkg/compiler/resolver/union_order_fuzz_test.go`). Each iteration writes random unions and
 the interfaces they hold, one file per type, every interface with the same name. Three builds of it differ only in the
 order of imports, first uses and written members: every union gets the same id and the same member order.
+The last build writes its keys in another order too: its compact types and encoders must still match.
 Replay with `MION_FUZZ_SEED`, widen with `MION_FUZZ_ITER`.
 
 ## Running

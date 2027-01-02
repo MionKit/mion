@@ -212,8 +212,8 @@ describe('the JSON of these types is the JSON of their text', () => {
     expect(createJsonEncoderFn<Stamped>()({c: 'AB', d: at})).toBe(`{"c":"AB","d":"${iso}"}`);
     expect(createJsonEncoderFn<Stamped>(undefined, {strategy: 'compact'})({c: 'AB', d: at})).toBe(`["AB","${iso}"]`);
     expect(createJsonDecoderFn<Stamped>(undefined, {strategy: 'compact'})(`["AB","${iso}"]`)).toEqual({c: 'AB', d: at});
-    expect(createJsonEncoderFn<Maybe>(undefined, {strategy: 'compact'})({d: at})).toBe(`[0,"${iso}"]`);
-    expect(createJsonDecoderFn<Maybe>(undefined, {strategy: 'compact'})(`[0,"${iso}"]`)).toEqual({d: at});
+    expect(createJsonEncoderFn<Maybe>(undefined, {strategy: 'compact'})({d: at})).toBe(`["${iso}",0]`);
+    expect(createJsonDecoderFn<Maybe>(undefined, {strategy: 'compact'})(`["${iso}",0]`)).toEqual({d: at});
     expect(() => createJsonParseFn<Stamped>(undefined, {strategy: 'compact'})(`[5,"${iso}"]`)).toThrow();
   });
 });

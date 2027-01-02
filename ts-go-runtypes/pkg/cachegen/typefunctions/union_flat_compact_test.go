@@ -376,11 +376,10 @@ func paymentMethodFixture() protocol.Dump {
 
 func TestCompactPositional_PaymentMethodEncode(t *testing.T) {
 	got := compactUnionEntry(t, paymentMethodFixture(), "compactForJson")
-	want := "if(typeof v==='object'&&v!==null)return [v.type,v.lastFourDigits!==undefined?v.lastFourDigits:0," +
+	want := "if(typeof v==='object'&&v!==null)return [v.type,v.accountLastFour!==undefined?v.accountLastFour:0," +
+		"v.bankName!==undefined?v.bankName:0,v.brand!==undefined?v.brand:0,v.email!==undefined?v.email:0," +
 		"v.expiryMonth!==undefined?v.expiryMonth:null,v.expiryYear!==undefined?v.expiryYear:null," +
-		"v.brand!==undefined?v.brand:0,v.bankName!==undefined?v.bankName:0," +
-		"v.accountLastFour!==undefined?v.accountLastFour:0,v.routingNumber!==undefined?v.routingNumber:0," +
-		"v.email!==undefined?v.email:0];"
+		"v.lastFourDigits!==undefined?v.lastFourDigits:0,v.routingNumber!==undefined?v.routingNumber:0];"
 	if !strings.Contains(got, want) {
 		t.Errorf("PaymentMethod must encode as one positional array:\nwant %s\ngot:\n%s", want, got)
 	}
@@ -390,9 +389,9 @@ func TestCompactPositional_PaymentMethodDecode(t *testing.T) {
 	got := compactUnionEntry(t, paymentMethodFixture(), "compactFromJson")
 	for _, want := range []string{
 		"if(Array.isArray(v)){const r0={};r0.type=v[0];",
-		"if(v[1]!==undefined&&v[1]!==0){r0.lastFourDigits=v[1]}",
-		"if(v[2]!==undefined&&v[2]!==null){r0.expiryMonth=v[2]}",
-		"if(v[8]!==undefined&&v[8]!==0){r0.email=v[8]}v=r0",
+		"if(v[7]!==undefined&&v[7]!==0){r0.lastFourDigits=v[7]}",
+		"if(v[5]!==undefined&&v[5]!==null){r0.expiryMonth=v[5]}",
+		"if(v[4]!==undefined&&v[4]!==0){r0.email=v[4]}v=r0",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("decode must contain %q; got:\n%s", want, got)

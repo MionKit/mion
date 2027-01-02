@@ -1,6 +1,9 @@
 package typefunctions
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -10,7 +13,7 @@ import (
 // no key names on the wire. Every other arm is reused from the prepareForJsonClone helpers, and recursion routes back
 // through THIS emitter via ctx.CompileChild, so a nested object inside an array, tuple or union member goes positional
 // too. Pairs with CompactFromJsonEmitter, which rebuilds the keyed object from positions.
-// Wire shape of `{a, b?: string, c}` in canonical order: `[v.a, (v.b === undefined ? 0 : v.b), v.c]`; the decoder
+// Wire shape of `{a, b?: string, c}`, in the order of compactPlaces: `[v.a, v.c, (v.b === undefined ? 0 : v.b)]`; the decoder
 // maps a missing slot's placeholder (firstFreeAbsentMarker) back to absent.
 type CompactForJsonEmitter struct{}
 
@@ -128,9 +131,10 @@ func (CompactForJsonEmitter) EmitConstraints(_ *reflection.RunType, _ *EmitConte
 	return base
 }
 
-// compactDeclaredSlot is one declared object property occupying a positional slot, in canonical child order.
+// compactDeclaredSlot is one declared object property occupying a positional slot.
 type compactDeclaredSlot struct {
 	name          string
+	place         int // its index in the positional array, see compactPlaces
 	isSafeName    bool
 	optional      bool
 	nonEnumerable bool                // optional and guarded: placeholder driven by own-enumerability
@@ -144,11 +148,41 @@ func objectHasIndexSignature(rt *reflection.RunType, ctx *EmitContext) bool {
 	return wireObjectOf(rt, ctx, wireKeyed).HasIndex()
 }
 
-// collectCompactDeclaredSlots is the compact wire model's props with their drop diagnostics, in canonical member order.
-// It is THE source of slot order, shared by the compact ENCODE and DECODE emitters so each property's position is
-// identical on both sides. Callers route a keyed object (wireCompactKeyed) to the keyed path first.
+// compactKey is what places a key in a positional array.
+type compactKey struct {
+	name     string
+	optional bool
+}
+
+// compactPlaces is THE order of a positional array: required keys by name, then optional keys by name, compared by bytes.
+// It reads only what the type id holds, so one id has one order, whatever the written order of its keys.
+// Changing it breaks stored compact JSON.
+func compactPlaces(keys []compactKey) []int {
+	order := make([]int, len(keys))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(left, right int) int {
+		if keys[left].optional != keys[right].optional {
+			if keys[left].optional {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(keys[left].name, keys[right].name)
+	})
+	places := make([]int, len(keys))
+	for place, i := range order {
+		places[i] = place
+	}
+	return places
+}
+
+// collectCompactDeclaredSlots is the compact wire model's props with their drop diagnostics, in written order.
+// Positional readers and writers index by `place`, keyed ones ignore it. Callers route a keyed object (wireCompactKeyed) to the keyed path first.
 func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []compactDeclaredSlot {
 	var slots []compactDeclaredSlot
+	var keys []compactKey
 	for _, member := range wireObjectOf(rt, ctx, wireCompact).Members {
 		// A roleAbsent member (keyed only) still has a slot: its restore may write it back as `undefined`.
 		if member.Role != roleProp && member.Role != roleAbsent {
@@ -156,6 +190,7 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 			continue
 		}
 		prop := member.Member
+		keys = append(keys, compactKey{prop.Name, prop.Optional})
 		slots = append(slots, compactDeclaredSlot{
 			name:          prop.Name,
 			isSafeName:    prop.IsSafeName,
@@ -165,6 +200,9 @@ func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []com
 			placeholder:   member.Marker,
 			restoresName:  restoresInheritedName(prop, ctx),
 		})
+	}
+	for i, place := range compactPlaces(keys) {
+		slots[i].place = place
 	}
 	return slots
 }
@@ -189,7 +227,7 @@ func absentFromKeyedWire(slot compactDeclaredSlot, ctx *EmitContext) bool {
 	return wireShapeOf(ctx.ResolveRef(slot.childRef), ctx) == wireAbsent
 }
 
-// emitObjectCompactForJson puts declared props at 0..N-1 in canonical order; a placeholder keeps later ones aligned.
+// emitObjectCompactForJson puts each declared prop at its place; a placeholder keeps later ones aligned.
 func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Type: CodeNS}
@@ -200,8 +238,9 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 		return objectPrepareForJsonCloneCode(rt, ctx, v)
 	}
 
-	var items []RTCode
-	for _, slot := range collectCompactDeclaredSlots(rt, ctx) {
+	slots := collectCompactDeclaredSlots(rt, ctx)
+	items := make([]RTCode, len(slots))
+	for _, slot := range slots {
 		accessor := v.Member(slot.name, slot.isSafeName)
 		code, ok := safeMemberCode(slot.childRef, accessor, slot.optional, ctx)
 		if !ok {
@@ -215,7 +254,7 @@ func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *coden
 			// Absent optional takes the placeholder compactFromJson maps back to absent, keeping positions aligned.
 			code = expr(codenode.Group(accessor, "===undefined?"+slot.placeholder+":", code.Node))
 		}
-		items = append(items, code)
+		items[slot.place] = code
 	}
 	return wrapped("[", commaCodes(items), "]", CodeE)
 }

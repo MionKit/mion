@@ -1166,7 +1166,7 @@ describe('client', () => {
         expect(requests).toHaveLength(2);
         expect(requests[0].body['compact/processSimpleUser']).toEqual([{name: 'Ada', age: 36}]);
         expect(requests[0].body['mionFetchMetadata']).toBeDefined();
-        expect(requests[1].body['compact/processSimpleUser']).toEqual([['Ada', 36]]);
+        expect(requests[1].body['compact/processSimpleUser']).toEqual([[36, 'Ada']]);
       } finally {
         fetchSpy.mockRestore();
       }

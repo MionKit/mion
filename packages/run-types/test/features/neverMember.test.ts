@@ -370,8 +370,8 @@ describe('a slot typed `undefined` takes nothing else', () => {
       createJsonParseFn<Slot>(undefined, {strategy: 'compact'}),
       createJsonParseFn(slot, {strategy: 'compact'}),
     ]) {
-      expect(parse('[null,"x"]')).toEqual({b: 'x', a: undefined});
-      expect(() => parse('[1,"x"]')).toThrow('expected undefined at $[0], got number');
+      expect(parse('["x",null]')).toEqual({b: 'x', a: undefined});
+      expect(() => parse('["x",1]')).toThrow('expected undefined at $[1], got number');
     }
   });
 

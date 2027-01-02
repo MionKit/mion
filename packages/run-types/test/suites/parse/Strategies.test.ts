@@ -355,10 +355,10 @@ describe('parse phase 6: compact strategy', () => {
       assertParseMatchesOracle(parseRefl, oracle, wire);
     }
 
-    expectValidationError(parseStatic, {user: ['Ada', ISO, 0], tags: [], link: 'https://mion.io', count: '1'}, 'object');
-    expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io'], 'object');
-    expectValidationError(parseStatic, [['Ada', ISO, 0], [], 'https://mion.io', '1', 'extra-slot'], 'object');
-    expectValidationError(parseStatic, [['Ada', 'not-a-date', 0], [], 'https://mion.io', '1'], 'date');
+    expectValidationError(parseStatic, {count: '1', link: 'https://mion.io', tags: [], user: [ISO, 'Ada', 0]}, 'object');
+    expectValidationError(parseStatic, ['1', 'https://mion.io', []], 'object');
+    expectValidationError(parseStatic, ['1', 'https://mion.io', [], [ISO, 'Ada', 0], 'extra-slot'], 'object');
+    expectValidationError(parseStatic, ['1', 'https://mion.io', [], ['not-a-date', 'Ada', 0]], 'date');
   });
 
   it('reads a ReadonlyMap and a ReadonlySet as their writable twins (static & reflection)', () => {

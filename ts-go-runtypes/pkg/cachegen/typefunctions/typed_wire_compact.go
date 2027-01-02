@@ -34,8 +34,8 @@ func emitTypedCompactObjectBuildCode(rt *reflection.RunType, ctx *EmitContext, v
 	result := ctx.element("r", v)
 	var body, optWrites codeBuilder
 	var reqEntries []RTCode
-	for pos, slot := range slots {
-		accessor := v.At(pos)
+	for _, slot := range slots {
+		accessor := v.At(slot.place)
 		if slot.writtenLate() {
 			local := ctx.element("el", accessor)
 			bindWireLocal(slot.childRef, local, ctx)

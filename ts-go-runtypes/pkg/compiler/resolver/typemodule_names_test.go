@@ -88,7 +88,7 @@ func TestTypeModuleNames_PrintedNames(t *testing.T) {
 		assertContains(t, module("w", "objList"), "export type "+wireName("objList")+" = "+wireName("arms")+"[];\n")
 		assertContains(t, module("c", "num"), "export type "+compactName("num")+" = "+wireName("num")+";\n")
 		assertContains(t, module("w", "holder"), "; set: "+wireName("num")+"[]; ")
-		assertContains(t, module("c", "holder"), ", "+compactName("rest")+", "+compactName("num")+"[], ")
+		assertContains(t, module("c", "holder"), ", "+compactName("rest")+", "+compactName("roList")+", "+compactName("num")+"[], string];\n")
 		if fixedTuples {
 			assertContains(t, module("w", "rest"), "export type "+wireName("rest")+" = [string, "+wireName("num")+"[]];\n")
 		} else {

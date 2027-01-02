@@ -171,7 +171,7 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"compactForJson"},
 		variants: []lifetimeVariant{
 			// The positional array wraps each slot's node, guarding the optional one.
-			{name: "plain", wants: []string{"obj:[v.obj.date===undefined?0:(v.obj.date as Date)", "anon:[v.anon.big.toString()]"}},
+			{name: "plain", wants: []string{"obj:[v.obj.big.toString(),v.obj.date===undefined?0:(v.obj.date as Date)", "anon:[v.anon.big.toString()]"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "ts", ts: true},
 			{name: "scriptc", scriptc: true, registersAcc: true, ctxWants: []string{"return __rtcs_acc.ser(v.acc)"}},
@@ -185,8 +185,8 @@ var lifetimeRows = []lifetimeRow{
 		familyKeys: []string{"compactFromJson"},
 		variants: []lifetimeVariant{
 			// The rebuild lists required slots' prologues, then its entries, then the optional writes.
-			{name: "plain", wants: []string{"let p3=v.obj;if(Array.isArray(p3)){let p5=p3[1];",
-				"const r1:any={big:p5};if(p3[0]!==undefined&&p3[0]!==0){"}},
+			{name: "plain", wants: []string{"let p3=v.obj;if(Array.isArray(p3)){let p5=p3[0];",
+				"const r1:any={big:p5};if(p3[1]!==undefined&&p3[1]!==0){"}},
 			{name: "typedInput", options: []string{constants.TypedInputOption}, ctxWants: []string{"const r1:T_inner={big:ctxFn3(v)};"}},
 			{name: "fixedTuples", fixedTuples: true},
 			{name: "fixedTuplesTypedInput", fixedTuples: true, options: []string{constants.TypedInputOption}},
@@ -228,7 +228,7 @@ var lifetimeRows = []lifetimeRow{
 			{name: "scriptc", scriptc: true, registersAcc: true, wants: []string{"el7=__rtcs_acc.des(el7);if(!(", "el8=__rtcs_accCopy.des(el8);"}},
 			// Typed input reads the wire straight through the class's own serializer.
 			{name: "typedInputScriptc", options: []string{constants.TypedInputOption}, scriptc: true, registersAcc: true,
-				wants: []string{"__rtcs_acc.des(v.acc)"}, compactWants: []string{"__rtcs_acc.des(v[5])"}},
+				wants: []string{"__rtcs_acc.des(v.acc)"}, compactWants: []string{"__rtcs_acc.des(v[0])"}},
 		},
 		dump:        parseDump,
 		rootIDs:     []string{"root", "partial"},
