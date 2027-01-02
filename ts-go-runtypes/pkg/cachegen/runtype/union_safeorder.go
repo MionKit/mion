@@ -4,7 +4,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// finalizeUnion runs once the outermost type is complete. Supersets go before their subsets, or are never reached.
+// finalizeUnion runs once the outermost type is complete. A narrower member goes before a wider one,
+// which would take its values.
 // UnionDiscriminators[i] belongs to SafeUnionChildren[i], nil for a non-object; SafeUnionChildren reuses Children's refs.
 func (cache *Cache) finalizeUnion(node *reflection.RunType) {
 	if len(node.Children) <= 1 {
@@ -12,25 +13,24 @@ func (cache *Cache) finalizeUnion(node *reflection.RunType) {
 		return
 	}
 
-	simpleItems, objectRefs, anyItem := cache.splitUnionItems(node.Children)
-	sortedObjects := cache.sortUnreachableTypes(objectRefs)
+	simpleItems, objectRefs, lastItems := cache.splitUnionItems(node.Children)
+	sortedObjects := cache.narrowFirst(objectRefs)
 
 	safeOrder := make([]*reflection.RunType, 0, len(node.Children))
-	safeOrder = append(safeOrder, simpleItems...)
+	safeOrder = append(safeOrder, cache.narrowFirst(simpleItems)...)
 	safeOrder = append(safeOrder, sortedObjects...)
-	if anyItem != nil {
-		safeOrder = append(safeOrder, anyItem)
-	}
+	safeOrder = append(safeOrder, lastItems...)
 	node.SafeUnionChildren = safeOrder
 
 	cache.markDiscriminators(node, sortedObjects)
 }
 
-// splitUnionItems sends object-like members to objectRefs and atomics to simpleItems, holding the FIRST
-// any/unknown member aside for last-position placement and dropping any later ones.
+// splitUnionItems sends object-like members to objectRefs and atomics to simpleItems. The types that take any object
+// go to lastItems: `object`, then the FIRST any/unknown member; later ones are dropped.
 //
 //mion:kind-subset
-func (cache *Cache) splitUnionItems(children []*reflection.RunType) (simpleItems, objectRefs []*reflection.RunType, anyItem *reflection.RunType) {
+func (cache *Cache) splitUnionItems(children []*reflection.RunType) (simpleItems, objectRefs, lastItems []*reflection.RunType) {
+	var anyItem []*reflection.RunType
 	for _, ref := range children {
 		canonical := cache.nodes[ref.ID]
 		if canonical == nil {
@@ -40,104 +40,43 @@ func (cache *Cache) splitUnionItems(children []*reflection.RunType) (simpleItems
 		switch canonical.Kind {
 		case reflection.KindAny, reflection.KindUnknown:
 			if anyItem == nil {
-				anyItem = ref
+				anyItem = []*reflection.RunType{ref}
 			}
-			// Only the first is kept; later any/unknown members are dropped on purpose.
+		case reflection.KindObject:
+			lastItems = append(lastItems, ref)
 		case reflection.KindObjectLiteral, reflection.KindClass:
 			objectRefs = append(objectRefs, ref)
 		default:
 			simpleItems = append(simpleItems, ref)
 		}
 	}
-	return
+	return simpleItems, objectRefs, append(lastItems, anyItem...)
 }
 
-// sortUnreachableTypes groups object-like members whose property type-id sets are subset-related, then sorts
-// each group descending by property count so the most-specific shape validates first.
-// Unrelated members keep their order.
-func (cache *Cache) sortUnreachableTypes(objectRefs []*reflection.RunType) []*reflection.RunType {
-	if len(objectRefs) <= 1 {
-		return objectRefs
-	}
-
-	propSets := make([]map[string]struct{}, len(objectRefs))
-	for i, ref := range objectRefs {
-		propSets[i] = cache.propertyTypeIDSet(ref)
-	}
-
-	isSubsetOf := func(smallerIdx, largerIdx int) bool {
-		smaller := propSets[smallerIdx]
-		larger := propSets[largerIdx]
-		if len(smaller) >= len(larger) {
-			return false
-		}
-		for typeID := range smaller {
-			if _, ok := larger[typeID]; !ok {
-				return false
-			}
-		}
-		return true
-	}
-
-	processed := make([]bool, len(objectRefs))
-	result := make([]*reflection.RunType, 0, len(objectRefs))
-
-	for i := 0; i < len(objectRefs); i++ {
-		if processed[i] {
-			continue
-		}
-		groupIdx := []int{i}
-		processed[i] = true
-		for j := 0; j < len(objectRefs); j++ {
-			if i == j || processed[j] {
-				continue
-			}
-			if isSubsetOf(i, j) || isSubsetOf(j, i) {
-				groupIdx = append(groupIdx, j)
-				processed[j] = true
-			}
-		}
-		if len(groupIdx) > 1 {
-			// Descending by property count, stable: when sizes match the original order wins.
-			for outer := 1; outer < len(groupIdx); outer++ {
-				key := groupIdx[outer]
-				keySize := len(propSets[key])
-				inner := outer - 1
-				for inner >= 0 && len(propSets[groupIdx[inner]]) < keySize {
-					groupIdx[inner+1] = groupIdx[inner]
-					inner--
-				}
-				groupIdx[inner+1] = key
-			}
-		}
-		for _, idx := range groupIdx {
-			result = append(result, objectRefs[idx])
+// narrowFirst puts a member before those it keeps more data than (reflection.HoldsAllOf); id text settles ties.
+func (cache *Cache) narrowFirst(members []*reflection.RunType) []*reflection.RunType {
+	compared := 0
+	for _, ref := range members {
+		if cache.declaresData(ref) {
+			compared++
 		}
 	}
-	return result
+	if compared < 2 {
+		return members
+	}
+	return reflection.NarrowFirst(members,
+		func(one, other *reflection.RunType) int {
+			return compareIDTexts(cache.byID[one.ID], cache.byID[other.ID])
+		},
+		func(one, other *reflection.RunType) bool {
+			return cache.declaresData(one) && cache.declaresData(other) && reflection.HoldsAllOf(one, other, cache.resolveNode, &cache.holds)
+		})
 }
 
-// propertyTypeIDSet returns the set of property type-ids on an object-like canonical node, a property's
-// type-id being the id of its child type.
-func (cache *Cache) propertyTypeIDSet(ref *reflection.RunType) map[string]struct{} {
-	out := make(map[string]struct{})
-	canonical := cache.nodes[ref.ID]
-	if canonical == nil {
-		return out
-	}
-	for _, childRef := range canonical.Children {
-		memberNode := cache.nodes[childRef.ID]
-		if memberNode == nil {
-			continue
-		}
-		if memberNode.Kind != reflection.KindProperty && memberNode.Kind != reflection.KindPropertySignature {
-			continue
-		}
-		if memberNode.Child != nil {
-			out[memberNode.Child.ID] = struct{}{}
-		}
-	}
-	return out
+// declaresData: a scalar member has nothing another could drop.
+func (cache *Cache) declaresData(ref *reflection.RunType) bool {
+	node := cache.nodes[ref.ID]
+	return node != nil && (node.Kind == reflection.KindArray || node.Kind == reflection.KindTuple || node.Kind == reflection.KindObjectLiteral || node.Kind == reflection.KindClass)
 }
 
 // discriminatorAssignment is one (object member, chosen property) pair: the object's slot in
