@@ -93,7 +93,6 @@ export const check = registerPureFn((value: unknown): boolean => {
 });`}, "check")
 }
 
-// A copy that uses a type parameter without its limit is `any` and copies nothing; any other keeps its text.
 func TestTypedCode_LostLimits(t *testing.T) {
 	refused := []string{"KindOf<T.Failure>", "Aliased<T.Failure, 'x'>", "Imported<T.Failure>", "InUnion<T.Failure>", "InBoth<T.Failure & {a: 1}>",
 		"LengthOf<T.UserId>", "AtFixed<T.Failure, 'type'>", "Passes<T.Failure>", "PassesImported<T.Kind>", "ToGlobal<T.Kind>", "Based<T.Kind>",
@@ -130,7 +129,6 @@ func TestTypedCode_LostLimits(t *testing.T) {
 }
 
 // One note reveals the next: Holder refused, Outer loses its limit; `Date` reserved, its copy takes `Date_1`.
-// The result is the same with the fields in any order.
 func TestTypedCode_RoundsEndWithBothNotes(t *testing.T) {
 	const types = `
 export class Failure { type = 'x' }

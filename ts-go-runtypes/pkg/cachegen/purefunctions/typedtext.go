@@ -49,7 +49,7 @@ type typeCopier struct {
 	// anyNodes are the type nodes written as `any`; anyAliases the copied aliases that limit nothing.
 	anyNodes   map[*ast.Node]bool
 	anyAliases map[*ast.Symbol]bool
-	// lost holds the type parameters a type written `any` limited, undeclared those whose `infer` is inside one.
+	// lost are type parameters whose limit became `any`; undeclared, those whose `infer` was inside an `any`.
 	lost, undeclared map[*ast.Symbol]bool
 	notes            *copyNotes
 }
