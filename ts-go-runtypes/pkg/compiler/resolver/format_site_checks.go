@@ -105,8 +105,8 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 		if !checked {
 			recorder := newFormatProblemRecorder(sess, refTable)
 			recorder.check(node)
-			if len(node.Contains) > 0 {
-				if message := typefunctions.ContainsNoValue(node, noValue()); message != "" {
+			if len(node.Contains) > 0 && len(recorder.findings) == 0 {
+				if message := typefunctions.ContainsNoValue(node, noValue(), func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }); message != "" {
 					recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
 				}
 			}

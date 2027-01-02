@@ -29,7 +29,7 @@ var keptIDs = []struct{ typeText, builder, id string }{
 	{"TF.FormattedArray<string[], {contains: string; maxContains: 2; minItems: 1}>", "RT.array(TF.string(), {contains: TF.string(), maxContains: 2, minItems: 1})", "EqS1iUg"},
 	{"TF.FormattedArray<string[], {contains: string; minContains: undefined}>", "", "HrVhxMo"},
 	{"TF.FormattedArray<string[], {contains: string | undefined}>", "", "YBb44M8"},
-	{"TF.FormattedArray<string[], {contains: undefined}>", "", "ClVdqTx"},
+	{"TF.FormattedArray<(string | undefined)[], {contains: undefined}>", "", "DB5xHdW"},
 	{"TF.FormattedArray<string[], {contains: unknown}>", "", "CzreK8D"},
 	{"TF.FormattedArray<string[], {contains?: undefined}>", "", "uZsGigj"},
 	{"TF.FormattedArray<string[], {minContains: undefined}>", "", "uZsGigj"},

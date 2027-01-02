@@ -158,7 +158,7 @@ func eachSpelling(row limitCase, run func(argument string)) {
 }
 
 func TestFormatLimits_Refused(t *testing.T) {
-	for _, row := range slices.Concat(refusedLimits, refusedSamples, refusedDateLimits, refusedJoins, refusedWide, refusedUnknown, refusedTypes, refusedSeparators) {
+	for _, row := range slices.Concat(refusedLimits, refusedSamples, refusedDateLimits, refusedJoins, refusedWide, refusedUnknown, refusedTypes, refusedSeparators, refusedContains) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 1 || !strings.Contains(messages[0], row.message) {
@@ -170,7 +170,7 @@ func TestFormatLimits_Refused(t *testing.T) {
 }
 
 func TestFormatLimits_Accepted(t *testing.T) {
-	for _, row := range slices.Concat(acceptedLimits, acceptedSamples, acceptedDateLimits, acceptedJoins, acceptedWide, acceptedUnknown, acceptedTypes, acceptedSeparators) {
+	for _, row := range slices.Concat(acceptedLimits, acceptedSamples, acceptedDateLimits, acceptedJoins, acceptedWide, acceptedUnknown, acceptedTypes, acceptedSeparators, acceptedContains) {
 		eachSpelling(row, func(argument string) {
 			t.Run(argument, func(t *testing.T) {
 				if messages := limitMessagesOf(t, argument); len(messages) != 0 {

@@ -122,7 +122,6 @@ var acceptedWide = []limitCase{
 	{"TF.FormattedArray<string[], {contains: string | undefined}>", "", ""},
 	{"TF.FormattedArray<string[], {contains?: undefined; minContains: undefined}>", "", ""},
 	{"TF.FormattedArray<string[], {contains: never; minContains: 0}>", "", ""},
-	{"TF.FormattedArray<string[], {contains: number}>", "RT.array(TF.string(), {contains: TF.number()})", ""},
 	{"TF.FormattedArray<string[], {contains: string; minContains: 1; maxContains: 2}>", "RT.array(TF.string(), {contains: TF.string(), minContains: 1, maxContains: 2})", ""},
 	{"TF.FormattedArray<string[], {contains: 'a'}> | TF.FormattedArray<string[], {contains: 'b'}>", "", ""},
 	{"TF.FormattedObject<{a: string}, {patternProperties: {'^b': number}}>", "", ""},

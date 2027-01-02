@@ -27,6 +27,7 @@ interface MockEndless {
 
 type OwnRule = {a: string; own: TextWithNumber};
 type HoldsOwnRule = {own: OwnRule; id: number};
+// @mion-downgrade-error format-invalid-params
 overrideValidate<OwnRule>((value): value is OwnRule => typeof value === 'object');
 type NeverRecord = TF.FormattedObject<Record<string, never>, {minProperties: 1; patternProperties: {'^a$': number}}>;
 type MaybeSlot = TF.FormattedArray<[string?], {contains: undefined}>;
@@ -62,9 +63,13 @@ describe('a type that no value can satisfy', () => {
     expectRefused(createMockDataFn<RuledSlot>() as MockTypeFn);
     expectRefused(createMockDataFn<LongNames>() as MockTypeFn);
     expectRefused(createMockDataFn<NeverMember>() as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn<TextWithNumber>() as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn<SetWithNumber>() as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn<MapWithNumber>() as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn<SlotWithNumber>() as MockTypeFn);
     expectRefused(createMockDataFn<SameTwice>() as MockTypeFn);
     expectRefused(createMockDataFn<HoldsThreeOfTwo>() as MockTypeFn);
@@ -74,9 +79,13 @@ describe('a type that no value can satisfy', () => {
     expectRefused(createMockDataFn(ruledKey) as MockTypeFn);
     expectRefused(createMockDataFn(ruledSlot) as MockTypeFn);
     expectRefused(createMockDataFn(longNames) as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn(textWithNumber) as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn(setWithNumber) as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn(mapWithNumber) as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn(slotWithNumber) as MockTypeFn);
     expectRefused(createMockDataFn(sameTwice) as MockTypeFn);
     expectRefused(createMockDataFn(holdsThreeOfTwo) as MockTypeFn);
@@ -90,6 +99,7 @@ describe('a type that no value can satisfy', () => {
   it('marks what needs it: a member, a slot, every union arm', () => {
     expectRefused(createMockDataFn<{deep: {rows: RuledKey}}>() as MockTypeFn);
     expectRefused(createMockDataFn<[string, RuledKey]>() as MockTypeFn);
+    // @mion-downgrade-error format-invalid-params
     expectRefused(createMockDataFn<RuledKey | TextWithNumber>() as MockTypeFn);
     expectRefused(createMockDataFn<TF.FormattedArray<RuledKey[], {minItems: 1}>>() as MockTypeFn);
   });
@@ -135,6 +145,7 @@ describe('a type that no value can satisfy', () => {
 
   it("a validator of the user's own decides for the types that hold its type too", () => {
     const holder = {own: {a: 'x', own: textWithNumber}, id: 4} as HoldsOwnRule;
+    // @mion-downgrade-error format-invalid-params
     for (const mock of [createMockDataFn<HoldsOwnRule>(), createMockDataFn(holder)]) {
       expect(mock({values: () => holder}).own.a).toBe('x');
       expect(mock({values: {own: () => holder.own}}).own.a).toBe('x');

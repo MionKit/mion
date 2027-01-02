@@ -26,7 +26,9 @@ describe('a union tries its next arm after every sampling failure', () => {
   it('static createMockDataFn<T>()', () => {
     expectSeedsValid(createMockDataFn<TooFewDistinct>(), isText);
     expectSeedsValid(createMockDataFn<NoCandidate>(), isText);
+    // @mion-downgrade-error format-invalid-params
     expectSeedsValid(createMockDataFn<Contradictory>(), isText);
+    // @mion-downgrade-error format-invalid-params
     expectSeedsValid(createMockDataFn<ContradictorySet>(), isText);
     expectSeedsValid(createMockDataFn<CollapsedSet>(), isText);
     expectSeedsValid(createMockDataFn<FewContains>(), isText);

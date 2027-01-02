@@ -335,7 +335,9 @@ export const CONTAINS: Record<string, MockCase> = {
     title: 'a child no item can be',
     throws: true,
     kind: 'array',
+    // @mion-downgrade-error format-invalid-params
     static: () => ({mock: createMockDataFn<ContainsClash>(), runType: getRunType<ContainsClash>()}),
+    // @mion-downgrade-error format-invalid-params
     value: () => ({mock: createMockDataFn(containsClash), runType: getRunType(containsClash)}),
     options: LISTS,
   },
