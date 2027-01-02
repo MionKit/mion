@@ -38,18 +38,36 @@ type typeCopier struct {
 	names  map[*ast.Symbol]string
 	taken  map[string]bool
 	copies []string
+	// copyNames are the taken names that copies hold.
+	copyNames map[string]bool
 	// copied lists each copied symbol's local name, in copy order.
 	copied []string
 	// kept holds each symbol the text names as written, type parameters too.
 	kept map[*ast.Symbol]bool
 	// typeNames are the run-types types the text spells.
 	typeNames codenode.NameList
+	notes     *copyNotes
 }
 
-func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node) *typeCopier {
-	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, kept: map[*ast.Symbol]bool{}}
+// copyNotes is what one round of writing learned for the next. The set only grows, a round that adds nothing is the
+// last, and each entry is a name the sources hold, so the rounds end.
+type copyNotes struct {
+	// reserved are names a text keeps as written that a copy had taken.
+	reserved map[string]bool
+	grew     bool
+}
+
+func newCopyNotes() *copyNotes {
+	return &copyNotes{reserved: map[string]bool{}}
+}
+
+func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node, notes *copyNotes) *typeCopier {
+	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, copyNames: map[string]bool{}, kept: map[*ast.Symbol]bool{}, notes: notes}
 	for _, name := range entrymodules.RuntimeTypeNames() {
 		copier.taken[name.ID] = true
+	}
+	for name := range notes.reserved {
+		copier.taken[name] = true
 	}
 	// A type name the body declares or keeps as written stays the body's: no copy may shadow it.
 	var collect ast.Visitor
@@ -107,8 +125,7 @@ func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast
 		}
 		isBlock = node.Kind == ast.KindBlock
 	}
-	copier := newTypeCopier(typeChecker, fs, node)
-	text = copier.render(sourceFile, node, copier.typedLowerings(lowerings))
+	copier, text := writeTyped(typeChecker, fs, sourceFile, node, lowerings)
 	if isBlock {
 		text = trimOuterBraces(text)
 	} else {
@@ -118,6 +135,18 @@ func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast
 		return text, nil, copier.typeNames.All()
 	}
 	return strings.Join(copier.copies, "\n") + "\n" + text, copier.copied, copier.typeNames.All()
+}
+
+// writeTyped writes node and its copies again until a round notes nothing new.
+func writeTyped(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, node *ast.Node, lowerings []textRange) (*typeCopier, string) {
+	notes := newCopyNotes()
+	for {
+		notes.grew = false
+		copier := newTypeCopier(typeChecker, fs, node, notes)
+		if text := copier.render(sourceFile, node, copier.typedLowerings(lowerings)); !notes.grew {
+			return copier, text
+		}
+	}
 }
 
 // TypedStripsToCode reports whether typedCode, types stripped, is code: the id hashes one, scriptc compiles the other.
@@ -175,6 +204,12 @@ func (copier *typeCopier) transformTypeName(sourceFile *ast.SourceFile, root, no
 	case ast.KindParameter:
 		copier.transformParameter(root, node, ranges)
 		return true, false
+	case ast.KindTypeParameter:
+		// The root's own are left to markUnusedTypeParameters, which may rename them.
+		if node.Parent != root {
+			copier.keepName(node.Name().Text())
+		}
+		return true, false
 	}
 	return false, false
 }
@@ -187,17 +222,29 @@ func (copier *typeCopier) transformTypeReference(sourceFile *ast.SourceFile, roo
 	name, keep := copier.localName(symbol, root)
 	switch {
 	case keep:
-		copier.taken[written] = true
+		copier.keepName(written)
 		copier.kept[symbol] = true
 	case name != "":
 		if name != written {
 			*ranges = append(*ranges, textRange{Start: nameStart, End: typeName.End(), Text: name})
 		}
 	default:
-		*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), reference.Pos()), End: reference.End(), Text: "any"})
+		copier.writeAny(sourceFile, reference, ranges)
 		return true
 	}
 	return false
+}
+
+// keepName reserves a name the text keeps as written; a copy that has it already must be written again under another.
+func (copier *typeCopier) keepName(written string) {
+	if copier.copyNames[written] {
+		copier.notes.reserved[written], copier.notes.grew = true, true
+	}
+	copier.taken[written] = true
+}
+
+func (copier *typeCopier) writeAny(sourceFile *ast.SourceFile, node *ast.Node, ranges *[]textRange) {
+	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), node.Pos()), End: node.End(), Text: "any"})
 }
 
 // transformImportType names `import('./x').T` by its copy: the specifier is relative to a file the module is not in.
@@ -210,7 +257,7 @@ func (copier *typeCopier) transformImportType(sourceFile *ast.SourceFile, root, 
 			return false
 		}
 	}
-	*ranges = append(*ranges, textRange{Start: start, End: importType.End(), Text: "any"})
+	copier.writeAny(sourceFile, importType, ranges)
 	return true
 }
 
@@ -219,7 +266,7 @@ func (copier *typeCopier) transformTypeLiteral(sourceFile *ast.SourceFile, root,
 	if !slices.ContainsFunc(literal.Members(), func(member *ast.Node) bool { return copier.isModuleKey(root, member.Name()) }) {
 		return false
 	}
-	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), literal.Pos()), End: literal.End(), Text: "any"})
+	copier.writeAny(sourceFile, literal, ranges)
 	return true
 }
 
@@ -278,17 +325,17 @@ func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, q
 	if symbol != nil && (declaredInside(symbol, root) || isGlobalSymbol(symbol)) {
 		return false
 	}
-	text := "any"
 	queried := copier.typeChecker.GetTypeAtLocation(query)
 	if typeNode := copier.typeChecker.TypeToTypeNode(queried, nil, typeNodeFlags, nil); typeNode != nil && namesNothing(typeNode) {
 		if printed := copier.typeChecker.TypeToStringEx(queried, nil, checker.TypeFormatFlagsNoTruncation, nil); underPrinterCut(printed) {
-			text = printed
 			if query.Parent.Kind != ast.KindParenthesizedType {
-				text = "(" + printed + ")"
+				printed = "(" + printed + ")"
 			}
+			*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), query.Pos()), End: query.End(), Text: printed})
+			return true
 		}
 	}
-	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), query.Pos()), End: query.End(), Text: text})
+	copier.writeAny(sourceFile, query, ranges)
 	return true
 }
 
@@ -298,6 +345,7 @@ func (copier *typeCopier) markUnusedTypeParameters(sourceFile *ast.SourceFile, p
 	for _, param := range params {
 		written, symbol := param.Name().Text(), copier.symbolOf(param.Name())
 		if strings.HasPrefix(written, "_") || copier.kept[symbol] || len(symbol.Declarations) > 1 {
+			copier.keepName(written)
 			continue
 		}
 		name := "_" + written
@@ -391,6 +439,7 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 		name = symbol.Name + "_" + strconv.Itoa(i)
 	}
 	copier.taken[name] = true
+	copier.copyNames[name] = true
 	copier.names[symbol] = name
 	copier.copied = append(copier.copied, name)
 	for _, declaration := range symbol.Declarations {
