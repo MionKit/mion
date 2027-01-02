@@ -1,6 +1,8 @@
 package typefunctions
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
@@ -8,6 +10,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/schemadoc"
 )
+
+var kindWords = map[reflection.ReflectionKind]string{reflection.KindString: "string", reflection.KindNumber: "number", reflection.KindBigInt: "bigint"}
 
 // plainBase is the kind of a text, number or bigint type, fixed values and templates included.
 func plainBase(rt *reflection.RunType) (reflection.ReflectionKind, bool) {
@@ -31,7 +35,7 @@ func plainBase(rt *reflection.RunType) (reflection.ReflectionKind, bool) {
 
 // LiteralCheck is the code judging a fixed value by the format joined to it, empty when nothing can be decided.
 func LiteralCheck(rt *reflection.RunType) (body string, pureFns []string) {
-	if rt.Kind != reflection.KindLiteral || rt.FormatAnnotation == nil || rt.FormatAnnotation.Refused() != "" || readsClock(rt.FormatAnnotation.Params) {
+	if rt.Kind != reflection.KindLiteral || rt.FormatAnnotation == nil || rt.FormatAnnotation.Refused() != "" {
 		return "", nil
 	}
 	base, ok := plainBase(rt)
@@ -43,7 +47,9 @@ func LiteralCheck(rt *reflection.RunType) (body string, pureFns []string) {
 		return "", nil
 	}
 	// Only the run time knows what a user's own function does.
-	return formats.LiteralCheck(emitter, rt.FormatAnnotation, literalText(rt), rt.Overrides["validate"] == "", rt.Overrides["formatTransform"] == "")
+	annotation := *rt.FormatAnnotation
+	annotation.Params = withoutClock(annotation.Params)
+	return formats.LiteralCheck(emitter, &annotation, literalText(rt), rt.Overrides["validate"] == "", rt.Overrides["formatTransform"] == "")
 }
 
 // LiteralProblem words the rule LiteralCheck found broken.
@@ -56,21 +62,20 @@ func LiteralProblem(rt *reflection.RunType, rule, becomes string) string {
 	return "`" + literal + "` is joined with `" + format + "` and breaks its `" + rule + "`, so no value passes both"
 }
 
-// readsClock: a `now` limit gives another answer on another day.
-func readsClock(params map[string]any) bool {
-	for _, value := range params {
-		switch typed := value.(type) {
-		case string:
-			if strings.HasPrefix(typed, "now") {
-				return true
-			}
-		case map[string]any:
-			if readsClock(typed) {
-				return true
-			}
+// withoutClock drops the `now` limits: they give another answer on another day.
+func withoutClock(params map[string]any) map[string]any {
+	kept := make(map[string]any, len(params))
+	for name, value := range params {
+		if nested, ok := value.(map[string]any); ok {
+			value = withoutClock(nested)
 		}
+		limit, _ := value.(string)
+		if slices.Contains([]string{"min", "max", "gt", "lt"}, name) && strings.HasPrefix(limit, "now") {
+			continue
+		}
+		kept[name] = value
 	}
-	return false
+	return kept
 }
 
 // UnreachedRewrites lists the rewrites of a union that never run: a plain member of the same base is tried first.
@@ -99,13 +104,12 @@ func UnreachedRewrites(union *reflection.RunType, resolve RefResolver) []string 
 		if taker == "" {
 			continue
 		}
-		rewrite := "the `transform` of `" + memberName(member) + "`"
+		rewrite := "the `" + rewriteName(member) + "` of `" + memberName(member) + "`"
 		if member.Overrides["formatTransform"] != "" {
 			rewrite = "the `overrideFormatTransform` function of `" + memberName(member) + "`"
 		}
 		messages = append(messages, rewrite+" never runs: its union also has `"+taker+"`, which takes every "+
-			map[reflection.ReflectionKind]string{reflection.KindString: "text", reflection.KindNumber: "number", reflection.KindBigInt: "bigint"}[base]+
-			" as written. Remove one of the two")
+			strings.Replace(kindWords[base], "string", "text", 1)+" as written. Remove one of the two")
 	}
 	return messages
 }
@@ -120,7 +124,8 @@ func takesEveryValue(rt *reflection.RunType) bool {
 		return true
 	}
 	emitter, known := formats.LookupForRunType(rt)
-	return known && emitter.EmitValidateCheck(rt.FormatAnnotation, codenode.Argument("v"), formats.NewScratchEmitContext()) == nil
+	// A brand with your own name has no rule to run.
+	return rt.FormatAnnotation.Refused() == "" && (!known || emitter.EmitValidateCheck(rt.FormatAnnotation, codenode.Argument("v"), formats.NewScratchEmitContext()) == nil)
 }
 
 func memberName(rt *reflection.RunType) string {
@@ -131,5 +136,22 @@ func memberName(rt *reflection.RunType) string {
 		return rt.TypeName
 	}
 	base, _ := plainBase(rt)
-	return map[reflection.ReflectionKind]string{reflection.KindString: "string", reflection.KindNumber: "number", reflection.KindBigInt: "bigint"}[base]
+	return kindWords[base]
+}
+
+// rewriteName is `transform.lowercase`, or `transform` when the rewrite is one of a part (`localPart`) or built in.
+func rewriteName(rt *reflection.RunType) string {
+	var names []string
+	if rt.FormatAnnotation != nil {
+		transform, _ := rt.FormatAnnotation.Params["transform"].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(transform)) {
+			if transform[name] != false {
+				names = append(names, name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return "transform"
+	}
+	return "transform." + strings.Join(names, ", ")
 }
