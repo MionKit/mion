@@ -1161,6 +1161,31 @@ func TestTypedWire_ReadonlyArrayRestoreFillsAMutableArray(t *testing.T) {
 	}
 }
 
+// A rebuilt record is written key by key, which TS refuses on a readonly index signature. A writable one keeps its type.
+func TestTypedWire_ReadonlyRecordCopyFillsAWritableRecord(t *testing.T) {
+	refs := map[string]*reflection.RunType{
+		"str": {ID: "str", Kind: reflection.KindString},
+		"dat": {ID: "dat", Kind: reflection.KindClass, SubKind: reflection.SubKindDate},
+	}
+	for id, readonly := range map[string]bool{"wr": false, "ro": true} {
+		refs[id+"Sig"] = &reflection.RunType{ID: id + "Sig", Kind: reflection.KindIndexSignature, Index: makeRef("str"), Child: makeRef("dat"), Readonly: readonly}
+		refs[id] = &reflection.RunType{ID: id, Kind: reflection.KindObjectLiteral, Children: []*reflection.RunType{makeRef(id + "Sig")}}
+	}
+	for tag, emitter := range map[string]Emitter{
+		"rjs": RestoreFromJsonCloneEmitter{},
+		"prs": ParseEmitter{strategy: parseStrategyClone},
+		"ruk": RemoveUnknownKeysEmitter{},
+	} {
+		for id, want := range map[string]string{"wr": ":T_wr={}", "ro": ":Mutable<T_ro>={}"} {
+			walker := newTypedWireTestWalker(refs[id], tag, emitter, refs)
+			walker.Profile = scriptcProfile()
+			if ts := compileText(walker).all().ts; !strings.Contains(ts, want) {
+				t.Errorf("%s %s: expected %q in TS:\n%s", tag, id, want, ts)
+			}
+		}
+	}
+}
+
 // A read-only Map or Set type has no `set` / `add` to fill it with.
 func TestTypedWire_ReadonlyCollectionRestoreFillsAWritableCollection(t *testing.T) {
 	refs := map[string]*reflection.RunType{

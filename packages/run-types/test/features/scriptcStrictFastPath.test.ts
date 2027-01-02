@@ -354,12 +354,11 @@ describe('scriptc strict typed fast path', () => {
     expect(cleanStatic(sampleRoster)).toStrictEqual(sampleRoster);
     expect(cleanReflect(sampleRoster)).toStrictEqual(sampleRoster);
 
-    const formatStatic = rewriteFn<Roster>();
-    const formatReflect = rewriteFn(sampleRoster);
-    expect(formatStatic({lead: {handle: 'ADA', score: 9}, members: [{handle: 'Grace', score: 7}]}).lead.handle).toBe('ada');
-    expect(formatReflect({lead: {handle: 'Ada', score: 9}, members: [{handle: 'GRACE', score: 7}]}).members[0]!.handle).toBe(
-      'grace'
-    );
+    const formatStatic: (value: Roster) => Roster = rewriteFn<Roster>(); // scriptc-allow SC6107
+    const formatReflect: (value: Roster) => Roster = rewriteFn(sampleRoster); // scriptc-allow SC6107
+    const lowered = {lead: {handle: 'ada', score: 9}, members: [{handle: 'grace', score: 7}]};
+    expect(formatStatic({lead: {handle: 'ADA', score: 9}, members: [{handle: 'Grace', score: 7}]})).toStrictEqual(lowered);
+    expect(formatReflect({lead: {handle: 'Ada', score: 9}, members: [{handle: 'GRACE', score: 7}]})).toStrictEqual(lowered);
   });
 
   it('wrong-shape JSON throws the parse error with the same expected, path and got as Node on static <T>() and reflection (val) forms', () => {

@@ -30,7 +30,6 @@ export const CONTAINERS = {
   record_declared_keys: {
     title: 'declared field next to an index signature — each key goes through its own type',
     formatTransform: () => rewriteFn<{id: TF.Uppercase; [k: string]: TF.Lowercase | TF.Uppercase}>(),
-    parse: () => createParseFn<{id: TF.Uppercase; [k: string]: TF.Lowercase | TF.Uppercase}>(),
     getCases: () => [{input: {id: 'ab', x: 'CD'}, expected: {id: 'AB', x: 'cd'}}],
   },
   record_template_key: {

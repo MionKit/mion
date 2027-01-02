@@ -1011,7 +1011,7 @@ var runtimeTypeModules = []struct {
 	names  []codenode.TypeName
 }{
 	{marker.DefaultModule, []codenode.TypeName{codenode.RTValidationError, codenode.RTValidationErrorPathSegment}},
-	{marker.DefaultModule + "/runtime", []codenode.TypeName{codenode.FnTypeEntry, codenode.JsonSchemaDoc, codenode.MissingEntry, codenode.PureFnEntry,
+	{marker.DefaultModule + "/runtime", []codenode.TypeName{codenode.FnTypeEntry, codenode.JsonSchemaDoc, codenode.MissingEntry, codenode.Mutable, codenode.PureFnEntry,
 		codenode.PureFnId, codenode.RTUtils, codenode.RunTypeBundleEntry, codenode.RunTypeEntry, codenode.RunTypeFacadeEntry}},
 	{marker.DefaultModule + "/mocking", []codenode.TypeName{codenode.MockAnswer, codenode.MockCall, codenode.MockMutable, codenode.MockRandom}},
 }

@@ -3,6 +3,7 @@ package typefunctions
 import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
+	"slices"
 )
 
 // RestoreFromJsonCloneEmitter is the decode mirror of PrepareForJsonCloneEmitter: it reads rj's keyed wire (pjs writes it)
@@ -199,6 +200,7 @@ func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext,
 	if canTypeRestoreShape(rt, ctx, records) {
 		own := dataShapeType(rt, ctx)
 		if !looseIndexSig(ctx.Profile(), rt, ctx.ResolveRef) {
+			own = writableRecordType(own, rt, ctx)
 			return restoredCast(literal, own, rt, ctx), own, true
 		}
 		if hasOptionalInheritedProp(rt, ctx) {
@@ -206,6 +208,18 @@ func restoredLiteral(entries []RTCode, rt *reflection.RunType, ctx *EmitContext,
 		}
 	}
 	return literal, of, false
+}
+
+// writableRecordType: a copy's keys are written one by one, which TS refuses on a readonly index signature.
+func writableRecordType(of *codenode.TSType, rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
+	isReadonly := func(child *reflection.RunType) bool {
+		member := ctx.ResolveRef(child)
+		return member != nil && member.Kind == reflection.KindIndexSignature && member.Readonly
+	}
+	if of == nil || !slices.ContainsFunc(objectMembers(rt), isReadonly) {
+		return of
+	}
+	return ctx.walker.ts().only(codenode.GenericNameType(codenode.Mutable, of))
 }
 
 // restoredCast goes through unknown only when the literal lacks an inherited name, one no restore writes.
