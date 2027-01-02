@@ -10,7 +10,7 @@ created: 2026-12-27
 
 ## Size
 
-`complex`: three small causes, and one that needs a new way to draw.
+`complex`: four small causes, and one that needs a new way to draw.
 
 ## Order
 
@@ -34,6 +34,7 @@ Reproduced on `main`, 2026-12-30, default options:
 | 3. a layout with a gap: `Gap` below                                                       | 182 of 2000 invalid                                   |
 | 3. the same layout, `now` to `now+P90D`                                                   | 149 of 500 invalid                                    |
 | 4. no year and one limit: `NoYear` below                                                  | `'04-16T22:02'` in June: 51 of 100 invalid            |
+| 5. before the year 0: `TF.StringDate<{max: 'now-P3000Y'}>` (run 2027-01-02)               | `'-973-01-02'`, no date text: 200 of 200 invalid      |
 
 ```ts
 type Gap = TF.StringDateTime<{
@@ -58,6 +59,7 @@ createMockDataFn<Gap>()(); // '2020-01T02:13:40.331Z', before the limit
 - Row 1: round the limit to the layout, a lower one up, an upper one down. Limits that count from now already do so.
 - Row 2: stop at the first or last date the type can hold.
 - Row 4: with no year, both ends stay in the year 2000, as `date()` in `datetime/mock.go` does. Nothing left: throw.
+- Row 5: a text has no year before 0 or after 9999, so those years are out of reach. Nothing left: throw.
 - Row 3: draw the date first, among the months (or days) that hold at least one valid value. Then draw the time
   between the limits left for that date: the first and last date have their own limits, all others have the full day.
 
@@ -77,7 +79,7 @@ Docs: none, because the documented behaviour is what the fix restores.
 
 ## Done when
 
-- Rows 1 and 2 give 200 valid mocks of 200, in UTC, New York and Tokyo.
+- Rows 1 and 2 give 200 valid mocks of 200, in UTC, New York and Tokyo. Row 5 throws.
 - `Gap`, and one type for each gap (no day, no year, no hour), give 2000 valid mocks of 2000, with fixed limits and with
   limits that count from now.
 - Seeded values of every other date type are the same as before.

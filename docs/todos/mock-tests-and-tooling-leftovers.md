@@ -18,7 +18,7 @@ After the breaking release (owner, 2026-12-31).
 
 ## Intent
 
-Ten small gaps, none changes what a user gets.
+Eleven small gaps, none changes what a user gets.
 
 ## Context
 
@@ -46,6 +46,8 @@ Checked on `main`, 2026-12-30.
     `functions` mode at type `t37`, seed `68a365dbeabe0a0617192ef26003a336`. Eleven runs of that seed did not repeat it
     (308 MB at most), and base and head use the same. `t37` takes 340 of the 360 seconds, and its values print as
     texts of up to 10 MB. Hash them in pieces, and save a memory snapshot near the limit.
+11. **The `types` fuzz lane fails on entry seed 11 by luck** (2027-01-02): "with rules of 100: expected 9 to be ≥ 10".
+    Nothing is wrong in the types drawn. Draw until the count is met, or lower it with the chance worked out.
 
 ## Direction
 
