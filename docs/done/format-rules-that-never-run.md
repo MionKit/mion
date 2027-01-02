@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2027-01-01
 ---
 
@@ -67,11 +68,23 @@ change touched, review its report against the code, and commit it as its own com
 - **Fixed value**: the build runs the format's own error check and rewrite on the value, in the JS engine that already
   checks samples. The rewrite changes it → one message about the rewrite. Else a rule refuses it → one message that
   names the rule. Never both for one value.
-- One message for each value, also in an enum. More than 5 → 5 and "N more".
-- Not decided → builds, no message: no engine, out of time, a `now` limit, a pattern that does not compile.
+- One message for each value, also in an enum. More than 5 at one call → 5 and the number not listed.
+- Not decided → builds, no message: no engine, out of time, a pattern that does not compile. A `now` limit is skipped.
 - **Rewrite beside a plain member**: a union with a rewriting text, number or bigint member, and a plain one of the same
   kind. A user's `overrideFormatTransform` counts as a rewrite.
 - Plain = accepts every value: no rule, and no `overrideValidate` of its own.
 - `unknown` and `any`: TypeScript drops the format from such a union, nothing is left to check. `TF.Email | string`
   builds: nothing of it is a rewrite, and the plan does not widen the rule.
 - Two rewrites together build: TypeScript forces them in `{id: TF.Uppercase; [key: string]: TF.Lowercase | TF.Uppercase}`.
+
+## As built
+
+- Only direct members of a union are compared. `{a: TF.Lowercase} | {a: string}` and `TF.Lowercase[] | string[]` still
+  build, and their rewrite still never runs.
+- A `now` limit is dropped and the other rules run: `'banana' & TF.StringDate<{format: 'ISO'; min: 'now'}>` is refused.
+- A brand with a name of your own (`string & FormatBrand<'mine', {}>`) is a plain member: nothing checks it.
+- The message names the property that holds the type. The errors of a template joined to a format now do too.
+- A bigint or date limit is named without its value: ``breaks its `max` ``. A rule about one part names the part:
+  ``breaks its `label minLength: 2` ``.
+- A value the engine gives up on is tried once in a session, not at each scan.
+- `'abc' & TF.String<{pattern: {source: '('}}>` has no error, as before: the pattern of a fixed value is never checked.
