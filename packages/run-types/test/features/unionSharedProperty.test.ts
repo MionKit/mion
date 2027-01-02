@@ -1,4 +1,4 @@
-// A property shared by all members of a union is checked once: every answer is the one each member alone would give.
+// A property union members share is checked once, yet every answer stays what each member alone would give.
 import {describe, expect, it} from 'vitest';
 import {
   createGetValidationErrorsFn,
@@ -55,7 +55,7 @@ overrideFormatTransform<EditingMember>((value) => {
   return value;
 });
 
-// A key only the second member has: a parser tries whether the first would drop it.
+// Only the second member has `b`: a parser tests whether the first would drop it.
 type KeptStep =
   | {next?: KeptStep; held: {a?: string}; op: string}
   | {next?: KeptStep; held: {a?: string; b?: string}; amount: number};

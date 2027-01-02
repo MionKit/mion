@@ -875,7 +875,6 @@ func detectFlatDiscriminant(objectMembers []FlatObject, ctx *EmitContext) (strin
 	return best, safeByName[best], discValueByMember, true
 }
 
-// requiredLiteral is the JS text of the one plain literal a required property takes.
 func requiredLiteral(prop *reflection.RunType, ctx *EmitContext) (string, bool) {
 	if prop == nil || prop.IsStatic || prop.Optional || prop.Child == nil || prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
 		return "", false

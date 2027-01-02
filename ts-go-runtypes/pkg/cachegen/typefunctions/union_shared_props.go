@@ -8,33 +8,33 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// union_shared_props.go checks a property shared by members of a union once, and a parser builds it once.
+// A property that union members share is checked once, and a parser builds it once.
 
-// sharedProps are the properties two or more object members of the union being compiled declare with one type id.
+// sharedProps are the properties that object members of one union declare with the same type id.
 type sharedProps struct {
-	// depth is the stack length while such a member's object is emitted: one nested deeper reads another value.
+	// depth is the stack length at a member's own object: one nested deeper reads another value.
 	depth int
-	// members are the ids whose body must be inside the union's, where the locals are.
+	// members are the ids to inline in the union's body, where the locals are.
 	members map[string]bool
 	answers []*sharedAnswer
 }
 
-// sharedAnswer keeps what the first member to ask got, in locals of the union's own body.
+// sharedAnswer keeps what the first member to ask got, in locals of the union's body.
 type sharedAnswer struct {
 	name, childID string
 	askedBy       []sharedAsk
-	// state is the local for the answer, built the parser's for the value.
+	// state names the answer's local, built a parser's local for the value.
 	state, built string
 	check        *codenode.Node
 }
 
-// sharedAsk is one member's ask, and the literal properties that member tests before it.
+// sharedAsk is one member's ask and the literal properties it tests before.
 type sharedAsk struct {
 	memberID string
 	literals map[string]string
 }
 
-// sharing lets the object members compiled until end is called share the properties they declare alike.
+// sharing lets the members compiled before end is called share the properties they declare alike.
 func (ctx *EmitContext) sharing(members []*reflection.RunType, depth int) (shared *sharedProps, end func()) {
 	shared = collectSharedProps(members, depth, ctx)
 	outer := ctx.walker.shared
@@ -73,7 +73,7 @@ func collectSharedProps(members []*reflection.RunType, depth int, ctx *EmitConte
 		}
 	}
 	for _, answer := range found {
-		// Only a type that can reach itself is shared: the code of any other stays as it is.
+		// Only a type that can reach itself is shared: other types keep their code.
 		if !mockOnLoop(&reflection.RunType{Kind: reflection.KindRef, ID: answer.childID}, ctx) {
 			continue
 		}
@@ -98,7 +98,7 @@ func findSharedAnswer(answers []*sharedAnswer, name, childID string) *sharedAnsw
 	return nil
 }
 
-// sharers are the members no literal property tells apart from every other one that asks.
+// sharers are the members with another asker that no literal tells apart from them.
 func (answer *sharedAnswer) sharers() []string {
 	var ids []string
 	for _, one := range answer.askedBy {
@@ -120,12 +120,12 @@ func toldApart(one, other map[string]string) bool {
 	return false
 }
 
-// inlinesShared: rt is a member of the union being compiled that shares a property.
+// inlinesShared: rt is a direct member of the union and shares a property.
 func (w *Walker) inlinesShared(rt *reflection.RunType) bool {
 	return w.shared != nil && len(w.Stack) == w.shared.depth && w.shared.members[rt.ID]
 }
 
-// sharedAnswerOf is nil unless the property belongs to the own object of a member that shares, objectDepth being its stack length.
+// sharedAnswerOf is nil unless the property is on a sharing member's own object; objectDepth is its stack length.
 func (ctx *EmitContext) sharedAnswerOf(member *reflection.RunType, objectDepth int, name string, childRef *reflection.RunType) *sharedAnswer {
 	shared, child := ctx.walker.shared, ctx.ResolveRef(childRef)
 	if shared == nil || child == nil || objectDepth != shared.depth || !shared.members[member.ID] {
@@ -134,7 +134,7 @@ func (ctx *EmitContext) sharedAnswerOf(member *reflection.RunType, objectDepth i
 	return findSharedAnswer(shared.answers, name, child.ID)
 }
 
-// sharedCheck is the check of prop's value, asked once for all the members that share it.
+// sharedCheck checks prop's value once for all the members that share it.
 func (ctx *EmitContext) sharedCheck(prop *reflection.RunType) RTCode {
 	var answer *sharedAnswer
 	if objectDepth := len(ctx.walker.Stack) - 1; objectDepth > 0 {
@@ -155,14 +155,13 @@ func (ctx *EmitContext) sharedCheck(prop *reflection.RunType) RTCode {
 	return expr(codenode.Group(answer.state+"===undefined?("+answer.state+"=", answer.check, "):"+answer.state))
 }
 
-// The states of a shared property in a parser: 0 is not asked yet.
+// States of a shared property in a parser: 0 is not asked yet.
 const (
 	sharedBuilt   = "1"
 	sharedRefused = "2"
 )
 
-// sharedBuild reads slot's value into item with parsed, once for all the members that share it.
-// A later member only needs to be refused again: the union drops every member's error.
+// sharedBuild runs parsed once for all sharers; a later one is refused with any error, as the union drops it.
 func (ctx *EmitContext) sharedBuild(member *reflection.RunType, slot compactDeclaredSlot, item, accessor *codenode.Accessor, parsed RTCode) RTCode {
 	answer := ctx.sharedAnswerOf(member, len(ctx.walker.Stack), slot.name, slot.childRef)
 	if answer == nil || parsed.IsEmpty() {

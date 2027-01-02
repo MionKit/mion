@@ -1013,18 +1013,18 @@ func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks [][]stri
 
 // emitTryObjectMemberArms expects src to be known as an object.
 func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout FlatLayout, subSlots []parseSubWrapSlot, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
-	// Mutate tests each member with that member's own clone parser, where no local of this body reaches.
+	// Mutate tests a member with its own clone parser, which cannot reach this body's locals.
 	if strategy == parseStrategyMutate {
 		return emitObjectMemberArms(ctx, v, src, layout, subSlots, checkMemberKeys, label, strategy)
 	}
 	var members []*reflection.RunType
 	for _, member := range layout.ObjectMembers {
-		// The user's own rewrite may edit a built value another member would reuse.
+		// A user's parser or validator takes the whole member, and a rewrite may edit a built value another member would reuse.
 		if !parsedByUser(member.Resolved, ctx) && !rewritesValue(member.Resolved, ctx) {
 			members = append(members, member.Ref)
 		}
 	}
-	// Compact emits a member's object in the union's own frame (compileUnionObjectMemberParse).
+	// Compact emits a member's object in the union's frame (compileUnionObjectMemberParse).
 	depth := len(ctx.walker.Stack)
 	if strategy == parseStrategyClone {
 		depth++

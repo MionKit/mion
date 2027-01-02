@@ -109,7 +109,7 @@ import "encoding/json"
 // v88 runs a user's override on the key type of a record: an older entry skips it without a `TF` format.
 // v89 writes a union value as the narrowest member that declares all its keys: an older entry can drop a key.
 // v90 reads a whole copy of a built-in, as `Readonly<Date>`, as the built-in: an older entry reads an object.
-// v91 checks a property shared by all members of a union once: an older entry asks it per member.
+// v91 checks a property that union members share once: an older entry asks it per member.
 const FormatVersion = 91
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.

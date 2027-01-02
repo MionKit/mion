@@ -7,7 +7,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// sharedPropTypes: every union holds itself in `next`, except flat, whose `next` ends.
+// sharedPropTypes: every union can reach itself through `next`, except flat.
 func sharedPropTypes() map[string]*reflection.RunType {
 	types := droppedKeyTypes()
 	types["pOp"], types["pAmount"] = makeProp("pOp", "op", "str", false), makeProp("pAmount", "amount", "num", false)

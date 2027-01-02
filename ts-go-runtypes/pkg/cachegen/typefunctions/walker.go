@@ -149,7 +149,7 @@ type Walker struct {
 	disableNoopElision bool
 	// proof is what the parents of the node being compiled have tested (EmitContext.proving).
 	proof proven
-	// shared are the properties the members of the union being compiled have in common (EmitContext.sharing).
+	// shared are the properties the compiling union's members have in common (EmitContext.sharing).
 	shared *sharedProps
 	// mock is what the user's `values` can hold for the node being compiled; only the mock family sets it.
 	mock *mockPart

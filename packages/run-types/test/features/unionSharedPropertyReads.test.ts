@@ -1,4 +1,4 @@
-// A property shared by all members of a union is checked once, counted by the keys a call reads.
+// A property union members share is checked once, proven by counting the keys a call reads.
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createGetValidationErrorsFn, createJsonEncoderFn, createJsonParseFn, createValidateFn} from '@mionjs/run-types';
 import {countJsonReads, counted, readsOf} from '../util/countedReads.ts';
@@ -86,7 +86,6 @@ const rows = [
   },
 ];
 
-// expectFewReads compares the reads of a small value with those of a bigger one.
 function expectFewReads(name: string, readsAt: (holders: number) => number) {
   const few = readsAt(4);
   expect(few, name).toBeGreaterThan(0);
@@ -105,7 +104,7 @@ describe.each(rows)('$name', ({hold, bottom, encode, checks, parsers}) => {
   })) {
     it(what, () => {
       for (const [name, check] of Object.entries(checks)) {
-        // `strict` and `members` refuse the keys of two members at once, and a validator of one member asks for its key.
+        // `strict` and `members` refuse a value with both members' keys, and `op` needs its own key.
         const fits = (name === 'validate' || name === 'errors') && what !== 'the last value is wrong';
         const ask = (value: unknown) => {
           const answer = check(value);

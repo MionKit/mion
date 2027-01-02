@@ -1,4 +1,3 @@
-// Counts the keys a function reads from a value.
 import {vi} from 'vitest';
 
 let reads = 0;
