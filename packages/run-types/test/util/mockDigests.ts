@@ -549,6 +549,7 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
   RECURSIVE_REQUIRED: {
     expression: 'a60c10a7',
     trio: '8299846a',
+    rows: 'c3375d51',
     linked: '2233c4b5',
     method_in_union: 'df91af12',
     two_owners: '74464529',

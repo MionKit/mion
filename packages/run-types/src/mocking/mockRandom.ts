@@ -42,6 +42,10 @@ export function mulberry32(state: number): () => number {
 export class MockRandom {
   // Undefined in native mode; the presence of a stream is what switches every method to seeded behavior.
   private readonly next: (() => number) | undefined;
+  // Follows the size of the mock: a text takes one number per character.
+  private draws = 0;
+  /** Internal: a union had to end the mock for its size. **/
+  wasCut = false;
 
   constructor(seed?: number) {
     this.next = seed === undefined ? undefined : mulberry32(splitmix32(seed));
@@ -49,6 +53,7 @@ export class MockRandom {
 
   /** Float in [0, 1); native reads `Math.random()` live, see the soundness contract. **/
   float(): number {
+    this.draws++;
     return this.next ? this.next() : Math.random();
   }
 
@@ -92,6 +97,14 @@ export class MockRandom {
     return this.next !== undefined;
   }
 
+  /** Internal: asked by a union that can end the mock. Another limit changes what a seed gives. **/
+  isPastSize(): boolean {
+    // About 100 kB of JSON.
+    if (this.draws <= 80_000) return false;
+    this.wasCut = true;
+    return true;
+  }
+
   /** Current time in ms; seeded returns a fixed reference instant so time-based defaults don't drift run to run. **/
   now(): number {
     return this.next ? SEEDED_NOW_MS : Date.now();
@@ -105,6 +118,3 @@ export class MockRandom {
     return (getRTUtils().getPureFn(mockUuidV7) as TextDraw)(this);
   }
 }
-
-/** Native mode holds no state, so every mock without a seed shares one instance. **/
-export const nativeMockRandom = new MockRandom();

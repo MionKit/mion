@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: complex
-status: ready
+final-size: complex
+status: done
 created: 2026-12-27
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-27
 ## Size
 
 `complex`: a new rule for how a mock ends a recursive type, known at build time and used at run time.
+
+Final: few lines, no change to the generated code. Still `complex`, as the values of some seeds change.
 
 ## Order
 
@@ -64,3 +67,32 @@ change touched, review its report against the code, and commit it as its own com
 - The same values in JavaScript, in typed output and in a scriptc build.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: count the random numbers drawn (approved 2027-01-02)
+
+- `MockRandom` counts the numbers it draws. A text takes one per character, so the count follows the size of the JSON.
+  Counting items or visited nodes was tried first: it changed mocks of 3 to 44 kB, and made a `Set` type throw.
+- Past 80,000 numbers, about 100 kB, a union that can reach itself takes its soonest arm (`mockUnionStart`), as it
+  already does below the depth limit. An explicit `unionIndex` still wins.
+- Each call has its own `MockRandom`, so the count starts at 0. The shared one for calls without a seed is gone.
+- The limit is soft: what is already open still fills its minimum. No option sets it.
+- A list that cannot fill after that throws, and the error says that the size limit was met.
+- No change to the generated code, so the disk cache keeps its version.
+
+## What shipped
+
+As planned. Measured on 2000 seeds of each type, all valid, none throws:
+
+| type                                               | largest mock |
+| -------------------------------------------------- | ------------ |
+| `Rows`, `minItems: 5` (4.6 MB before)  | 85 kB        |
+| the same with `minItems: 20`                       | 92 kB        |
+| an object with two such lists                      | 92 kB        |
+| a `Map`                                            | 82 kB        |
+| a `Set`                                            | 85 kB        |
+| two types that hold each other                     | 106 kB       |
+| `type S = string \| S[]`, no minimum               | 5 kB, as before |
+
+- Known limit: past the size limit a union gives only its soonest arm. Where `contains` takes that arm and refuses more
+  of it, the list cannot fill and the mock throws:
+  `type R = FormattedArray<(number | string | R)[], {contains: string; minContains: 3; minItems: 9}>`.

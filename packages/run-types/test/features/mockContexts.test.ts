@@ -237,6 +237,19 @@ describe('the arms of a union', () => {
     expect(start(ending, 3, -1).left).toBe(3);
   });
 
+  it('past the size limit takes the soonest arm without a draw, unless an arm is forced or none ends', () => {
+    const call = callWith({});
+    for (let count = 0; count < 80_000; count++) call.r.float();
+    expect(call.r.isPastSize()).toBe(false);
+    call.r.float();
+    expect(start(call, 3, -1).soonest).toBe(-1);
+    expect(call.r.wasCut).toBe(false);
+    expect([1, 2, 3, 4].map(() => start(call, 3, 2).arm)).toEqual([2, 2, 2, 2]);
+    expect(call.r.wasCut).toBe(true);
+    expect(start({...call, o: callWith({unionIndex: 1}).o}, 3, 2).arm).toBe(1);
+    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(() => start(call, 3, -1).arm)).size).toBe(3);
+  });
+
   it('past the depth limit takes the soonest arm once, and nothing after it', () => {
     const call = callWith({});
     const last = next({call, arm: 0, left: 3, count: 3, soonest: 1}, metLimit);

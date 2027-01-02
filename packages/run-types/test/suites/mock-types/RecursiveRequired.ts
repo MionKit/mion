@@ -1,6 +1,7 @@
 // Types that need another value of themselves: past `maxMockRecursion` that throws, unless a union takes another arm.
 
 import {getRunType} from '@mionjs/run-types';
+import type * as TF from '@mionjs/run-types/formats';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
 import type {MockOptions} from '@mionjs/run-types/mocking';
 import {ARMS, LIMITS, likely} from './Recursive.ts';
@@ -11,6 +12,8 @@ type Trio = string | number | {items: [Trio, Trio, Trio]};
 interface Linked {
   next: Linked | null;
 }
+/** Above the size limit for a seed in two. */
+type Rows = string | TF.FormattedArray<Rows[], {minItems: 5}>;
 interface Endless {
   n: number;
   next: Endless;
@@ -72,6 +75,7 @@ const expression = {k: 'lit', v: 1} as Expr;
 const trio = 'x' as Trio;
 const linked = {next: null} as Linked;
 const branch = {leaf: {kind: 1, owner: () => branch}} as Branch;
+const rows = 'x' as Rows;
 const twoOwners = {next: undefined} as Left;
 const syntaxTree = {t: 'id', n: 'x'} as Term;
 const lateEnd = {n: 'end'} as East;
@@ -94,6 +98,13 @@ export const RECURSIVE_REQUIRED: Record<string, MockCase> = {
     kind: 'union',
     static: () => ({mock: createMockDataFn<Trio>(), runType: getRunType<Trio>()}),
     value: () => ({mock: createMockDataFn(trio), runType: getRunType(trio)}),
+    options: LIMITS,
+  },
+  rows: {
+    title: 'a union whose list needs five of itself',
+    kind: 'union',
+    static: () => ({mock: createMockDataFn<Rows>(), runType: getRunType<Rows>()}),
+    value: () => ({mock: createMockDataFn(rows), runType: getRunType(rows)}),
     options: LIMITS,
   },
   linked: {
