@@ -264,6 +264,7 @@ const SUITES = [
   {name: 'features/mixedRecord', noCompile: 0, noRun: 0, solo: true},
   {name: 'features/mockDraws', noCompile: 0, noRun: 0},
   {name: 'features/mockKeyAnswers', noCompile: 0, noRun: 0},
+  {name: 'features/mockSize', noCompile: 1, noRun: 0},
   {name: 'features/mockContexts', noCompile: 0, noRun: 3},
   {name: 'features/mockCustomGenerators', noCompile: 1, noRun: 1, solo: true},
   {name: 'features/mockFormatTransform', noCompile: 0, noRun: 0},
@@ -676,6 +677,7 @@ const NO_COMPILE_TESTS = {
   'mocking/mockGeneratorNames': ['GEN, the Go table and the built-ins name the same generators'],
   'mocking/mockObjectKeys': ['the stack and cause of an Error'],
   'mocking/mockOptionsCheck': ['undefined is not passed: it never throws'],
+  'features/mockSize': ['in a Map or a Set'],
   'mocking/mockSeed': ['reproduces Temporal values (compared by string — instances are not structurally deep-equal)'],
   'features/brandedBuiltins': [
     'mocks a real URL',
@@ -719,6 +721,7 @@ const NO_COMPILE_REASONS = {
   'mocking/mockGeneratorNames': 'reads repo files via node:fs (JS-only test)',
   'mocking/mockObjectKeys': 'an Error class value (scriptc 0.6.1 SC1090)',
   'mocking/mockOptionsCheck': 'undefined in an unknown record (scriptc 0.6.1 SC2001)',
+  'features/mockSize': 'a Map or a Set that holds itself (scriptc 0.6.1 throws expected map<…>, got Map)',
   'mocking/mockSeed': 'Temporal (scriptc 0.6.1 SC2020)',
   'features/brandedBuiltins': 'Temporal, Object.assign into a Date, and a URL mock, which builds and then throws (scriptc 0.6.1 SC2020)',
   'features/circular': 'URL/Temporal inside circular type (scriptc 0.6.1 SC2020)',

@@ -7,9 +7,8 @@
 
 import {describe, it, expect} from 'vitest';
 import type * as TF from '@mionjs/run-types/formats';
-import {createMockDataFn} from '@mionjs/run-types/mocking';
+import {createMockDataFn, MockRandom} from '@mionjs/run-types/mocking';
 import {breakMock} from '../../../src/mocking/breakMock.ts';
-import {nativeMockRandom} from '../../../src/mocking/mockRandom.ts';
 import {getRTUtils} from '../../../src/runtypes/rtUtils.ts';
 import {
   cardNetworkRules as cardNetworkRulesId,
@@ -130,7 +129,7 @@ describe('credit card mock — testCreditCards option', () => {
 
 describe('credit card mock — invalid option', () => {
   const isCard = (value: unknown): boolean => typeof value === 'string' && isCreditCard(value, {}) === '';
-  const brokenCard = (): unknown => breakMock(anyCard(), isCard, 0.85, nativeMockRandom);
+  const brokenCard = (): unknown => breakMock(anyCard(), isCard, 0.85, new MockRandom());
 
   it('always produces a value the validator rejects', () => {
     for (let i = 0; i < ITERATIONS; i++) {

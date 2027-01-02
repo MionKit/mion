@@ -320,7 +320,7 @@ export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
     named: number = -1
   ): {call: MockCall; arm: number; left: number; count: number; soonest: number} {
     if (named >= 0) return {call, arm: named, left: 1, count, soonest: -1};
-    const isEnding = call.ending && soonest >= 0 && call.o.unionIndex === undefined;
+    const isEnding = soonest >= 0 && call.o.unionIndex === undefined && (call.ending || call.r.isPastSize());
     return {call, arm: isEnding ? soonest : unionArm(call.r, call.o.unionIndex, count), left: count, count, soonest};
   };
 }, mockUnionStartId);

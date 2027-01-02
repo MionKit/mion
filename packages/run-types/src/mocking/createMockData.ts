@@ -9,7 +9,7 @@ import type {CompTimeHints, InjectTypeFnArgs} from '../index.ts';
 import {breakMock} from './breakMock.ts';
 import type {MockCheck} from './breakMock.ts';
 import {getFnHash} from '../fnHash.ts';
-import {MockRandom, nativeMockRandom} from './mockRandom.ts';
+import {MockRandom} from './mockRandom.ts';
 import {checkCount, impossibleError, readValues} from './mockValues.ts';
 import {DEFAULT_LEAF_PROBABILITY, defaultMockOptions} from './constants.mock.ts';
 import {userMocksOf} from './mockRegistry.ts';
@@ -40,17 +40,23 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
   return ((callOpts: DeepPartial<RunTypeMockOptions> | undefined): unknown => {
     const merged = mergeMockOptions(factoryOpts, callOpts);
     const mockOpts = merged.mock;
-    // Fresh per call, so a seed repeats the same value.
-    const random = mockOpts.seed === undefined ? nativeMockRandom : new MockRandom(mockOpts.seed);
+    // Fresh per call: a seed repeats the same value, and the numbers drawn count from 0.
+    const random = new MockRandom(mockOpts.seed);
     if (isImpossible(runType)) throw impossibleError(runType.kind as number);
-    const mock = generated(
-      {r: random, o: mockOpts, d: defaultMockOptions, f: userMocksOf(merged.part), itemLevel: 0},
-      merged.part
-    );
+    let mock: unknown;
+    try {
+      mock = generated({r: random, o: mockOpts, d: defaultMockOptions, f: userMocksOf(merged.part), itemLevel: 0}, merged.part);
+    } catch (error) {
+      if (random.wasCut && error instanceof Error && error.name === 'MockSamplingError') error.message += pastSizeNote;
+      throw error;
+    }
     if (!mockOpts.invalid) return mock;
     return breakMock(mock, validatorOf(effectiveId), mockOpts.invalidLeafProbability ?? DEFAULT_LEAF_PROBABILITY, random);
   }) as MockTypeFn<T>;
 }
+
+const pastSizeNote =
+  ' The mock also grew past its size limit, where a union gives only its simplest type: lower `minItems` or `maxMockRecursion`.';
 
 // An interface, not a function type: scriptc calls an inline `createMockDataFn<T>()()` statically only through one.
 interface CreateMockDataFn {
