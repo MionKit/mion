@@ -31,7 +31,7 @@ var extendable = []struct{ text, joined, class string }{
 
 const extendedHeader = "type Pair = [string, number];\ndeclare const tag: unique symbol;\n"
 
-// extendedForm declares one type per built-in and form, named `<form><index>`.
+// extendedDeclarations names each type by the index of its built-in: `X0`, `X1`.
 func extendedDeclarations(form string) (header string) {
 	header = extendedHeader
 	for index, builtin := range extendable {
@@ -157,7 +157,7 @@ interface Twin extends Array<Twin> {readonly __brand: 'tree'}
 			if len(sites) != 7 {
 				t.Fatalf("want 7 sites, got %d", len(sites))
 			}
-			// A list is an interface with a base type of its own in the lib, and no id may move for it.
+			// Reading `extends` must not move the id of a plain list.
 			if sites[1].ID != "uZsGigj" {
 				t.Errorf("the id of string[] changed: %s", sites[1].ID)
 			}

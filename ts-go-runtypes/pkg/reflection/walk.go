@@ -8,8 +8,7 @@ const (
 	WalkContinue WalkAction = iota
 	// WalkSkipChildren keeps the node but does not descend into it.
 	WalkSkipChildren
-	// WalkSkipBrand descends into every child but the brand, which marks a type and holds no value, and the bases, whose
-	// members the node has itself.
+	// WalkSkipBrand skips only the brand, which holds no value, and the bases, whose members the node has itself.
 	WalkSkipBrand
 	// WalkStop ends the whole walk.
 	WalkStop

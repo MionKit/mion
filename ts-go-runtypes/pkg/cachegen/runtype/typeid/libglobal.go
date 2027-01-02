@@ -34,8 +34,7 @@ func platformDeclaredGlobalOf(environment Environment, tsType *checker.Type) (st
 	return symbol.Name, true
 }
 
-// isFilledByProject: an interface no runtime value has the name of, left open for the project to add members to, as
-// `NodeJS.ProcessEnv` is. With such members it is the project's own type.
+// isFilledByProject: an interface with no runtime value, as `NodeJS.ProcessEnv`, is the project's once it adds members.
 func isFilledByProject(symbol *ast.Symbol, isPlatform func(*ast.Node) bool) bool {
 	return symbol.Flags&ast.SymbolFlagsValue == 0 && slices.ContainsFunc(symbol.Declarations, func(declaration *ast.Node) bool {
 		return !isPlatform(declaration) && ast.IsInterfaceDeclaration(declaration) &&

@@ -119,7 +119,6 @@ export const id = getRunTypeId<Readonly<Address>>();
 	}
 }
 
-// A member the project adds to a built-in changes neither its id nor its node.
 func TestLibAtomic_PatchedURLHasThePlainID(t *testing.T) {
 	const call = "export const id = getRunTypeId<{link: URL}>();\n"
 	imports := "import {getRunTypeId} from '@mionjs/run-types';\n"

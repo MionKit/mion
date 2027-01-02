@@ -167,7 +167,7 @@ func AllTupleOrArrayTypes(typeChecker *checker.Checker, members []*checker.Type)
 	return tuples > 0
 }
 
-// arrayElementType returns the element type of a plain (non-tuple) array, or nil.
+// arrayElementType is nil for a tuple too.
 func arrayElementType(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
 	if tsType == nil || !checker.Checker_isArrayType(typeChecker, tsType) {
 		return nil
