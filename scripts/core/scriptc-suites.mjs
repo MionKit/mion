@@ -295,6 +295,7 @@ const SUITES = [
   {name: 'features/numberModeNested', noCompile: 0, noRun: 0},
   {name: 'features/ownNatives', noCompile: 0, noRun: 0, solo: true}, // getter-lost-beside-constructor-read
   {name: 'features/brandedBuiltins', noCompile: 3, noRun: 1},
+  {name: 'features/readonlyBuiltins', noCompile: 2, noRun: 0},
   {name: 'features/overlappingIndexSignatures', noCompile: 0, noRun: 2},
   {name: 'features/patternFlags', noCompile: 0, noRun: 0},
   {name: 'features/patternPropsCodecs', noCompile: 0, noRun: 4},
@@ -703,6 +704,7 @@ const NO_COMPILE_TESTS = {
     'follows its Temporal type',
     'never reaches the JSON, even when the value carries it',
   ],
+  'features/readonlyBuiltins': ['mocks a real URL', 'follows Temporal'],
   'features/circular': ['builtin class values inside a cycle converge'],
   'features/encoderWireAgreement': [
     'leaves out a non-enumerable value and writes an enumerable one on every strategy',
@@ -742,6 +744,7 @@ const NO_COMPILE_REASONS = {
   'mocking/mockOptionsCheck': 'undefined in an unknown record (scriptc 0.6.1 SC2001)',
   'mocking/mockSeed': 'Temporal (scriptc 0.6.1 SC2020)',
   'features/brandedBuiltins': 'Temporal, Object.assign into a Date, and a URL mock, which builds and then throws (scriptc 0.6.1 SC2020)',
+  'features/readonlyBuiltins': 'Temporal, and a URL mock (scriptc 0.6.1 SC2009)',
   'features/circular': 'URL/Temporal inside circular type (scriptc 0.6.1 SC2020)',
   'features/encoderWireAgreement':
     'middle-rest tuple values (scriptc 0.6.1 SC2001), Object.defineProperty (SC2020), union value with a sibling key (SC2003)',

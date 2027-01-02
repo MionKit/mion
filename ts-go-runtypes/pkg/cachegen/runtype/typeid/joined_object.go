@@ -13,18 +13,26 @@ import (
 // literalDepth is how deep a brand's value may nest literals; `0` takes bare literals only, no `Record<string, never>`.
 const literalDepth = 4
 
-// RefusedJoin refuses what RefusedText does, and a non-brand object joined with a primitive or a built-in.
+// Refused refuses what refusedText and refusedCopy do. base is what the type is read as.
+func Refused(typeChecker *checker.Checker, tsType *checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
+	if refused, base := refusedText(typeChecker, tsType); refused != nil {
+		return refused, base
+	}
+	return refusedCopy(typeChecker, tsType)
+}
+
+// RefusedJoin refuses what Refused does, and a non-brand object joined with a primitive or a built-in.
 // Both collapse passes ask it. base is what the join is read as, or nil.
 func RefusedJoin(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	for _, member := range members {
-		if refused, base := RefusedText(typeChecker, member); refused != nil {
+		if refused, base := Refused(typeChecker, member); refused != nil {
 			return refused, base
 		}
 	}
 	return refusedObjects(typeChecker, members)
 }
 
-// refusedObjects is RefusedJoin once no member's text is refused.
+// refusedObjects is RefusedJoin once no member is refused.
 func refusedObjects(typeChecker *checker.Checker, members []*checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	var objects, primitives []*checker.Type
 	for _, member := range members {
@@ -68,9 +76,9 @@ func refusedObjects(typeChecker *checker.Checker, members []*checker.Type) (refu
 
 const textTypeFlags = checker.TypeFlagsTemplateLiteral | checker.TypeFlagsStringMapping
 
-// RefusedText refuses a template or a case type holding a format with a rule, or an object that is no brand.
+// refusedText refuses a template or a case type holding a format with a rule, or an object that is no brand.
 // base is the type without them, which mion can check.
-func RefusedText(typeChecker *checker.Checker, tsType *checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
+func refusedText(typeChecker *checker.Checker, tsType *checker.Type) (refused *reflection.FormatAnnotation, base *checker.Type) {
 	if tsType.Flags()&textTypeFlags == 0 {
 		return nil, nil
 	}
@@ -79,7 +87,7 @@ func RefusedText(typeChecker *checker.Checker, tsType *checker.Type) (refused *r
 		return nil, nil
 	}
 	if objects, _ := held.Join(); objects != nil {
-		return held, Readable(typeChecker, base)
+		return held, Readable(typeChecker, nil, base)
 	}
 	text := strings.TrimSuffix(strings.TrimPrefix(typeChecker.TypeToString(base), "`"), "`")
 	// TypeScript reads `${string}` alone as `string`.
@@ -87,7 +95,7 @@ func RefusedText(typeChecker *checker.Checker, tsType *checker.Type) (refused *r
 		text = "${string}"
 	}
 	return reflection.RefusedFormat(held.Name, "`"+schemadoc.FormatTypeName(held)+"` is inside `"+text+
-		"`, and mion cannot check a part of a text. Leave the format out, or give it a field of its own"), Readable(typeChecker, base)
+		"`, and mion cannot check a part of a text. Leave the format out, or give it a field of its own"), Readable(typeChecker, nil, base)
 }
 
 // heldInText returns the first refused join or format with a rule in a text or its parts, or nil.

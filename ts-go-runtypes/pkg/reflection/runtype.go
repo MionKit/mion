@@ -281,10 +281,11 @@ func RefusedFormat(name, reason string) *FormatAnnotation {
 	return &FormatAnnotation{Name: name, Params: map[string]any{refusedParam: reason}}
 }
 
-// The format names of a refused join.
+// The format names of a refused join, and of a `Partial` built-in.
 const (
 	JoinedWithPrimitive = "joinedObject"
 	JoinedWithBuiltin   = "joinedBuiltin"
+	PartialOfBuiltin    = "partialBuiltin"
 )
 
 const (
@@ -304,9 +305,17 @@ func RefusedJoin(name string, objects, bases []string) *FormatAnnotation {
 	return refused
 }
 
-// Join returns the parts RefusedJoin was made from, nil for any other format.
+// RefusedPartial takes the partial type and its built-in as TypeScript prints them.
+func RefusedPartial(partial, builtin string) *FormatAnnotation {
+	refused := RefusedFormat(PartialOfBuiltin, "`"+partial+"` is not a whole `"+builtin+"`")
+	refused.Params[joinedObjectsParam] = []string{partial}
+	refused.Params[joinedBasesParam] = []string{builtin}
+	return refused
+}
+
+// Join returns the parts RefusedJoin or RefusedPartial was made from, nil for any other format.
 func (annotation *FormatAnnotation) Join() (objects, bases []string) {
-	if annotation == nil || annotation.Name != JoinedWithPrimitive && annotation.Name != JoinedWithBuiltin || annotation.Refused() == "" {
+	if annotation == nil || !slices.Contains([]string{JoinedWithPrimitive, JoinedWithBuiltin, PartialOfBuiltin}, annotation.Name) || annotation.Refused() == "" {
 		return nil, nil
 	}
 	objects, _ = annotation.Params[joinedObjectsParam].([]string)

@@ -329,10 +329,10 @@ func brandedPrimitive(typeChecker *checker.Checker, tsType *checker.Type) *check
 	return PrimaryMember(typeChecker, tsType.AsUnionOrIntersectionType().Types())
 }
 
-// Readable is the type both walks read tsType as: `x-${Id}` without the brand of `Id`, `Partial<Id>` as `Id`.
-// A refused text stays as written, for both walks to mark it.
-func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
-	if refused, _ := RefusedText(typeChecker, tsType); refused != nil {
+// Readable is the type both walks read tsType as: `x-${Id}` without the brand of `Id`, `Partial<Id>` as `Id`, `Readonly<Date>` as
+// `Date`. A refused type stays as written, for both walks to mark it. environment is nil to know the lib's own types only.
+func Readable(typeChecker *checker.Checker, environment Environment, tsType *checker.Type) *checker.Type {
+	if refused, _ := refusedText(typeChecker, tsType); refused != nil {
 		return tsType
 	}
 	switch flags := tsType.Flags(); {
@@ -347,13 +347,19 @@ func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type 
 			return checkerStringMappingType(typeChecker, tsType.Symbol(), text)
 		}
 	case flags&checker.TypeFlagsIntersection != 0:
-		if members, isNew := readEach(typeChecker, tsType.AsUnionOrIntersectionType().Types(), readableMember); isNew {
+		// A class is joined too: once in the join, its own serializer is out of reach.
+		readMember := func(typeChecker *checker.Checker, member *checker.Type) *checker.Type {
+			return joinedWithBase(typeChecker, Readable(typeChecker, environment, member))
+		}
+		if members, isNew := readEach(typeChecker, tsType.AsUnionOrIntersectionType().Types(), readMember); isNew {
 			return checkerIntersectionType(typeChecker, members)
 		}
 	case flags&checker.TypeFlagsEnum != 0:
 		return countedMember(typeChecker, tsType)
-	case flags&checker.TypeFlagsObject != 0 && tsType.ObjectFlags()&checker.ObjectFlagsMapped != 0:
-		return mappedSource(typeChecker, tsType)
+	case isMapped(tsType):
+		if read, refused := readMapped(typeChecker, environment, tsType); refused == nil {
+			return read
+		}
 	case flags&checker.TypeFlagsObject != 0 && !isClass(tsType):
 		joined := joinedWithBase(typeChecker, tsType)
 		// The lib's own, such as `RegExpMatchArray`, is not data: nobody can write its two parts in one object.
@@ -363,11 +369,6 @@ func Readable(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type 
 		return joined
 	}
 	return tsType
-}
-
-// readableMember joins a class too: joined, its own serializer is out of reach.
-func readableMember(typeChecker *checker.Checker, member *checker.Type) *checker.Type {
-	return joinedWithBase(typeChecker, Readable(typeChecker, member))
 }
 
 // IndexKey is the index key both walks read: no key rule is a single text, so `x-${'red' & Brand}` is `x-${string}`.
@@ -398,33 +399,32 @@ func readEach(typeChecker *checker.Checker, types []*checker.Type, read typeRead
 
 // unbranded is tsType as read, without its own brand.
 func unbranded(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
-	readable := Readable(typeChecker, tsType)
+	readable := Readable(typeChecker, nil, tsType)
 	if base := brandedPrimitive(typeChecker, readable); base != nil {
 		return base
 	}
 	return readable
 }
 
-// mappedSource reads `Partial<Id>` as `Id`: TypeScript keeps a plain primitive, but maps a branded one to its methods.
+// copiesPrimitive reads `Partial<Id>` as `Id`: TypeScript keeps a plain primitive, but maps a branded one to its methods.
 // Only where the source fits the mapped type: `{[K in keyof T]: boolean}` stays an object.
-func mappedSource(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
-	source := Readable(typeChecker, checkerModifiersType(typeChecker, tsType))
+func copiesPrimitive(typeChecker *checker.Checker, mapped, source *checker.Type) bool {
 	// TypeScript keeps a primitive only when the written keys are `keyof T` of a type parameter.
-	written := tsType.Target()
+	written := mapped.Target()
 	if written == nil || brandedPrimitive(typeChecker, source) == nil || checkerHomomorphicVariable(typeChecker, written) == nil {
-		return tsType
+		return false
 	}
-	for _, property := range typeChecker.GetPropertiesOfType(tsType) {
+	for _, property := range typeChecker.GetPropertiesOfType(mapped) {
 		from := checker.Checker_getPropertyOfType(typeChecker, source, property.Name)
 		if from == nil {
-			return tsType
+			return false
 		}
 		fromType := OptionalChildType(typeChecker, typeChecker.GetTypeOfSymbol(from))
 		if !checker.Checker_isTypeAssignableTo(typeChecker, fromType, typeChecker.GetTypeOfSymbol(property)) {
-			return tsType
+			return false
 		}
 	}
-	return source
+	return true
 }
 
 // IsLiteralFlags counts an enum member without a value: TypeFlagsEnum is never the whole enum.

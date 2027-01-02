@@ -70,14 +70,7 @@ func (cache *Cache) collapseIntersection(tsType *checker.Type, node *reflection.
 	// The brand case: a TypeFormat brand is recognised by structure, see typeid.FormatAnnotationFromType.
 	primary := typeid.PrimaryMember(cache.typeChecker, members)
 	if refused, base := typeid.RefusedJoin(cache.typeChecker, members); refused != nil {
-		switch {
-		case base == nil:
-			node.Kind = reflection.KindUnknown
-		case base.Flags()&checker.TypeFlagsObject != 0:
-			cache.projectObjectType(base, node)
-		default:
-			cache.projectPrimitiveInto(base, node)
-		}
+		cache.projectRefusedBase(base, node)
 		node.FormatAnnotation = refused
 		return
 	}
@@ -250,6 +243,20 @@ func (cache *Cache) projectMergedTuple(picks []typeid.TupleMergePick, node *refl
 		cache.intern(structural, memberID)
 		cache.putNode(memberID, member)
 		node.Children = append(node.Children, reflection.NewRef(memberID))
+	}
+}
+
+// projectRefusedBase fills node as what a refused type is read as, nil for nothing.
+func (cache *Cache) projectRefusedBase(base *checker.Type, node *reflection.RunType) {
+	switch {
+	case base == nil:
+		node.Kind = reflection.KindUnknown
+	case base.Flags()&checker.TypeFlagsIntersection != 0:
+		cache.collapseIntersection(base, node)
+	case base.Flags()&checker.TypeFlagsObject != 0:
+		cache.projectObjectType(base, node)
+	default:
+		cache.projectPrimitiveInto(base, node)
 	}
 }
 

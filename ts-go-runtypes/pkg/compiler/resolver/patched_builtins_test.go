@@ -44,6 +44,7 @@ func TestPatchedBuiltin_Warns(t *testing.T) {
 	}{
 		{"interface Date {label: string}", "Date", []string{"Date: `label`"}},
 		{"interface Date {label?: string; size: number}", "{at: Date}", []string{"Date: `label`, `size`"}},
+		{"interface Date {label: string}", "Readonly<Date>", []string{"Date: `label`"}},
 		{"interface Extra {label: string} interface Date extends Extra {}", "Date", []string{"Date: `label`"}},
 		{"interface Date {label: string}", "{a: Date; b: Date[]}", []string{"Date: `label`"}},
 		{"interface URL {label: string}", "URL", []string{"URL: `label`"}},

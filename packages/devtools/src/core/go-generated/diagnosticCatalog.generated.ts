@@ -154,6 +154,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type', 'positions'],
   },
+  'data-partial-of-builtin': {
+    headline:
+      '{partial} makes the members of `{builtin}` optional, and only a whole one has a JSON form. Leave the built-in whole. If the value itself can be missing, make its property optional.',
+    level: 'devError',
+    family: 'runtype',
+    slots: ['partial', 'builtin'],
+  },
   'data-patched-member-dropped': {
     headline:
       'Your code adds {members} to `{builtin}`, and no function writes, reads or checks it. Keep it in an object beside the value: `{date: Date; label: string}`.',

@@ -58,6 +58,10 @@ const CodeObjectJoinedWithPrimitive = "data-object-joined-with-primitive"
 // Args: [the join, after the member that holds it].
 const CodeObjectJoinedWithBuiltin = "data-object-joined-with-builtin"
 
+// CodePartialOfBuiltin: a mapped type makes the members of a Date, a Map or another built-in optional.
+// Args: [the partial type, after the member that holds it, built-in].
+const CodePartialOfBuiltin = "data-partial-of-builtin"
+
 // CodePatchedMemberDropped: the project's own `declare global` adds a data member to a built-in a call reads.
 // Args: [members, built-in].
 const CodePatchedMemberDropped = "data-patched-member-dropped"
@@ -812,6 +816,17 @@ export const isMeeting = createValidateFn<Meeting>();`,
 		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
 type Meeting = Date & {name: string};
 interface Week { meetings: Meeting[] }
+export const isWeek = createValidateFn<Week>();`,
+	})
+
+	Register(Definition{Code: CodePartialOfBuiltin, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "`Partial` of a built-in",
+		Headline: "{partial} makes the members of `{builtin}` optional, and only a whole one has a JSON form. Leave the built-in whole. If the value itself can be missing, make its property optional.",
+		Summary:  "`Partial<Date>` is an object with every method of `Date`, each one optional. Such a value does not have to be a date, so mion cannot read or write it as one. The same goes for `URL`, `Map`, `Set`, a `Temporal` type, a branded list or tuple, and for a deep partial type of your own that reaches one of them: let it stop at the built-in. `Readonly` and `Required` are allowed, because the value is still a whole `Date`.",
+		Fix:      "type Event = {at?: Date}; // the date can be missing\ntype DeepPartial<T> = T extends Date ? T : {[K in keyof T]?: DeepPartial<T[K]>}; // stops at a date",
+		Example: `import {createValidateFn} from '@mionjs/run-types';
+export const isDay = createValidateFn<Partial<Date>>();`,
+		NestedExample: `import {createValidateFn} from '@mionjs/run-types';
+interface Week { days: Partial<Date>[] }
 export const isWeek = createValidateFn<Week>();`,
 	})
 

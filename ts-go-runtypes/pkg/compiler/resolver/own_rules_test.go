@@ -144,12 +144,11 @@ func TestOwnRules_NothingToLift(t *testing.T) {
 	}
 }
 
-// A date format describes the leaf the mapped type replaced with an object of its methods.
-func TestOwnRules_LeafFormatStaysOffAMappedLeaf(t *testing.T) {
-	typeText := "Partial<TF.Date<{min: '2020-01-01'}>>"
+func TestOwnRules_LeafFormatStaysOnACopiedLeaf(t *testing.T) {
+	typeText := "Readonly<TF.Date<{min: '2020-01-01'}>>"
 	_, static := resolveInline(t, ownRulesDecls+"getRunTypeId<"+typeText+">();\n")
 	_, value := resolveInline(t, ownRulesDecls+"declare const value: "+typeText+";\ngetRunTypeId(value);\n")
-	if static.ID != value.ID || static.FormatAnnotation != nil {
-		t.Errorf("%s: ids %s and %s, format %+v; want one id and no format", typeText, static.ID, value.ID, static.FormatAnnotation)
+	if static.ID != value.ID || static.FormatAnnotation == nil {
+		t.Errorf("%s: ids %s and %s, format %+v; want one id and its format", typeText, static.ID, value.ID, static.FormatAnnotation)
 	}
 }

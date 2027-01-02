@@ -69,6 +69,10 @@
     "type",
     "positions"
   ],
+  "data-partial-of-builtin": [
+    "partial",
+    "builtin"
+  ],
   "data-patched-member-dropped": [
     "members",
     "builtin"

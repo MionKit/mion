@@ -194,7 +194,7 @@ func nodeUnnamed(t *testing.T, node *reflection.RunType) string {
 }
 
 // typesThatStayObjects change the values, or have a source TypeScript does not keep.
-var typesThatStayObjects = []string{"Flags<Id>", "Pick<Id, never>", "Partial<Date>", "{[K in keyof Id]: 1}"}
+var typesThatStayObjects = []string{"Flags<Id>", "Pick<Id, never>", "{[K in keyof Id]: 1}"}
 
 func TestTextTypes_MappedTypesThatStayObjects_Static(t *testing.T) {
 	for _, typeText := range typesThatStayObjects {
