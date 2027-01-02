@@ -32,6 +32,9 @@ its blocker is gone.
 3. The class's native round trip (the `class with its own serialize handler` row, Node only) moved into the scriptc
    strict feature's collections-and-classes part, which brings `serialize`'s wire type into the factory's return type
    and runs the row natively. Not this todo's work any more.
+4. A record that mixes a declared key with others, `{id: TF.Uppercase; [k: string]: TF.Lowercase | TF.Uppercase}`, is left
+   out of the native `format-transform/Containers` parse. Parse builds it as an untyped object, which scriptc cannot
+   write to. Node is right. Fix: put the case back once scriptc builds it.
 
 ## Done when
 
