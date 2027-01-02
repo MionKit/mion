@@ -668,7 +668,6 @@ export const isId = createValidateFn<TF.UUIDv4>();
 
 const RUNTIME_IMPORT = "import {registerPureFn} from '@mionjs/run-types/runtime';";
 
-/** One source file per row: its type imports and the pure fn that reads them. **/
 function pureFnFiles(rows: [name: string, imports: string, body: string][]): Record<string, string> {
   return Object.fromEntries(
     rows.map(([name, imports, body]) => [`${name}.ts`, `${RUNTIME_IMPORT}\n${imports}\nregisterPureFn(${body});\n`])

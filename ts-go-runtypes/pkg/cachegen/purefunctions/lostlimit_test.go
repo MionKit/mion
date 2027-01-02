@@ -140,8 +140,8 @@ func TestTypedCode_LostLimits(t *testing.T) {
 	}
 }
 
-// Three rounds: the second can note only what the first hid. Holder breaks, so Outer loses its limit; `Date_1` is free
-// until `Date` is reserved. The result is the same with the fields in any order.
+// One note reveals the next: Holder refused, Outer loses its limit; `Date` reserved, its copy takes `Date_1`.
+// The result is the same with the fields in any order.
 func TestTypedCode_RoundsEndWithBothNotes(t *testing.T) {
 	const types = `
 export class Failure { type = 'x' }

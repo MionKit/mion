@@ -46,16 +46,16 @@ type typeCopier struct {
 	kept map[*ast.Symbol]bool
 	// typeNames are the run-types types the text spells.
 	typeNames codenode.NameList
-	// anyNodes are the type nodes the text writes as `any`; anyAliases the copied aliases that are only that.
+	// anyNodes are the type nodes written as `any`; anyAliases the copied aliases that limit nothing.
 	anyNodes   map[*ast.Node]bool
 	anyAliases map[*ast.Symbol]bool
-	// judging holds the type parameters whose limit is being read, which ends a circular one.
+	// judging holds the type parameters being judged, which ends a circular limit.
 	judging map[*ast.Symbol]bool
 	notes   *copyNotes
 }
 
-// copyNotes is what one round of writing learned for the next. The rounds end: first refused only grows, then reserved
-// does, each entry is a type or a name the sources hold, and a round that adds nothing is the last.
+// copyNotes is what one round of writing learned for the next.
+// The rounds end: refused only grows, then reserved does, and the sources hold finitely many types and names.
 type copyNotes struct {
 	// reserved are names a text keeps as written that a copy had taken.
 	reserved map[string]bool
@@ -330,8 +330,7 @@ func returnedBy(root, fn *ast.Node) bool {
 	return owner != nil && owner.Body() == root
 }
 
-// transformTypeQuery keeps `typeof x` for an x the span or the platform declares, else prints x's type when it names
-// nothing (an `as const` list), else `any`.
+// transformTypeQuery prints a module-level x's type when that names nothing (an `as const` list), else `any`.
 func (copier *typeCopier) transformTypeQuery(sourceFile *ast.SourceFile, root, query *ast.Node, ranges *[]textRange) bool {
 	exprName := query.AsTypeQueryNode().ExprName
 	symbol := copier.typeChecker.GetSymbolAtLocation(exprName)
@@ -490,7 +489,8 @@ func (copier *typeCopier) renderDeclaration(declaration *ast.Node, name string) 
 	return strings.TrimSpace(copier.render(sourceFile, declaration, ranges))
 }
 
-// standsAlone is false for a type an earlier round refused, and when a base would ship as `any`, which TypeScript refuses to extend; seen ends a base cycle.
+// standsAlone is false for a refused type, and when a base would ship as `any`: TypeScript refuses to extend it.
+// seen ends a base cycle.
 func (copier *typeCopier) standsAlone(symbol *ast.Symbol, seen map[*ast.Symbol]bool) bool {
 	if seen[symbol] {
 		return true
