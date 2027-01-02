@@ -54,6 +54,33 @@ overrideValidate<Pair>((v): v is Pair => (v as Pair).length === 2);
 type Shared = {list: string[]; any: unknown; parseValidateShared?: true};
 overrideValidate<Shared>((_v): _v is Shared => true);
 
+// Each override counts its calls in the value itself.
+type Counted = {calls: number; parseValidateCounted?: true};
+overrideValidate<Counted>((v): v is Counted => {
+  (v as Counted).calls = (v as Counted).calls + 1;
+  return true;
+});
+type Chain = {item: Counted; next?: Chain};
+type Nested = {calls: number; next?: Nested | 'end'; parseValidateNested?: true};
+overrideValidate<Nested>((v): v is Nested => {
+  (v as Nested).calls = (v as Nested).calls + 1;
+  return true;
+});
+const DEPTH = 20;
+const chainOf = (): Chain => {
+  let chain: Chain = {item: {calls: 0}};
+  for (let level = 1; level < DEPTH; level++) chain = {item: {calls: 0}, next: chain};
+  return chain;
+};
+const nestedOf = (): Nested => {
+  let nested: Nested = {calls: 0, next: 'end'};
+  for (let level = 1; level < DEPTH; level++) nested = {calls: 0, next: nested};
+  return nested;
+};
+const chainCalls = (chain: Chain | undefined): number[] => (chain ? [chain.item.calls, ...chainCalls(chain.next)] : []);
+const nestedCalls = (nested: Nested | 'end' | undefined): number[] =>
+  nested && nested !== 'end' ? [nested.calls, ...nestedCalls(nested.next)] : [];
+
 /** Call inside a describe. */
 export function registerParseValidateCase(): void {
   it('ParseValidate — the override takes the live value', () => {
@@ -187,6 +214,24 @@ export function registerParseValidateCase(): void {
     const encode = createJsonEncoderFn<{at: LeafText | bigint}>();
     expect(encode({at: 'ok' as LeafText})).toContain('ok');
     expect(() => encode({at: 'no' as LeafText})).toThrow('item does not belong to the union');
+  });
+
+  it('ParseValidate — inside a recursive type the override runs once per value', () => {
+    const once = new Array<number>(DEPTH).fill(1);
+    const validated = chainOf();
+    expect(createValidateFn<Chain>()(validated)).toBe(true);
+    expect(chainCalls(validated)).toEqual(once);
+    expect(chainCalls(createParseFn<Chain>()(chainOf()))).toEqual(once);
+    expect(chainCalls(createParseFn<Chain>(undefined, {strategy: 'mutate'})(chainOf()))).toEqual(once);
+  });
+
+  it('ParseValidate — a recursive union member with an override answers once, for all it holds', () => {
+    const outermost = [1, ...new Array<number>(DEPTH - 1).fill(0)];
+    const validated = nestedOf();
+    expect(createValidateFn<Nested | 'end'>()(validated)).toBe(true);
+    expect(nestedCalls(validated)).toEqual(outermost);
+    expect(nestedCalls(createParseFn<Nested | 'end'>()(nestedOf()) as Nested)).toEqual(outermost);
+    expect(nestedCalls(createParseFn<Nested | 'end'>(undefined, {strategy: 'mutate'})(nestedOf()) as Nested)).toEqual(outermost);
   });
 
   it('ParseValidate — an error the override throws passes through', () => {
