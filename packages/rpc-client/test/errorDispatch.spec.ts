@@ -821,6 +821,18 @@ describe('client error dispatch contract', () => {
       expect(badCompactResp['@thrownErrors']).toHaveLength(1);
       expect(badCompactResp['@thrownErrors']?.[0]?.type).toBe('response-validation-error');
       expect((badCompactResp['@thrownErrors']?.[0]?.errorData as ValidationErrorData)?.typeErrors.length).toBeGreaterThan(0);
+
+      const [keyed, , keyedResp] = await withServerAnswer({'compact/getSimpleUser': {name: 'Ada', age: 30}}, {}, () =>
+        routes.compact.getSimpleUser('Ada', 30).call()
+      );
+      expect([keyed, keyedResp['@thrownErrors']]).toEqual([{name: 'Ada', age: 30}, undefined]);
+
+      // the first call fetches the metadata, which the faked answer would replace
+      await routes.compact.mixed({name: 'Ada', age: 30}).call();
+      const [, , badMutateResp] = await withServerAnswer({'compact/mixed': {name: 'Ada', age: 'bad'}}, {}, () =>
+        routes.compact.mixed({name: 'Ada', age: 30}).call()
+      );
+      expect(badMutateResp['@thrownErrors']?.map((err) => err.type)).toEqual(['response-validation-error']);
     });
 
     it('carries no parse for an answer, which the client only decodes and checks', async () => {

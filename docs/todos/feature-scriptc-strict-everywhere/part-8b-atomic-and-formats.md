@@ -75,7 +75,7 @@ string: validationCase({validate: () => createValidateFn<string>(),
 - Feature files to start from (confirm by reading each file's types; a file spanning groups goes to the latest piece
   covering one of them, 8g at the latest): `brand`, `boundAliases`, `typeFormats`, `contentFormats`,
   `nativeDateFormat`, `temporal`, `temporalFormat`, `temporalBuilderParams`, `urlObject`, `emailLaneAgreement`,
-  `domainAllowedValues`, `formatErrorType`, `formatLengthOverrides`, `formatTransformCallable`, `transformIsolation`,
+  `domainAllowedValues`, `formatErrorType`, `formatLengthOverrides`, `formatTransformCallable`,
   `transformSpellings`, `numberMultipleOf`, `builtinPatternSamples`, `generatedPatternSamples`, `jsOnlyPatterns`,
   `unsafePatternOptOut`, `datetime-splitchar-lane-disagreement`, `enumBuilder`, `sameTextLiterals`,
   `symbolLiteralWire`, `kindConstants`, `dateLimits`, `dateTimeBoundLayouts`, `formatLimits`, `patternFlags`,
