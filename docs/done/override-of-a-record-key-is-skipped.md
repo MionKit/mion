@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: small
+status: done
 created: 2027-01-02
 ---
 
@@ -46,3 +47,15 @@ createValidateFn<Record<TF.String<{maxLength: 17}>, number>>()({no: 1}); // fals
 
 - Each skipped call above runs the override, on Node and in a native program, for a brand, a number and a template key.
 - The pure functions guide says what an override of a key type does.
+
+## As built
+
+- The two early returns now look at overrides too. Cache version 88.
+- The errors override runs for each key that fits its rule, also when a second rule of the same value hides it, and for
+  a key the only rule refuses. Exception: text that is not a number never reaches an override of a number key.
+- With several rules, a key that none takes answers `never`.
+- A template key must fit its template and the override, so a looser override does not widen a record. At the root and
+  on a `Map` key it does.
+- `overrideParse` still never runs on a key, and a key that `overrideFormatTransform` would change is refused.
+- `overrideValidate<string>` now checks the keys of every `Record<string, T>` too.
+- A mock holds only keys the override takes. Needed keys that are never drawn throw.
