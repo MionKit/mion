@@ -110,7 +110,7 @@ Option 1. The implementer plans the details. A fix must keep:
 ## Limits
 
 A copy that does collide still gets a suffix, `Date_1`, in the generated module. It also gets one when another copied
-type only declares a type parameter of that name, as `Box<Item>` does beside a copied `Item`.
+type has a type parameter of that name and reads it, as `Box<Item>` does beside a copied `Item`.
 
 ## Docs
 

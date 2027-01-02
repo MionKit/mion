@@ -8,36 +8,31 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 	"github.com/microsoft/typescript-go/shim/scanner"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/comptimeargs"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 )
-
-// Edit replaces the [Start, End) byte range with Text. It never spans a line break, so no line of the file moves.
-type Edit struct {
-	Start, End int
-	Text       string
-}
 
 // importedName is one name an import statement binds: its specifier, `* as X` clause or default name.
 type importedName struct {
-	node          *ast.Node
 	symbol        *ast.Symbol
 	usedInSpans   bool
 	usedElsewhere bool
 }
 
-// dropped: the spans held every use. A name with no use at all is the author's own, and stays.
-func (name *importedName) dropped() bool { return name.usedInSpans && !name.usedElsewhere }
-
 // DropLeftUnused removes each imported name whose every use is in spans, the ranges a rewrite is about to replace.
 // A value import left with no name becomes `import {} from`, which runs its module exactly when the unused import did.
-func DropLeftUnused(sourceFile *ast.SourceFile, typeChecker *checker.Checker, spans [][2]int) []Edit {
+// No edit spans a line break, so no line of the file moves.
+func DropLeftUnused(sourceFile *ast.SourceFile, file string, typeChecker *checker.Checker, spans [][2]int) []protocol.Replacement {
 	// A JavaScript file also names imports from JSDoc types, which the walk does not visit.
 	if len(spans) == 0 || ast.IsSourceFileJS(sourceFile) {
 		return nil
 	}
-	byNode, byText := map[*ast.Node]*importedName{}, map[string]*importedName{}
+	byText := map[string]*importedName{}
 	add := func(node *ast.Node) {
-		name := &importedName{node: node, symbol: comptimeargs.ResolveImportAlias(typeChecker, typeChecker.GetSymbolAtLocation(node.Name()))}
-		byNode[node], byText[node.Name().Text()] = name, name
+		symbol := comptimeargs.ResolveImportAlias(typeChecker, typeChecker.GetSymbolAtLocation(node.Name()))
+		// An import TypeScript cannot resolve stays: a `@ts-expect-error` above it still has its error.
+		if symbol != nil && symbol.Flags&ast.SymbolFlagsAlias == 0 {
+			byText[node.Name().Text()] = &importedName{symbol: symbol}
+		}
 	}
 	var clauses []*ast.Node
 	for _, statement := range sourceFile.Statements.Nodes {
@@ -61,10 +56,17 @@ func DropLeftUnused(sourceFile *ast.SourceFile, typeChecker *checker.Checker, sp
 		}
 	}
 	markUses(sourceFile, typeChecker, byText, spans)
-	dropped := func(node *ast.Node) bool { return byNode[node] != nil && byNode[node].dropped() }
-	var edits []Edit
+	// A name with no use at all is the author's own, and stays.
+	dropped := func(node *ast.Node) bool {
+		name := byText[node.Name().Text()]
+		return name != nil && name.usedInSpans && !name.usedElsewhere
+	}
+	var edits []protocol.Replacement
 	for _, clause := range clauses {
 		edits = append(edits, clauseEdits(sourceFile, clause, dropped)...)
+	}
+	for index := range edits {
+		edits[index].File = file
 	}
 	return edits
 }
@@ -78,13 +80,13 @@ func markUses(sourceFile *ast.SourceFile, typeChecker *checker.Checker, byText m
 		switch {
 		case ast.IsIdentifier(node):
 			if name := byText[node.Text()]; name != nil && name.namedBy(typeChecker, node) {
-				name.markUse(spans, node)
+				name.markUse(sourceFile, spans, node)
 			}
 		case ast.IsJsxOpeningLikeElement(node), ast.IsJsxOpeningFragment(node):
 			// `<div/>` may call `React.createElement` without naming React.
 			for _, factory := range []string{typeChecker.GetJsxNamespace(node), typeChecker.GetJsxFragmentFactory(node)} {
 				if name := byText[factory]; name != nil {
-					name.markUse(spans, node)
+					name.markUse(sourceFile, spans, node)
 				}
 			}
 		}
@@ -107,15 +109,16 @@ func (name *importedName) namedBy(typeChecker *checker.Checker, identifier *ast.
 	return symbol == nil || comptimeargs.ResolveImportAlias(typeChecker, symbol) == name.symbol
 }
 
-func (name *importedName) markUse(spans [][2]int, node *ast.Node) {
-	if slices.ContainsFunc(spans, func(span [2]int) bool { return span[0] <= node.Pos() && node.Pos() < span[1] }) {
+func (name *importedName) markUse(sourceFile *ast.SourceFile, spans [][2]int, node *ast.Node) {
+	start := scanner.GetTokenPosOfNode(node, sourceFile, false)
+	if slices.ContainsFunc(spans, func(span [2]int) bool { return span[0] <= start && start < span[1] }) {
 		name.usedInSpans = true
 	} else {
 		name.usedElsewhere = true
 	}
 }
 
-func clauseEdits(sourceFile *ast.SourceFile, clause *ast.Node, dropped func(*ast.Node) bool) []Edit {
+func clauseEdits(sourceFile *ast.SourceFile, clause *ast.Node, dropped func(*ast.Node) bool) []protocol.Replacement {
 	start := func(node *ast.Node) int { return scanner.GetTokenPosOfNode(node, sourceFile, false) }
 	bindings := clause.AsImportClause().NamedBindings
 	var names, kept []*ast.Node
@@ -142,7 +145,7 @@ func clauseEdits(sourceFile *ast.SourceFile, clause *ast.Node, dropped func(*ast
 	case len(kept) == 0:
 		return lineEdits(sourceFile, clause.Name().End(), bindings.End(), "")
 	}
-	var edits []Edit
+	var edits []protocol.Replacement
 	if dropsDefault {
 		edits = lineEdits(sourceFile, start(clause.Name()), start(bindings), "")
 	}
@@ -163,11 +166,11 @@ func clauseEdits(sourceFile *ast.SourceFile, clause *ast.Node, dropped func(*ast
 }
 
 // lineEdits replaces [start, end) with text, one edit per line so that each line break stays.
-func lineEdits(sourceFile *ast.SourceFile, start, end int, text string) []Edit {
-	var edits []Edit
+func lineEdits(sourceFile *ast.SourceFile, start, end int, text string) []protocol.Replacement {
+	var edits []protocol.Replacement
 	for _, line := range strings.SplitAfter(sourceFile.Text()[start:end], "\n") {
 		if content := strings.TrimRight(line, "\r\n"); content != "" {
-			edits = append(edits, Edit{Start: start, End: start + len(content), Text: text})
+			edits = append(edits, protocol.Replacement{Start: start, End: start + len(content), Text: text})
 			text = ""
 		}
 		start += len(line)

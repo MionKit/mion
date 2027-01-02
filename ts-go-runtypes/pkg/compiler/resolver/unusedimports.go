@@ -21,9 +21,7 @@ func (sess *Session) unusedImportReplacements(files []string, others []protocol.
 		if err != nil {
 			return nil, err
 		}
-		for _, edit := range tsimports.DropLeftUnused(sourceFile, sess.checker, spans) {
-			out = append(out, protocol.Replacement{File: file, Start: edit.Start, End: edit.End, Text: edit.Text})
-		}
+		out = append(out, tsimports.DropLeftUnused(sourceFile, file, sess.checker, spans)...)
 	}
 	return out, nil
 }

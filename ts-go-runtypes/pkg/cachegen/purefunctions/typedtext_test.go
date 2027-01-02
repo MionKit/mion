@@ -502,6 +502,11 @@ export interface Twice<Item> {a: Thing}
 export interface Twice<Item> {b: Thing}
 type Thing = {item: Item}['item'];
 export interface Chained<Date_1> {free: Date_1; at: Date; text: Text}
+export type Inferred<T> = T extends (infer Item)[] ? {own: Item; thing: Thing} : 0;
+export type MappedKey = {[Item in 'a']: {own: Item; thing: Thing}};
+export type OfFn = <Item>(own: Item) => Thing;
+export class Failure {type = 'x'}
+export interface Refused<E extends Failure> {at: Date; kind: E['type']}
 `
 
 // A name one text keeps as written belongs to it, whichever copy is written first.
@@ -516,6 +521,11 @@ func TestTypedCode_CopiesNeverTakeANameAnotherCopyKeeps(t *testing.T) {
 		{"a type parameter, the copy last", "box: T.Box<string>, one: T.Item", []string{"interface Item_1 {id: number}", "interface Box<Item> {free: Item; thing: Thing}", "type Thing = {item: Item_1}['item'];"}},
 		{"an unread type parameter gives its name up", "one: T.Item, box: T.Loose<1>", []string{"interface Item {id: number}", "interface Loose<_Item> {thing: Thing}"}},
 		{"a method's type parameter", "one: T.Item, box: T.Method", []string{"interface Item_1 {id: number}", "pick<Item>(thing: Thing)"}},
+		{"an infer", "one: T.Item, box: T.Inferred<1>", []string{"interface Item_1 {id: number}", "type Inferred<T> = T extends (infer Item)[] ? {own: Item; thing: Thing} : 0;"}},
+		{"a mapped key", "one: T.Item, box: T.MappedKey", []string{"interface Item_1 {id: number}", "type MappedKey = {[Item in 'a']: {own: Item; thing: Thing}};"}},
+		{"a function type's type parameter", "one: T.Item, box: T.OfFn", []string{"interface Item_1 {id: number}", "type OfFn = <Item>(own: Item) => Thing;"}},
+		{"a refused copy keeps no name, the copy first", "text: N.Date, all: T.Refused<T.Failure>", []string{"type Date = string;", "(text: Date, all: any)"}},
+		{"a refused copy keeps no name, the copy last", "all: T.Refused<T.Failure>, text: N.Date", []string{"type Date = string;", "(all: any, text: Date)"}},
 		{"merged interfaces", "one: T.Item, box: T.Twice<1>", []string{"interface Item_1 {id: number}", "interface Twice<Item> {a: Thing}", "interface Twice<Item> {b: Thing}"}},
 		{"the new name is kept too", "text: N.Date, all: T.Chained<1>", []string{"type Date_2 = string;", "interface Chained<Date_1> {free: Date_1; at: Date; text: Date_2}"}},
 		{"nothing collides", "one: T.Item, stamp: T.Stamp", []string{"interface Item {id: number}", "interface Stamp {at: Date}", "(one: Item, stamp: Stamp)"}},
