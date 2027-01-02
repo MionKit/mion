@@ -117,7 +117,7 @@ const SUITES = [
   {name: 'cloning/Others', noCompile: 0, noRun: 0},
   {name: 'cloning/LargeObjects', noCompile: 0, noRun: 1},
   {name: 'cloning/Realworld', noCompile: 0, noRun: 0},
-  {name: 'overrides/overrides', noCompile: 0, noRun: 2},
+  {name: 'overrides/overrides', noCompile: 0, noRun: 4},
   {
     name: 'id-integrity/dataonly',
     noCompile: 34,
@@ -514,6 +514,8 @@ const NO_RUN_TESTS = {
   'overrides/overrides': [
     '=JsonValueFns — prepare / restore round-trip the overridden type, clone, mutate and compact',
     '=JsonValueFns — prepare / restore round-trip the overridden type nested in a parent',
+    '=ParseValidate — a looser override accepts what the type refuses, decoded or not',
+    '=ParseValidate — a value that is not JSON stays what it is',
   ],
   // No program holds a value for a required `never`.
   'features/mockImpossible': ['a required `never` throws (value)'],

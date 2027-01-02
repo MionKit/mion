@@ -26,7 +26,7 @@ func (sess *Session) infiniteValues(root *reflection.RunType, demands []protocol
 		}
 		reflection.WalkGraphResolved(rootNode, resolveRead, func(node *reflection.RunType) reflection.WalkAction {
 			// Given the cached nodes, not the copies: it ends a loop by pointer.
-			if isUnread(rootNode, node, resolve) || typefunctions.RunsOverride(node, demand.FamilyTag, demand.Options, demand.ComposedBy, node.ID == root.ID) {
+			if isUnread(rootNode, node, resolve) || typefunctions.RunsOverride(node, demand.FamilyTag, demand.ComposedBy, node.ID == root.ID) {
 				return reflection.WalkSkipChildren
 			}
 			member := recorder.members[node.ID]

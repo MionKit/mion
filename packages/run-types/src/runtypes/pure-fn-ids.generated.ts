@@ -136,5 +136,6 @@ export const mockUnionStartId = '_rt:wd2EDitVPw';
 export const canonicalJsonId = '_rt:wqZZGwHyH0';
 export const generatorCountriesId = '_rt:xnEdw1XJst';
 export const uniqueArrayItemsId = '_rt:yEiuljnz_g';
+export const copyJsonId = '_rt:yWHbBcG9Wd';
 export const mockCharsId = '_rt:z8ZIyoyhCX';
 export const isIdnHostnameId = '_rt:zaCgqTB_lJ';

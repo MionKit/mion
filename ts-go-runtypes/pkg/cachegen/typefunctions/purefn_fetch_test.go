@@ -62,7 +62,7 @@ func TestPureFnFetch_GuardTypedOverrideNot(t *testing.T) {
 		t.Errorf("the guard's fetch names %v, not PureFnId", guard.TypeNames)
 	}
 
-	redirect := buildRedirectEntry("h_x", "val", &reflection.RunType{ID: "x", Kind: reflection.KindString}, "app:cfn1", RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)})
+	redirect := buildRedirectEntry("h_x", "val", &reflection.RunType{ID: "x", Kind: reflection.KindString}, "app:cfn1", nil, RenderOpts{EmitMode: constants.EmitTS, Profile: typedProfile(false)})
 	if body := redirect.ArgsText(); !strings.Contains(body, "const f=utl.usePureFn('app:cfn1' as PureFnId);") {
 		t.Errorf("override must fetch its pure fn untyped:\n%s", body)
 	}

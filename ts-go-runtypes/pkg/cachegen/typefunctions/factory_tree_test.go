@@ -51,7 +51,7 @@ func TestFactory_PrintsEveryShape(t *testing.T) {
 		}
 	}
 	redirect := func(tag string, mode constants.EmitMode) func() {
-		return func() { buildRedirectEntry(tag+"_s1", tag, str, "app:cfn1", RenderOpts{EmitMode: mode}) }
+		return func() { buildRedirectEntry(tag+"_s1", tag, str, "app:cfn1", nil, RenderOpts{EmitMode: mode}) }
 	}
 	built := func(lines []*codenode.Node, inner *codenode.Node, typed bool) func() {
 		return func() { newFactory("k1", newUtl(), lines, inner).slots(emitModeOf(typed)) }
@@ -293,7 +293,7 @@ func TestFactory_FreedAfterPrint(t *testing.T) {
 		"delegate": func() any {
 			return renderTypedDelegate(str, FamilyByKey("restoreFromJsonMutate").Settings, opts, "rj_s1", "rjT_s1")
 		},
-		"redirect": func() any { return buildRedirectEntry("val_s1", "val", str, "app:cfn1", opts) },
+		"redirect": func() any { return buildRedirectEntry("val_s1", "val", str, "app:cfn1", nil, opts) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			watch := startLifetimeWatch(t)

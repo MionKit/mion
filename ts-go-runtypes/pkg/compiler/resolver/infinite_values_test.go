@@ -110,11 +110,11 @@ func TestInfiniteValues_NotWhereAnOverrideRuns(t *testing.T) {
 		"export const b = createJsonEncoderFn(x);",
 		"export const c = createJsonDecoderFn<1e999 | 'x'>();",
 		"export const d = createJsonParseFn<1e999 | 'y'>();",
-		// Both read the nested value themselves.
+		// Parse runs a nested override, the encoder writes the nested value itself.
 		"export const e = createJsonParseFn<{at: 1e999 | 'y'}>();",
 		"export const f = createJsonEncoderFn<{at: 1e999 | 'x'}>();",
 	})
-	for line, want := range []int{0, 0, 0, 1, 0, 1, 1} {
+	for line, want := range []int{0, 0, 0, 1, 0, 0, 1} {
 		if len(messages[line]) != want {
 			t.Errorf("line %d: got %q, want %d messages", line, messages[line], want)
 		}

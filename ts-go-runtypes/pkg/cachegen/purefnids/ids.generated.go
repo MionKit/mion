@@ -144,6 +144,7 @@ const (
 	CanonicalJson           = "_rt:wqZZGwHyH0"
 	GeneratorCountries      = "_rt:xnEdw1XJst"
 	UniqueArrayItems        = "_rt:yEiuljnz_g"
+	CopyJson                = "_rt:yWHbBcG9Wd"
 	MockChars               = "_rt:z8ZIyoyhCX"
 	IsIdnHostname           = "_rt:zaCgqTB_lJ"
 )
@@ -155,6 +156,7 @@ var ids = map[string]bool{
 	CityShapes:              true,
 	CodePointLength:         true,
 	CompanyNameShapes:       true,
+	CopyJson:                true,
 	CountEnumKeys:           true,
 	CountryShapes:           true,
 	DateStrToMs:             true,
@@ -287,6 +289,7 @@ var names = map[string]string{
 	CityShapes:              "cityShapes",
 	CodePointLength:         "codePointLength",
 	CompanyNameShapes:       "companyNameShapes",
+	CopyJson:                "copyJson",
 	CountEnumKeys:           "countEnumKeys",
 	CountryShapes:           "countryShapes",
 	DateStrToMs:             "dateStrToMs",

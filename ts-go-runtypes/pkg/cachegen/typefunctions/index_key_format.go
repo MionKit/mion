@@ -64,10 +64,10 @@ func keyFormatCheck(index *reflection.RunType, ctx *EmitContext, key *codenode.A
 
 // keyFunction is the function of another operation, or of this walk's own, for a type.
 func keyFunction(operation string, index *reflection.RunType, ctx *EmitContext) *codenode.Node {
-	hash := ctx.CrossFamilyVariantHash(operation)
-	if operation == "formatTransform" {
-		// The rewrite takes no option, so it has one entry for every variant.
-		hash = operations.PlainHash(operation)
+	hash := operations.PlainHash(operation)
+	// The rewrite and the decode take no option, so they have one entry for every variant.
+	if op, _ := operations.ByName(operation); op.Axis == operations.AxisValidateOptions {
+		hash = ctx.CrossFamilyVariantHash(operation)
 	}
 	id := hash + "_" + index.ID
 	if ctx.walker.childID(index) == id {

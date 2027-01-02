@@ -313,13 +313,5 @@ func parsesAsRead(rt *reflection.RunType, ctx *EmitContext) bool {
 	if !isJsonCompatible(rt, ctx) || restoresDroppedKey(rt, ctx) || !isNoopForFormatTransform(rt, ctx) {
 		return false
 	}
-	overridden := false
-	reflection.WalkGraph(rt, ctx.walker.RefTable, func(node *reflection.RunType) reflection.WalkAction {
-		if overrideHashForTag(node, parseFamilyTag(ctx)) != "" {
-			overridden = true
-			return reflection.WalkStop
-		}
-		return reflection.WalkContinue
-	})
-	return !overridden
+	return !reachesParseOverride(rt, ctx.walker.RefTable)
 }

@@ -74,7 +74,7 @@ type baseShapeWalk struct {
 
 func (walk *baseShapeWalk) known(rt *reflection.RunType) (string, bool) {
 	// A group shares one parsed value, which a rewrite would change for the other members.
-	if rt.NotSupported || rt.IsCircular || overrideHashForTag(rt, parseFamilyTag(walk.ctx)) != "" || len(rt.PatternProps) > 0 || rewritesValue(rt, walk.ctx) {
+	if rt.NotSupported || rt.IsCircular || parsedByUser(rt, walk.ctx) || len(rt.PatternProps) > 0 || rewritesValue(rt, walk.ctx) {
 		return "", true
 	}
 	if !walk.repeats.MustRefer(rt.ID) {
@@ -298,9 +298,8 @@ func (walk *baseShapeWalk) baseShapeKeyTuple(rt *reflection.RunType) string {
 }
 
 func baseShapeKeyUnion(rt *reflection.RunType, ctx *EmitContext) string {
-	tag := parseFamilyTag(ctx)
 	if rt.ID == "" || anyNodeOf(rt, ctx, func(node *reflection.RunType, ctx *EmitContext) bool {
-		return hasParsePostConstraints(node, ctx) || node.NotSupported || node.IsCircular || overrideHashForTag(node, tag) != "" ||
+		return hasParsePostConstraints(node, ctx) || node.NotSupported || node.IsCircular || parsedByUser(node, ctx) ||
 			(node.Kind == reflection.KindClass && node.SubKind == reflection.SubKindNone && userClassName(node) != "")
 	}) {
 		return ""

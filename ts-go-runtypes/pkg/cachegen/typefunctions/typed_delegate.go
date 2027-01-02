@@ -22,6 +22,9 @@ func typedDelegateOptions(runType *reflection.RunType, refTable map[string]*refl
 	if !ok || !op.SupportsTypedWire() {
 		return nil, false
 	}
+	if family.typedWire == typedWireParse && reachesParseOverride(runType, refTable) {
+		return nil, false
+	}
 	// A root undefined restore ignores its input, and the decoder hands it the `[null]` envelope, not its wire type.
 	if family.typedWire == typedWireRestore && wireRootWrapped(runType) {
 		return nil, false

@@ -2,9 +2,11 @@ package typefunctions
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/formats"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
@@ -76,7 +78,116 @@ func (emitter ParseEmitter) EmitConstraints(rt *reflection.RunType, ctx *EmitCon
 	if rt == nil {
 		return base
 	}
-	return applyParsePostConstraints(rt, ctx, base)
+	role := validatorRoleOf(rt, ctx, emitter.strategy)
+	if role == validatorReplacesParse {
+		return base
+	}
+	code := applyParsePostConstraints(rt, ctx, base)
+	if role == validatorAfterParse && code.Type == CodeS {
+		return joinedCodes([]RTCode{fullStopCode(code), statements(throwUnlessValidated(rt, ctx, ctx.Accessor()))}, "")
+	}
+	return code
+}
+
+// validatorRole says what the user's `overrideValidate` does when a type is parsed.
+type validatorRole int
+
+const (
+	validatorNone validatorRole = iota
+	// validatorReplacesParse: the value is decoded and rewritten, then the user's function alone checks it.
+	validatorReplacesParse
+	// validatorAfterParse: a part has an `overrideParse`, which only the generated parse runs, so the check comes after it.
+	validatorAfterParse
+)
+
+func validatorRoleOf(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy) validatorRole {
+	overridden := rt.Overrides["validate"] != "" || strategy == parseStrategyCompact && hasValidatedCompactMember(rt, ctx)
+	if !overridden || rt.Overrides["parseClone"] != "" || rt.Kind == reflection.KindNever || reflection.NonDataOf(rt, ctx.ResolveRef) != reflection.Data {
+		return validatorNone
+	}
+	if reachesNode(rt, ctx.walker.RefTable, func(node *reflection.RunType) bool { return node.Overrides["parseClone"] != "" }) {
+		return validatorAfterParse
+	}
+	return validatorReplacesParse
+}
+
+// hasValidatedCompactMember: compact merges the object members of a union, so one of them cannot be decoded alone.
+func hasValidatedCompactMember(rt *reflection.RunType, ctx *EmitContext) bool {
+	if rt.Kind != reflection.KindUnion {
+		return false
+	}
+	return slices.ContainsFunc(wireUnionOf(rt, ctx, wireCompact).ObjectMembers, func(member FlatObject) bool {
+		return member.Resolved.Overrides["validate"] != ""
+	})
+}
+
+// parsedByUser: the user's function, not the generated checks, decides what a value of rt is.
+func parsedByUser(rt *reflection.RunType, ctx *EmitContext) bool {
+	return rt != nil && (overrideHashForTag(rt, parseFamilyTag(ctx)) != "" || rt.Overrides["validate"] != "")
+}
+
+// emitDecodeThenValidate is decode, rewrite, then the user's check.
+func emitDecodeThenValidate(rt *reflection.RunType, ctx *EmitContext, strategy parseStrategy) RTCode {
+	v := ctx.Accessor()
+	restore, isNoop := "restoreFromJsonClone", isNoopForRestoreJsonSafe
+	switch strategy {
+	case parseStrategyMutate:
+		restore, isNoop = "restoreFromJsonMutate", isNoopForRestoreJson
+	case parseStrategyCompact:
+		restore, isNoop = "compactFromJson", isNoopForCompactFromJson
+	}
+	decodes, rewrites := !isNoop(rt, ctx), !isNoopForFormatTransform(rt, ctx)
+	var body codenode.Builder
+	// An error names the JSON kind, so it reads the value as it came.
+	received := v
+	if decodes {
+		received = ctx.element("w", v)
+		body.Add("const ", received, "=", v, ";")
+	}
+	// The decode shares lists with its input and the rewrite writes into them, so the caller's value is copied first.
+	if strategy != parseStrategyMutate && canMutateInPlace(rt) {
+		body.Add(v, "=", ctx.UsePureFn(purefnids.CopyJson), "(", v, ");")
+	}
+	if decodes {
+		decode := codenode.Code(v, "=", keyFunction(restore, rt, ctx), ".fn(", v, ")")
+		switch {
+		case ctx.Profile().TypedDecodeDelegates():
+			body.Node(wrapDepCallPath(ctx, decode, false).Node)
+		case strategy == parseStrategyMutate:
+			// The mutate decode reads the shape unchecked, so a wrong one is a TypeError there.
+			errVar := ctx.NextLocalVar("de")
+			body.Add("try{", decode, "}catch("+errVar+"){if(!("+errVar+" instanceof TypeError))throw "+errVar+";",
+				throwInvalidAt(ctx, validatedKindWord(rt), received), "}")
+		default:
+			body.Add(decode, ";")
+		}
+	}
+	if rewrites {
+		body.Add(v, "=", keyFunction("formatTransform", rt, ctx), ".fn(", v, ");")
+	}
+	body.Node(throwUnlessValidated(rt, ctx, received))
+	return statements(body.Done())
+}
+
+func throwUnlessValidated(rt *reflection.RunType, ctx *EmitContext, received *codenode.Accessor) *codenode.Node {
+	operation := "validate"
+	if rt.Overrides["validate"] == "" && ctx.ChecksUnionMemberKeys() {
+		operation = "validateUnionKeys"
+	}
+	v := ctx.Accessor()
+	return codenode.Code("if(!", keyFunction(operation, rt, ctx), ".fn(", v, "))", throwInvalidAt(ctx, validatedKindWord(rt), received))
+}
+
+func validatedKindWord(rt *reflection.RunType) string {
+	if rt.FormatAnnotation != nil {
+		return rt.FormatAnnotation.Name
+	}
+	if rt.Kind == reflection.KindObjectLiteral || rt.Kind == reflection.KindClass {
+		return "object"
+	}
+	unnamed := *rt
+	unnamed.TypeName = ""
+	return rtTypeName(&unnamed)
 }
 
 func parseFormatCheck(rt *reflection.RunType, ctx *EmitContext, target *codenode.Accessor) *codenode.Node {
@@ -322,6 +433,9 @@ func throwUnlessArray(ctx *EmitContext, expected string, v *codenode.Accessor) *
 func (emitter ParseEmitter) EmitVisitor(rt *reflection.RunType, ctx *EmitContext, _ CodeType) RTCode {
 	if rt == nil {
 		return RTCode{Type: CodeNS}
+	}
+	if validatorRoleOf(rt, ctx, emitter.strategy) == validatorReplacesParse {
+		return emitDecodeThenValidate(rt, ctx, emitter.strategy)
 	}
 	v := ctx.Accessor()
 	switch rt.Kind {

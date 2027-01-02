@@ -670,7 +670,7 @@ func isNoopForValidate(rt *reflection.RunType, ctx *EmitContext) bool {
 	if rt == nil {
 		return false
 	}
-	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown
+	return (rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown) && rt.Overrides["validate"] == ""
 }
 
 /** isNoopForValidationErrors reports whether the verr entry for rt is the
@@ -682,12 +682,12 @@ func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 	if rt == nil {
 		return false
 	}
-	return rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown
+	return (rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown) && rt.Overrides["validationErrors"] == ""
 }
 
 // Mirrors ParseEmitter.EmitVisitor.
 func isNoopForParse(rt *reflection.RunType, ctx *EmitContext) bool {
-	return isNoopForValidate(rt, ctx) && isNoopForFormatTransform(rt, ctx)
+	return isNoopForValidate(rt, ctx) && isNoopForFormatTransform(rt, ctx) && !parsedByUser(ctx.ResolveRef(rt), ctx)
 }
 
 /** isNoopForCompactFromJson reports whether the cjr entry for rt is the
