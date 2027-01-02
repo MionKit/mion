@@ -195,6 +195,24 @@ describe('typeGen — wild coverage', () => {
     expect(drawn).toBeGreaterThan(0);
   });
 
+  it('draws unions of untagged objects with a shared key only when asked', () => {
+    const sharesKey = (s: TypeShape) => {
+      if (s.kind !== 'union' || !s.members.every((m) => m.kind === 'object')) return false;
+      const names = s.members.flatMap((m) => m.props.map((prop) => prop.name));
+      return !names.includes('kind') && new Set(names).size < names.length;
+    };
+    let drawn = 0;
+    for (let i = 0; i < 200; i++) {
+      const plain = withSeededRandom(mixSeed(0x58, 'data', i), () => genType(DATA_GEN_OPTIONS));
+      eachShapeIn(plain, (s) => expect(sharesKey(s), 'a shared-key union without the option').toBe(false));
+      const asked = withSeededRandom(mixSeed(0x58, 'data', i), () => genType({...DATA_GEN_OPTIONS, sharedKeyUnions: true}));
+      eachShapeIn(asked, (s) => {
+        if (sharesKey(s)) drawn++;
+      });
+    }
+    expect(drawn).toBeGreaterThan(0);
+  });
+
   it('draws a format on a record key only when asked', () => {
     let drawn = 0;
     for (let i = 0; i < 200; i++) {

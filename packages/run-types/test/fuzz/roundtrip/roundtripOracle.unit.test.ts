@@ -1,7 +1,7 @@
 // Pins why RT-AGREE re-encodes through compact too: a loss clone and mutate share shows only against the compact wire.
 
 import {describe, it, expect} from 'vitest';
-import {checkRoundtrip, type RoundtripViolation} from './roundtripOracle.ts';
+import {checkRoundtrip, lostKey, type RoundtripViolation} from './roundtripOracle.ts';
 import type {CompiledCodecs, WiredCodec} from './roundtripHarness.ts';
 import type {GeneratedType, TypeShape} from '../core/typeGen.ts';
 
@@ -55,6 +55,23 @@ describe('RT-AGREE reference encoders', () => {
 
   it('without the compact lane the same loss goes unseen', () => {
     expect(agreeViolations({clone: lossyKeyed, mutate: lossyKeyed})).toEqual([]);
+  });
+});
+
+describe('RT-KEEPS', () => {
+  it('flags a key that every lane loses', () => {
+    const out: RoundtripViolation[] = [];
+    checkRoundtrip(compiled({clone: lossyKeyed, mutate: lossyKeyed, compact: lossyKeyed}), {a: 1, b: 2}, 1, out);
+    expect(out.filter((violation) => violation.oracle === 'RT-KEEPS').map((violation) => violation.lane)).toEqual([
+      'clone',
+      'mutate',
+      'compact',
+    ]);
+  });
+
+  it('finds a nested key, and takes a left out `undefined` and a Date read as text', () => {
+    expect(lostKey({a: [{b: 1, c: 2}]}, {a: [{b: 1}]})).toBe('$.a.0.c');
+    expect(lostKey({a: undefined, b: new Date(0)}, {b: '1970-01-01T00:00:00.000Z'})).toBeNull();
   });
 });
 

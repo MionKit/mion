@@ -111,10 +111,16 @@ createJsonParseFn<T>(undefined, {strategy: 'clone'});
 `;
 }
 
-/** Every second round: half the formats drawn rewrite their value. **/
-const REWRITING_GEN_OPTIONS: GenOptions = {...DATA_GEN_OPTIONS, formatLeafPool: ['mixedCase', 'email']};
+/** The rounds take turns. In the second, half the formats drawn rewrite their value. **/
+const GEN_TURNS: readonly GenOptions[] = [
+  DATA_GEN_OPTIONS,
+  {...DATA_GEN_OPTIONS, formatLeafPool: ['mixedCase', 'email']},
+  {...DATA_GEN_OPTIONS, sharedKeyUnions: true},
+];
 
 const HOSTILE_INPUTS: readonly unknown[] = [null, 42, 'not-a-valid-wire', true, [], {}, {__extra: 1}, [99, 'bad']];
+/** A member can have every key optional: TypeScript refuses `{__extra: 1}` and so does parse, but the reference drops the key first. **/
+const ALL_OPTIONAL_HOSTILE_INPUTS = HOSTILE_INPUTS.filter((raw) => !Object.keys(raw ?? {}).includes('__extra'));
 
 describe('fuzz / parse oracle negative controls', () => {
   it('detects value mismatch, missing validation error, wrong decode throw, and input mutation', () => {
@@ -159,7 +165,9 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
           {seed: entrySeed('parse'), defaultSeed: 0x9a45e, rounds: ITERATIONS},
           (round) =>
             round.run('parse', round.round, async (iterSeed) => {
-              const gen = withSeededRandom(iterSeed, () => genType(round.round % 2 ? REWRITING_GEN_OPTIONS : DATA_GEN_OPTIONS));
+              const options = GEN_TURNS[round.round % GEN_TURNS.length];
+              const hostileInputs = options.sharedKeyUnions ? ALL_OPTIONAL_HOSTILE_INPUTS : HOSTILE_INPUTS;
+              const gen = withSeededRandom(iterSeed, () => genType(options));
               if (isRecursive(gen)) {
                 skipped++;
                 return;
@@ -285,7 +293,7 @@ describe('fuzz / parse property test — parse(raw) matches referenceParse(raw)'
               }
 
               // Fail-fast validation before a later property's decode throw is expected.
-              for (const raw of [...validInputs, ...planted.keys(), ...HOSTILE_INPUTS]) {
+              for (const raw of [...validInputs, ...planted.keys(), ...hostileInputs]) {
                 const msg = checkParseMatchesReference(
                   parseClone,
                   restoreClone,

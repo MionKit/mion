@@ -687,6 +687,8 @@ export interface GenOptions {
   heritage?: boolean;
   /** Also draw unions whose members write one JSON kind. Off by default: it would move every seed-pinned type. **/
   collidingUnions?: boolean;
+  /** Draw only unions of object members that share keys. **/
+  sharedKeyUnions?: boolean;
   /** Also draw records keyed by a format, and unions whose member such a key picks. Off by default, as above. **/
   keyFormats?: boolean;
 }
@@ -808,7 +810,7 @@ export function genType(opts: GenOptions = DEFAULT_GEN_OPTIONS): GeneratedType {
     const declCount = int(3); // 0–2 named decls
     for (let i = 0; i < declCount; i++) genDecl(ctx);
   }
-  const root = genShape(ctx, 0);
+  const root: TypeShape = opts.sharedKeyUnions ? {kind: 'union', members: genSharedKeyMembers(2 + int(2))} : genShape(ctx, 0);
   flattenHeritage(ctx.decls);
   return pruneUnreachableDecls({decls: ctx.decls, root});
 }
@@ -1528,6 +1530,72 @@ function genCollidingMembers(count: number): TypeShape[] {
   const pool = [...strings, ...others];
   while (members.length < Math.min(count, 5) && pool.length) members.push(pool.splice(int(pool.length), 1)[0]!);
   return members;
+}
+
+/** Variants of one object, so a member often accepts a value of another and drops a key of it, at any level. **/
+function genSharedKeyMembers(count: number): TypeShape[] {
+  const base = genKeyedObject(0);
+  return Array.from({length: count}, () => varyKeys(base));
+}
+
+function genKeyedObject(depth: number): TypeShape & {kind: 'object'} {
+  const item = (): TypeShape => (depth < 2 ? genKeyedObject(depth + 1) : pick([{kind: 'string'}, {kind: 'date'}] as const));
+  const shape = (): TypeShape => {
+    const drawn = int(5);
+    if (drawn < 2) return item();
+    return drawn === 2 ? {kind: 'array', elem: item()} : pick([{kind: 'string'}, {kind: 'number'}, {kind: 'date'}] as const);
+  };
+  const names = ['a', 'b', 'c'].slice(0, 2 + int(2));
+  return {
+    kind: 'object',
+    props: names.map((name) => ({name, optional: false, readonly: false, method: false, shape: shape()})),
+  };
+}
+
+function varyKeys(shape: TypeShape): TypeShape {
+  switch (shape.kind) {
+    case 'array':
+      return {...shape, elem: varyKeys(shape.elem)};
+    case 'object': {
+      const kept = shape.props.filter(() => chance(0.75));
+      const props = kept.length > 0 ? kept : shape.props.slice(0, 1);
+      return {...shape, props: props.map((prop) => ({...prop, optional: chance(0.4), shape: varyKeys(prop.shape)}))};
+    }
+    case 'number':
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'null':
+    case 'undefined':
+    case 'date':
+    case 'url':
+    case 'regexp':
+    case 'literal':
+    case 'any':
+    case 'unknown':
+    case 'never':
+    case 'void':
+    case 'symbol':
+    case 'arraybuffer':
+    case 'sharedarraybuffer':
+    case 'dataview':
+    case 'typedarray':
+    case 'format':
+    case 'ref':
+    case 'set':
+    case 'record':
+    case 'promise':
+    case 'map':
+    case 'tuple':
+    case 'union':
+    case 'intersection':
+    case 'function':
+      return chance(0.1) ? {kind: 'boolean'} : shape;
+    default: {
+      shape satisfies never;
+      return shape;
+    }
+  }
 }
 
 function genTaggedObjects(ctx: Ctx, count: number, depth: number): TypeShape[] {

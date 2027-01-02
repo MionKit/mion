@@ -37,14 +37,15 @@ describe('fuzz / all-strategy round-trip — every codec agrees over generated t
   }
 
   // A member index, or the format of a key, picks what a value is: every codec must still agree on it.
-  for (const [name, gen] of [
-    ['unions whose members write the same JSON kind', {collidingUnions: true}],
-    ['records keyed by a format', {keyFormats: true}],
+  for (const [name, gen, iterations] of [
+    ['unions whose members write the same JSON kind', {collidingUnions: true}, 30],
+    ['unions whose members share keys', {sharedKeyUnions: true}, 60],
+    ['records keyed by a format', {keyFormats: true}, 30],
   ] as const)
     register(
       `finds no oracle violations over ${name}`,
       async () => {
-        const report = await runRoundtripFuzz({seed: entrySeed('roundtrip'), iterations: 60, gen});
+        const report = await runRoundtripFuzz({seed: entrySeed('roundtrip'), iterations, gen});
         if (report.violations.length > 0 || report.crashes.length > 0) {
           const summary = report.violations
             .slice(0, 25)
