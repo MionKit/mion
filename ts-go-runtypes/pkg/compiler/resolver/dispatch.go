@@ -906,6 +906,14 @@ func (sess *Session) opTransform(request protocol.Request, metrics *protocol.Met
 	allReplacements = append(allReplacements, classRegReplacements...)
 	allReplacements = append(allReplacements, sess.routerInitReplacements(request.Files)...)
 	sites = sess.stampSiteModules(sites)
+	if sess.opts.SourceTreeOut != "" {
+		// Before the metadata strip, whose edits may print a name again.
+		importReplacements, importErr := sess.unusedImportReplacements(request.Files, allReplacements)
+		if importErr != nil {
+			return protocol.Response{Error: importErr.Error()}
+		}
+		allReplacements = append(allReplacements, importReplacements...)
+	}
 	if sess.opts.StripMetadata {
 		stripReplacements, stripErr := sess.stripReplacements(request.Files, allReplacements)
 		if stripErr != nil {
