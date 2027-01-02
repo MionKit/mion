@@ -38,10 +38,23 @@ So one wrong value throws and the other disappears.
 
 ## Direction
 
-- The encoder asks which member a value is, not if it is valid. Here: is it a text, is it a `Date`.
-- A format rule stays in that question only where it is needed to tell two members apart that are written differently.
+Two questions, in this order:
+
+1. **Members of one kind: the full check decides, as today.** Only the rule tells them apart (owner, 2027-01-02), and parse
+   then checks the value against the member the JSON names. Run on `main`, 2027-01-02, must stay as it is:
+   ```ts
+   type Short = TF.String<{maxLength: 3}>;
+   type Long = TF.String<{minLength: 7}>;
+   // {t: Short; a?: string} | {t: Long; b?: string}, and Short | Long alone
+   type List = TF.FormattedArray<(string | Date)[], {maxItems: 1}> | TF.FormattedArray<(number | Date)[], {minItems: 2}>;
+   // [date] is written as [0,…] and [date, date] as [1,…]: by kind alone both members fit both values
+   ```
+2. **The kind decides when no member takes the value, or when no other member has that kind.** `'abcd'` in `Short | Date` is
+   the text member. Among several members of its kind, the first one by the fixed order that keeps all its keys.
+
 - A right value is written exactly as today, and not slower. Measure both, and the size of the code.
 - A value of no member's kind (only after a cast) behaves as today.
+- Read first why the full check is there: the done specs on union members and on lost keys.
 
 The implementer plans the details.
 
@@ -56,6 +69,7 @@ change touched, review its report against the code, and commit it as its own com
 
 - Both examples are written with all their data in every strategy, on Node and in a native program, through both call
   shapes, and the JSON of every right value is the same as before.
+- The examples of step 1 are tests, on the boundary of each rule.
 - The speed of correct values is measured and in the PR.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
