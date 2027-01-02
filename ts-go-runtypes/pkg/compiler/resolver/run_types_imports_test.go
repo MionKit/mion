@@ -56,14 +56,14 @@ func expectEveryModuleImportsItsNames(t *testing.T, use string) {
 
 func TestRunTypesImports_EveryModule_Static(t *testing.T) {
 	expectEveryModuleImportsItsNames(t, `export const all = [createValidateFn<Node>(), createGetValidationErrorsFn<Node>(), createJsonEncoderFn<Node>(), createJsonDecoderFn<Node>(),
-  createBinaryEncoderFn<Node>(), createBinaryDecoderFn<Node>(), createParseFn<Node>(), createJsonParseFn<Node>(), createJsonSchemaFn<Node>(), getRunTypeId<Node>(), createMockDataFn<Readonly<Record<string, number>>>()];
+  createBinaryEncoderFn<Node>(), createBinaryDecoderFn<Node>(), createParseFn<Node>(), createJsonParseFn<Node>(), createJsonSchemaFn<Node>(), getRunTypeId<Node>(), createMockDataFn<Readonly<Record<string, number>>>(), createParseFn<Readonly<Record<string, number>>>()];
 `)
 }
 
 func TestRunTypesImports_EveryModule_Value(t *testing.T) {
 	expectEveryModuleImportsItsNames(t, `export function all(node: Node, record: Readonly<Record<string, number>>) {
   return [createValidateFn(node), createGetValidationErrorsFn(node), createJsonEncoderFn(node), createJsonDecoderFn(node),
-    createBinaryEncoderFn(node), createBinaryDecoderFn(node), createParseFn(node), createJsonParseFn(node), createJsonSchemaFn(node), getRunTypeId(node), createMockDataFn(record)];
+    createBinaryEncoderFn(node), createBinaryDecoderFn(node), createParseFn(node), createJsonParseFn(node), createJsonSchemaFn(node), getRunTypeId(node), createMockDataFn(record), createParseFn(record)];
 }
 `)
 }

@@ -1092,7 +1092,7 @@ describe('transforms in params types', () => {
       strict: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: {params: 'mutateStrict'}}),
       compact: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: 'compact'}),
     };
-    const sent = (id: string, email: string, tags: unknown[]) => (id === 'compact' ? [[email, at, tags]] : [{email, at, tags}]);
+    const sent = (id: string, email: string, tags: unknown[]) => (id === 'compact' ? [[at, email, tags]] : [{email, at, tags}]);
     const at = '2027-01-01T00:00:00.000Z';
 
     it.each(Object.keys(listing))('%s lists the errors of the rewritten value, and only those', async (id) => {

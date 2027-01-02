@@ -43,7 +43,7 @@ describe('parse applies the rewrites of a type', () => {
     expect(createParseFn<Signup>(undefined, {checkUnionUnknowns: true})(structuredClone(RAW))).toEqual(CLEAN);
     expect(createParseFn<Signup>(undefined, {strategy: 'mutate'})(structuredClone(RAW))).toEqual(CLEAN);
     expect(createParseFn<Signup>(undefined, {strategy: 'mutate', checkUnknowns: true})(structuredClone(RAW))).toEqual(CLEAN);
-    expect(createParseFn<Signup>(undefined, {strategy: 'compact'})([RAW.email, RAW.name, RAW.tags])).toEqual(CLEAN);
+    expect(createParseFn<Signup>(undefined, {strategy: 'compact'})([RAW.email, RAW.tags, RAW.name])).toEqual(CLEAN);
     expect(createJsonParseFn<Signup>()(JSON.stringify(RAW))).toEqual(CLEAN);
   });
 
@@ -52,7 +52,7 @@ describe('parse applies the rewrites of a type', () => {
     expect(createParseFn(sample)(structuredClone(RAW))).toEqual(CLEAN);
     expect(createParseFn(sample, {checkUnknowns: true})(structuredClone(RAW))).toEqual(CLEAN);
     expect(createParseFn(sample, {strategy: 'mutate'})(structuredClone(RAW))).toEqual(CLEAN);
-    expect(createParseFn(sample, {strategy: 'compact'})([RAW.email, RAW.name, RAW.tags])).toEqual(CLEAN);
+    expect(createParseFn(sample, {strategy: 'compact'})([RAW.email, RAW.tags, RAW.name])).toEqual(CLEAN);
     expect(createJsonParseFn(sample)(JSON.stringify(RAW))).toEqual(CLEAN);
   });
 
@@ -225,6 +225,36 @@ describe('the live rewrite', () => {
     type Trimmed = TF.Transform<string, {trim: true}>;
     type Larger = {a: Trimmed} | {a: Trimmed; b: Trimmed};
     expect(rewriteFn<Larger>()({a: ' x ', b: ' y '})).toEqual({a: 'x', b: 'y'});
+  });
+
+  // Compact JSON holds the keys by name, required ones first, whatever order the type writes them in.
+  interface Unsorted {
+    zeta: TF.Lowercase;
+    beta?: TF.Uppercase;
+    mid: number;
+    alpha: TF.Uppercase;
+  }
+  type UnsortedUnion = {zeta: TF.Lowercase; kind: 'a'; beta?: TF.Uppercase} | {zeta: TF.Lowercase; mid: number; kind: 'b'};
+  const unsorted: Unsorted = {zeta: 'ZZ', beta: 'bb', mid: 1, alpha: 'aa'};
+  const unsortedUnion = {zeta: 'ZZ', kind: 'a', beta: 'bb'} as UnsortedUnion;
+
+  it('compact rewrites each key at its own place, static', () => {
+    const wire = createJsonEncoderFn<Unsorted>(undefined, {strategy: 'compact'})(unsorted) as string;
+    expect(wire).toBe('["aa",1,"ZZ","bb"]');
+    const parsed = createParseFn<Unsorted>(undefined, {strategy: 'compact'})(JSON.parse(wire));
+    expect(parsed).toEqual({zeta: 'zz', beta: 'BB', mid: 1, alpha: 'AA'});
+    const unionWire = createJsonEncoderFn<UnsortedUnion>(undefined, {strategy: 'compact'})(unsortedUnion) as string;
+    const parsedUnion = createParseFn<UnsortedUnion>(undefined, {strategy: 'compact'})(JSON.parse(unionWire));
+    expect(parsedUnion).toEqual({zeta: 'zz', kind: 'a', beta: 'BB'});
+  });
+
+  it('compact rewrites each key at its own place, reflection', () => {
+    const wire = createJsonEncoderFn(unsorted, {strategy: 'compact'})(unsorted) as string;
+    const parsed = createParseFn(unsorted, {strategy: 'compact'})(JSON.parse(wire));
+    expect(parsed).toEqual({zeta: 'zz', beta: 'BB', mid: 1, alpha: 'AA'});
+    const unionWire = createJsonEncoderFn(unsortedUnion, {strategy: 'compact'})(unsortedUnion) as string;
+    const parsedUnion = createParseFn(unsortedUnion, {strategy: 'compact'})(JSON.parse(unionWire));
+    expect(parsedUnion).toEqual({zeta: 'zz', kind: 'a', beta: 'BB'});
   });
 
   it('leaves an undeclared key alone', () => {
