@@ -11,8 +11,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// joinedObjects reports, once per type, each object joined with a primitive or built-in, and each `Partial` built-in, that a
-// function of root reads.
+// joinedObjects reports, once per type, each refused join and each `Partial` built-in that a function of root reads.
 // A class that extends a built-in keeps its own node, so it is reported here.
 func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string]*reflection.RunType) []diskcache.CachedDiagnostic {
 	recorder := newFormatProblemRecorder(sess, refTable)
@@ -80,7 +79,7 @@ func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *re
 			continue
 		}
 		if armObjects, armBases := arm.FormatAnnotation.Join(); armObjects != nil {
-			// TypeScript never spreads a `Partial`, so each is one the user wrote.
+			// Each `Partial` arm gets its own message, also in `Partial<Date | URL>`.
 			if arm.FormatAnnotation.Name == reflection.PartialOfBuiltin {
 				continue
 			}

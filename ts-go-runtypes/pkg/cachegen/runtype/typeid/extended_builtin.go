@@ -35,7 +35,6 @@ func joinedWithBase(typeChecker *checker.Checker, tsType *checker.Type) *checker
 	return checkerIntersectionType(typeChecker, append(bases, pickOf(typeChecker, tsType, added)))
 }
 
-// holdsBuiltin asks isKind of tsType, or of each member of an intersection.
 func holdsBuiltin(typeChecker *checker.Checker, tsType *checker.Type, isKind func(*checker.Checker, *checker.Type) bool) bool {
 	if tsType.Flags()&checker.TypeFlagsIntersection != 0 {
 		return slices.ContainsFunc(tsType.AsUnionOrIntersectionType().Types(), func(member *checker.Type) bool { return holdsBuiltin(typeChecker, member, isKind) })
