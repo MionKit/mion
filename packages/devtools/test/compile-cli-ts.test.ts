@@ -695,6 +695,7 @@ export type KindOf<E extends Failure> = E['type'];
 type NeedsType<E extends {type: string}> = E;
 type AnyFailure = Failure;
 export type OfType<E extends AnyFailure, T extends E['type']> = E extends any ? (T extends E['type'] ? E : never) : never;
+export type ListOf<E extends Failure> = {list: E[]};
 export type Passes<E extends Failure> = NeedsType<E>;
 export type Mapped<E extends Failure> = {[K in keyof E]: E[K]};
 export type Narrowed<E> = E extends Failure ? E['type'] : never;
@@ -720,6 +721,7 @@ const readsType = (type: string, mark: string) =>
 const LIMIT_ROWS = [
   ['KindOf', 'Failure', 'KindOf<Failure>'],
   ['OfType', 'Failure', "OfType<Failure, 'x'>"],
+  ['ListOf', 'Failure', 'ListOf<Failure>'],
   ['Passes', 'Failure', 'Passes<Failure>'],
   ['Mapped', 'Failure', 'Mapped<Failure>'],
   ['Narrowed', 'Failure', 'Narrowed<Failure>'],
@@ -740,7 +742,7 @@ describe('types copied into a typed pure fn module', () => {
         .filter((name) => name.startsWith('.mion'))
         .map((name) => written[name])
         .join('\n');
-      expect(modules).toContain('type Mapped<E extends any> = {[K in keyof E]: E[K]}');
+      expect(modules).toContain('type ListOf<E extends any> = {list: E[]}');
       expect(modules).not.toContain('KindOf<');
     });
   });

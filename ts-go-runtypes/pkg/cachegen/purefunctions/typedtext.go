@@ -49,9 +49,9 @@ type typeCopier struct {
 	// anyNodes are the type nodes written as `any`; anyAliases the copied aliases that limit nothing.
 	anyNodes   map[*ast.Node]bool
 	anyAliases map[*ast.Symbol]bool
-	// judging holds the type parameters being judged, which ends a circular limit.
-	judging map[*ast.Symbol]bool
-	notes   *copyNotes
+	// lost holds the type parameters a type written `any` limited, undeclared those whose `infer` is inside one.
+	lost, undeclared map[*ast.Symbol]bool
+	notes            *copyNotes
 }
 
 // copyNotes is what one round of writing learned for the next.
@@ -69,7 +69,7 @@ func newCopyNotes() *copyNotes {
 
 func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node, notes *copyNotes) *typeCopier {
 	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, kept: map[*ast.Symbol]bool{},
-		anyNodes: map[*ast.Node]bool{}, anyAliases: map[*ast.Symbol]bool{}, judging: map[*ast.Symbol]bool{}, notes: notes}
+		anyNodes: map[*ast.Node]bool{}, anyAliases: map[*ast.Symbol]bool{}, lost: map[*ast.Symbol]bool{}, undeclared: map[*ast.Symbol]bool{}, notes: notes}
 	for _, name := range entrymodules.RuntimeTypeNames() {
 		copier.taken[name.ID] = true
 	}

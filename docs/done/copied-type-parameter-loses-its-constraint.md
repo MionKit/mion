@@ -93,7 +93,7 @@ Rare forms still do not compile, and a plain type instead of the class is the wa
 
 - The pure function's own type parameter: `<E extends Failure>(value: E) => value.type`.
 - A lost limit inside a larger type: `(E & {a: 1})['type']`.
-- Any other use the plan's table does not list: when unsure, the copy is kept.
+- A type that compiled can become `any` in the typed module: `{[K in keyof E]: E[K]}` over a class. Callers still see it.
 
 ## Docs
 
@@ -116,21 +116,20 @@ change touched, review its report against the code, and commit it as its own com
 Uses the "write again" rounds that reserve names, from the same PR: a copy that no longer compiles is noted as
 refused, and the next round writes `any` for it, as for any type that cannot be copied.
 
-A copy is refused when a type parameter lost the limits it had (its constraint, or the X of an enclosing
-`E extends X ? …`) and one of these uses needs them:
+A limit is lost when it is written `any` now: the constraint of a type parameter, or the X of `E extends X ? …`. A copy
+is refused when it uses such a parameter as anything but a plain type:
 
-| Use                                                          | Example                                     |
-| ------------------------------------------------------------ | ------------------------------------------- |
-| Read by a fixed key, or used as the key                      | `E['type']`, `Dict[E]`                      |
-| Passed to a parameter with a limit, or whose keys are picked | `NeedsType<E>`, `Pick<E, 'type'>`           |
-| Used as keys, in a text type, spread, or as a rest parameter | `{[K in E]: 1}`, `` `x-${E}` ``, `[...E]`   |
+| Plain use, kept                                      | Any other use, refused                        |
+| ---------------------------------------------------- | --------------------------------------------- |
+| A property, a list item, a parameter: `{list: E[]}`  | Read by a key, or as the key: `E['type']`     |
+| An argument of a type without limits: `Box<E>`       | Passed to a type with limits: `NeedsType<E>`  |
+| `keyof E`                                            | A mapped key, a text type, `[...E]`, `...x: E` |
 
 It is refused too when it reads the `U` of a `Box<infer U>` whose class became `any`.
 
-When unsure the copy is kept, so a type that compiles today never becomes `any`. A test lists 23 kept and 31 refused
-types. Each refused one was built with `main` first, and TypeScript refused its copy there. All 578 types that run-
-types, router, core, client and drizzle-orm export were built before and after: only `ErrorOfType` became `any`, the
-one that did not compile.
+This is simple on purpose. TypeScript would take some of the refused copies, as `{[K in keyof E]: E[K]}`: those are `any`
+now too. All 578 types that run-types, router, core, client and drizzle-orm export were built before and after: no type
+that compiled became `any`. Only `ErrorOfType` did, and it did not compile.
 
 - **It ends.** Types refused only grow. Names are reserved once no more types are refused, and then only grow. One test
   needs several rounds and both kinds of note.
