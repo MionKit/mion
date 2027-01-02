@@ -550,6 +550,7 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     expression: 'a60c10a7',
     trio: '8299846a',
     rows: 'c3375d51',
+    tags: 'e8b14690',
     linked: '2233c4b5',
     method_in_union: 'df91af12',
     two_owners: '74464529',
