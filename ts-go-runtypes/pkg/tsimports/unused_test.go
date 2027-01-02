@@ -43,7 +43,7 @@ func dropUnused(t *testing.T, fileName, source string) string {
 	defer release()
 	sourceFile := prog.SourceFile(tspath.ResolvePath(cwd, fileName))
 	out := source
-	edits := tsimports.DropLeftUnused(sourceFile, typeChecker, spans)
+	edits := tsimports.DropLeftUnused(sourceFile, fileName, typeChecker, spans)
 	for index := len(edits) - 1; index >= 0; index-- {
 		if strings.ContainsAny(source[edits[index].Start:edits[index].End], "\r\n") {
 			t.Errorf("edit %+v spans a line break", edits[index])
@@ -62,6 +62,9 @@ func TestDropLeftUnused(t *testing.T) {
 		{"a type namespace", "import type * as All from './deps.ts';\nuse(«(x: All.A) => x»);", "\nuse((x: All.A) => x);"},
 		{"a value namespace", "import * as All from './deps.ts';\nuse(«(x: All.A) => x»);", "import {} from './deps.ts';\nuse((x: All.A) => x);"},
 		{"a default", "import Main from './deps.ts';\nuse(«(x: Main) => x»);", "import {} from './deps.ts';\nuse((x: Main) => x);"},
+		{"a type default", "import type Main from './deps.ts';\nuse(«(x: Main) => x»);", "\nuse((x: Main) => x);"},
+		{"a name beside the author's unused one", "import type {A, B} from './deps.ts';\nuse(«(x: A) => x»);", "import type {B} from './deps.ts';\nuse((x: A) => x);"},
+		{"a span that starts at the name", "import {val} from './deps.ts';\nuse(1, «val»);", "import {} from './deps.ts';\nuse(1, val);"},
 		{"a default beside a kept name", "import Main, {val} from './deps.ts';\nuse(val, «(x: Main) => x»);", "import {val} from './deps.ts';\nuse(val, (x: Main) => x);"},
 		{"a default beside a kept namespace", "import Main, * as All from './deps.ts';\nuse(All, «(x: Main) => x»);", "import * as All from './deps.ts';\nuse(All, (x: Main) => x);"},
 		{"a name beside a kept default", "import Main, {A} from './deps.ts';\nuse(Main, «(x: A) => x»);", "import Main from './deps.ts';\nuse(Main, (x: A) => x);"},
@@ -98,6 +101,8 @@ func TestDropLeftUnused_KeepsWhatTheFileStillNames(t *testing.T) {
 		{"export default", "main.ts", "import Main from './deps.ts';\nexport default Main;\nuse(«(x: Main) => x»);"},
 		{"a typeof query", "main.ts", "import {val} from './deps.ts';\ntype Val = typeof val;\nuse(«() => val»);"},
 		{"a name of a module not found", "main.ts", "import type {A} from './gone.ts';\nlet a: A;" + typeUse},
+		{"a name of a module not found, in a span only", "main.ts", "// @ts-expect-error\nimport type {A} from './gone.ts';" + typeUse},
+		{"import A = require", "main.ts", "import A = require('./deps.ts');" + typeUse},
 		{"an element's factory", "main.tsx", "import {React} from './deps.ts';\nexport const element = <div />;\nuse(«() => React.createElement»);"},
 		{"a fragment's factory", "main.tsx", "import {React} from './deps.ts';\nexport const element = <></>;\nuse(«() => React.createElement»);"},
 		{"a JavaScript file", "main.js", "import {A} from './deps.ts';\nuse(«() => A»);"},

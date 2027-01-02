@@ -38,10 +38,10 @@ type typeCopier struct {
 	names  map[*ast.Symbol]string
 	taken  map[string]bool
 	copies []string
-	// copyNames are the taken names that copies hold.
-	copyNames map[string]bool
 	// copied lists each copied symbol's local name, in copy order.
 	copied []string
+	// declarations are the copied ones, dependencies first.
+	declarations []*ast.Node
 	// kept holds each symbol the text names as written, type parameters too.
 	kept map[*ast.Symbol]bool
 	// typeNames are the run-types types the text spells.
@@ -49,17 +49,18 @@ type typeCopier struct {
 	// anyNodes are the type nodes the text writes as `any`; anyAliases the copied aliases that are only that.
 	anyNodes   map[*ast.Node]bool
 	anyAliases map[*ast.Symbol]bool
-	notes      *copyNotes
+	// judging holds the type parameters whose limit is being read, which ends a circular one.
+	judging map[*ast.Symbol]bool
+	notes   *copyNotes
 }
 
-// copyNotes is what one round of writing learned for the next. Both sets only grow, a round that adds nothing is the
-// last, and each entry is a name or a type the sources hold, so the rounds end.
+// copyNotes is what one round of writing learned for the next. The rounds end: first refused only grows, then reserved
+// does, each entry is a type or a name the sources hold, and a round that adds nothing is the last.
 type copyNotes struct {
 	// reserved are names a text keeps as written that a copy had taken.
 	reserved map[string]bool
 	// refused are types whose copy does not compile, so they ship as `any`.
 	refused map[*ast.Symbol]bool
-	grew    bool
 }
 
 func newCopyNotes() *copyNotes {
@@ -67,8 +68,8 @@ func newCopyNotes() *copyNotes {
 }
 
 func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node, notes *copyNotes) *typeCopier {
-	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, copyNames: map[string]bool{}, kept: map[*ast.Symbol]bool{},
-		anyNodes: map[*ast.Node]bool{}, anyAliases: map[*ast.Symbol]bool{}, notes: notes}
+	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, kept: map[*ast.Symbol]bool{},
+		anyNodes: map[*ast.Node]bool{}, anyAliases: map[*ast.Symbol]bool{}, judging: map[*ast.Symbol]bool{}, notes: notes}
 	for _, name := range entrymodules.RuntimeTypeNames() {
 		copier.taken[name.ID] = true
 	}
@@ -147,9 +148,14 @@ func typedPureFnCode(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast
 func writeTyped(typeChecker *checker.Checker, fs vfspkg.FS, sourceFile *ast.SourceFile, node *ast.Node, lowerings []textRange) (*typeCopier, string) {
 	notes := newCopyNotes()
 	for {
-		notes.grew = false
+		reserved, refused := len(notes.reserved), len(notes.refused)
 		copier := newTypeCopier(typeChecker, fs, node, notes)
-		if text := copier.render(sourceFile, node, copier.typedLowerings(lowerings)); !notes.grew {
+		text := copier.render(sourceFile, node, copier.typedLowerings(lowerings))
+		copier.refuseBroken()
+		if len(notes.refused) > refused {
+			// A refused copy may be what kept a name, so names are noted once no copy is refused.
+			clear(notes.reserved)
+		} else if len(notes.reserved) == reserved {
 			return copier, text
 		}
 	}
@@ -243,8 +249,8 @@ func (copier *typeCopier) transformTypeReference(sourceFile *ast.SourceFile, roo
 
 // keepName reserves a name the text keeps as written; a copy that has it already must be written again under another.
 func (copier *typeCopier) keepName(written string) {
-	if copier.copyNames[written] {
-		copier.notes.reserved[written], copier.notes.grew = true, true
+	if slices.Contains(copier.copied, written) {
+		copier.notes.reserved[written] = true
 	}
 	copier.taken[written] = true
 }
@@ -446,7 +452,6 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 		name = symbol.Name + "_" + strconv.Itoa(i)
 	}
 	copier.taken[name] = true
-	copier.copyNames[name] = true
 	copier.names[symbol] = name
 	copier.copied = append(copier.copied, name)
 	for _, declaration := range symbol.Declarations {
@@ -456,9 +461,7 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 		if ast.IsTypeAliasDeclaration(declaration) && copier.limitsNothing(declaration.Type()) {
 			copier.anyAliases[symbol] = true
 		}
-		if len(copier.anyNodes) > 0 && copier.breaksInCopy(declaration) {
-			copier.notes.refused[symbol], copier.notes.grew = true, true
-		}
+		copier.declarations = append(copier.declarations, declaration)
 	}
 	return name, false
 }
