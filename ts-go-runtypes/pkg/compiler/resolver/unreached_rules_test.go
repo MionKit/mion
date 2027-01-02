@@ -210,6 +210,14 @@ func TestFixedValue_Undecided(t *testing.T) {
 			t.Errorf("%s: want no message, got %s %v", name, response.Error, response.Diagnostics)
 		}
 	}
-	// A pattern that does not compile ends nothing: the engine still judges the next value.
-	requireOptionMessages(t, "createValidateFn<'abc' & TF.String<{pattern: {source: '('; flags: ''; mockSamples: ['a']}}>>(); "+call, brokenRule("'abc'", "TF.String", "maxLength: 2"))
+	// A wrong pattern has the error it has without a fixed value, and the engine still judges the next value.
+	for pattern, want := range map[string]string{
+		"{source: '('; mockSamples: ['a']}":       invalidParams + "pattern /(/ does not compile",
+		"{source: '^(a+)+$'; mockSamples: ['a']}": "1 format-pattern-unsafe",
+		"{source: string; mockSamples: ['a']}":    "1 format-pattern-unreadable",
+	} {
+		requireOptionMessages(t, "createValidateFn<'abc' & TF.String<{pattern: "+pattern+"}>>(); "+call, want, brokenRule("'abc'", "TF.String", "maxLength: 2"))
+	}
+	// Nothing uses the samples of a fixed value.
+	requireOptionMessages(t, "createValidateFn<'abc' & TF.String<{pattern: {source: '^abc$'; mockSamples: ['x']}}>>();")
 }

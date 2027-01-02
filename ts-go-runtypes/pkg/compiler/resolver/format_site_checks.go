@@ -118,7 +118,11 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 		if len(findings) > 0 {
 			wrong[id] = findings
 		}
-		messages := append(typefunctions.JoinedTemplateProblems(node), sess.literalProblems(node)...)
+		messages := typefunctions.JoinedTemplateProblems(node)
+		// A wrong pattern has its own error, and running it may take long.
+		if len(findings) == 0 {
+			messages = append(messages, sess.literalProblems(node)...)
+		}
 		messages = append(messages, typefunctions.UnreachedRewrites(node, func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) })...)
 		if len(messages) > 0 {
 			wrongValues[id] = messages
@@ -237,6 +241,12 @@ func (recorder *formatProblemRecorder) check(node *reflection.RunType) {
 		if len(recorder.findings) == 0 {
 			recorder.checkRewrittenSamples(node, emitter)
 		}
+	} else if emitter, ok := typefunctions.LiteralFormat(node); ok {
+		emitter.EmitValidateCheck(node.FormatAnnotation, codenode.Argument("v"), recorder)
+		// Nothing uses the samples of a fixed value.
+		recorder.findings = slices.DeleteFunc(recorder.findings, func(finding diskcache.CachedDiagnostic) bool {
+			return !slices.Contains([]string{diagnostics.CodeFMTInvalidParams, diagnostics.CodeFMTPatternUnsafe, diagnostics.CodeFMTPatternUnreadable}, finding.Code)
+		})
 	}
 }
 
