@@ -169,7 +169,7 @@ const (
 	factRestoreKeyGuard
 	factMockLoop
 	factMockImpossible
-	// factMayDropKey is mayDropKeyOf, its id the two of a pair.
+	// factMayDropKey is keyed by the ids of a pair.
 	factMayDropKey
 	factCount
 )

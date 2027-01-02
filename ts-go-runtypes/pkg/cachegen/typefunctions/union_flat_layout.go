@@ -394,7 +394,6 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 	return joinStatementCodes(lookups...), arms
 }
 
-// laterStructural is the types of the structural arms tried after that of atomic member at.
 func (layout FlatLayout) laterStructural(at int) []*reflection.RunType {
 	var later []*reflection.RunType
 	for _, other := range layout.AtomicMembers[at+1:] {
@@ -405,7 +404,7 @@ func (layout FlatLayout) laterStructural(at int) []*reflection.RunType {
 	return later
 }
 
-// leavesToObject: an index signature or `object`, tried first, leaves the value to a narrower object member that drops no key of it.
+// leavesToObject: an open type, tried first, leaves the value to a narrower object member that drops no key of it.
 func (layout FlatLayout) leavesToObject(guard *codenode.Node, m FlatAtomic, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	isOpen := m.Resolved.Kind == reflection.KindObject || isObjectLikeKind(m.Resolved.Kind) && objectHasIndexSignature(m.Resolved, ctx)
 	if !layout.NeedsDiscriminator || !isOpen {
@@ -763,7 +762,7 @@ func propsDisagree(merged []FlatMergedProp) bool {
 	return false
 }
 
-// sortByNarrowMember gives every prop one member order: the member whose types are narrower under the keys both declare.
+// sortByNarrowMember gives every prop one order: first the member with narrower types under the keys both declare.
 func sortByNarrowMember(merged []FlatMergedProp, count int, ctx *EmitContext) {
 	members := make([]int, count)
 	for i := range members {

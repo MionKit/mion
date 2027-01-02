@@ -25,7 +25,6 @@ func holdsOf(one, other *RunType) bool {
 	return HoldsAllOf(one, other, func(node *RunType) *RunType { return node }, &HoldsMemo{})
 }
 
-// Every kind has an arm, and each row asks one type against a wider one and back.
 func TestHoldsAllOf_EveryKindHasARow(t *testing.T) {
 	str, unknown, date := holdsNode("string", KindString), holdsNode("unknown", KindUnknown), &RunType{ID: "date", Kind: KindClass, SubKind: SubKindDate}
 	idKey, emailKey := holdsProp("id", str), holdsProp("email", str)
@@ -130,7 +129,7 @@ func TestHoldsAllOf(t *testing.T) {
 // A yes that rests on a pair still open must not outlive a no for that pair, whichever question comes first.
 func TestHoldsAllOf_RecursiveAnswersInEitherOrder(t *testing.T) {
 	str := holdsNode("string", KindString)
-	// outer and inner of one family reach each other; only the left family's outer lacks a key the right one's has.
+	// outer and inner of one family reach each other; only the right family's outer has an extra key.
 	family := func(name string, outerKeys ...*RunType) (outer, inner *RunType) {
 		outer, inner = holdsObject(name+"Outer"), holdsObject(name+"Inner")
 		inner.Children = []*RunType{holdsProp("outer", outer)}
