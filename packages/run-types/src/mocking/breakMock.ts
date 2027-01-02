@@ -10,7 +10,7 @@ export const MAX_BREAK_TRIES = 1000;
 
 export const OTHER_VALUES: readonly unknown[] = ['rt-invalid', 1234.5, true, {rtInvalid: true}, [], null];
 
-/** Tried last, as the whole value: a union's list or object type may refuse one even when the mock drew another type. **/
+/** Tried last, as the whole value: a union's list or object type may refuse one when the mock drew another type. **/
 export const LAST_VALUES: readonly unknown[] = [[0], ['x'], [null], [[0]], {key: 0}, {key: 'x'}, {key: null}];
 
 /** Throws when nothing tried is refused. `leafProbability`: 0 breaks the whole value, 1 a leaf. **/

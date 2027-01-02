@@ -519,9 +519,7 @@ function scheduleInputResync(delay: number): void {
   mockTimer = setTimeout(() => void resyncInput(), delay);
 }
 
-// Silent by design: mid-edit the snippet often does not resolve yet, and that is
-// not a failure worth showing: the current value simply stays until the type
-// compiles again, and the next keystroke reschedules.
+// Silent by design: mid-edit the snippet often does not resolve yet, and the next keystroke reschedules.
 async function resyncInput(): Promise<void> {
   if (!ready.value) return;
   const seq = ++mockSeq;
