@@ -1090,20 +1090,22 @@ describe('transforms in params types', () => {
       clone: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: 'clone'}),
       mutate: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: 'mutate'}),
       strict: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: {params: 'mutateStrict'}}),
+      compact: mion.route((ctx, signup: Signup): string => signup.email, {...options, parser: 'compact'}),
     };
+    const sent = (id: string, email: string, tags: unknown[]) => (id === 'compact' ? [[email, at, tags]] : [{email, at, tags}]);
     const at = '2027-01-01T00:00:00.000Z';
 
     it.each(Object.keys(listing))('%s lists the errors of the rewritten value, and only those', async (id) => {
       mion.initRoutes(listing);
-      expect((await dispatchJson(id, [{email: RAW, at, tags: ['A']}])).body[id]).toBe(CLEAN);
+      expect((await dispatchJson(id, sent(id, RAW, ['A']))).body[id]).toBe(CLEAN);
       // the email fits once rewritten, so only the tag is wrong
-      const wrongTag = await dispatchJson(id, [{email: RAW, at, tags: ['A', 5]}]);
+      const wrongTag = await dispatchJson(id, sent(id, RAW, ['A', 5]));
       const error = wrongTag.body[MION_ROUTES.thrownErrors]?.[id];
       expect(error?.type).toBe('validation-error');
       expect((error?.errorData as {typeErrors: {path: unknown[]}[]}).typeErrors.map((item) => item.path.slice(0, 2))).toEqual([
         [0, 'tags'],
       ]);
-      const wrongEmail = await dispatchJson(id, [{email: ' NOT AN EMAIL ', at, tags: []}]);
+      const wrongEmail = await dispatchJson(id, sent(id, ' NOT AN EMAIL ', []));
       expect(wrongEmail.body[MION_ROUTES.thrownErrors]?.[id]?.type).toBe('validation-error');
     });
   });

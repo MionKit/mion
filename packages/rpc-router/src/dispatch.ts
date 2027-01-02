@@ -287,10 +287,12 @@ function parseBodyParamsOrThrow(request: MionRequest, executable: RemoteMethod):
       errorData: {deserializeError: 'params must be an array'},
     });
   if (executable.hasMappedParams) return prepareMappedParamsOrThrow(body, rawParams, executable);
-  const {strategy, parse} = executable.paramsJitFns.json;
+  const {formatTransform, json} = executable.paramsJitFns;
+  const {strategy, parse, decode} = json;
   if (parse.isNoop) return rawParams;
   // these two write into the JSON before they refuse it, and listing every error reads it again
-  const listsFromCopy = !executable.parseFailFast && (strategy === 'mutate' || strategy === 'mutateStrict');
+  const writesInput = (strategy === 'mutate' || strategy === 'mutateStrict') && (!decode.isNoop || !!formatTransform);
+  const listsFromCopy = writesInput && !executable.parseFailFast;
   let wireParams = rawParams;
   try {
     if (listsFromCopy) wireParams = copyData(rawParams);
