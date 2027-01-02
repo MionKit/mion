@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: complex
+status: done
 created: 2026-12-31
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-31
 ## Size
 
 `small`: the redirect to an override exists, these calls do not reach it.
+
+Final size `complex`: case D changes what parse accepts, and four more calls skipped an override (E1 to E4).
 
 ## Order
 
@@ -82,3 +85,37 @@ touched, review its report against the code, and commit it as its own commit.
 - A circular value still throws the cycle error before the override is called.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: the override runs in every matching call (approved 2027-01-02)
+
+Found with the cases above, same fault, fixed here:
+
+- **E1**: parse skipped `overrideParse` of a text or number member of a union (`Text | number`).
+- **E2**: parse with `compact` skipped `overrideParse` of an object member of a union.
+- **E3**: the JSON encoder skipped `overrideValidate` of a literal when it picks the member of a union.
+- **E4**: an override of `any` or `unknown` counted as "nothing to do".
+
+Steps:
+
+1. **B**: `renderEntry` in `module.go` drops the `typedInput` exception.
+2. **C**: an entry made for `rejectCircularRefs` checks for a cycle, then calls the user's function.
+3. **A**: a parse of a type that reaches an `overrideParse` or `overrideValidate` is not written in the typed form.
+4. **D**: a type with `overrideValidate` is decoded, rewritten, then checked by the user's function alone:
+   `v = restore(v); v = formatTransform(v); if (!validate(v)) throw ...`. So the override sees a real `Date`.
+   - An `overrideParse` on the same type wins. One on a part of the type runs, then the outer `overrideValidate`.
+   - In a union the override picks the member. With `compact`, a union of objects is decoded whole, then validated.
+   - It is asked only for JSON of the member's own kind: an override of a text type never sees a number.
+   - Under `checkUnknowns` the override answers for the keys of its own type, as in validate.
+5. **E1 to E4**: the places that ask "does the user parse this type?" use one helper for both overrides.
+
+Not changed: an encoder or decoder override runs only for the whole value. `createGetValidationErrorsFn`
+asks `overrideGetValidationErrors` only, and so does `createStandardSchema` for its list of issues. Mocks ask no `overrideValidate`.
+
+## As built
+
+- As planned. The copy that keeps the caller's input unchanged is `copyJson`, a built-in pure function, not
+  `JSON.parse(JSON.stringify(v))`. It is a loop, so deep input cannot overflow the stack. `compact` uses it too.
+- With `mutate`, a value of the wrong shape is a parse error, as the decode of `mutate` reads the shape unchecked.
+- In a scriptc build a looser `overrideValidate` cannot let parse return a value its type cannot hold: it throws. The
+  native guide says so, and that functions calling an override do not pass `--strict`.
+- Cache version 87.
