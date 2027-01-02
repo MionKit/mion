@@ -66,7 +66,6 @@ func TestOverride_RunsInEveryCall(t *testing.T) {
 	}
 }
 
-// An override of `string` reaches the keys of every text-keyed record.
 func TestOverride_OfStringRunsOnRecordKeys(t *testing.T) {
 	const header = `import {createValidateFn, overrideValidate} from '@mionjs/run-types';
 overrideValidate<string>((v): v is string => v !== 'no');

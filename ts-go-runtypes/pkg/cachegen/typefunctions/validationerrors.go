@@ -620,7 +620,6 @@ func badKeyErrors(sigs []*reflection.RunType, ctx *EmitContext, key *codenode.Ac
 	return codenode.Code("{", errors.Node, "}")
 }
 
-// keyWithErrorsOverride is a signature's key type when the user lists its errors, else nil.
 func keyWithErrorsOverride(sig *reflection.RunType, ctx *EmitContext) *reflection.RunType {
 	if index := ctx.ResolveRef(sig.Index); overrideHashForTag(index, "verr") != "" {
 		return index
@@ -680,7 +679,7 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 		}
 		arms = append(arms, errorArm{guard: guard, code: childRT})
 	}
-	// Over live: ordered drops a rule that changes no answer, yet its override still lists errors.
+	// `ordered` drops a rule that changes no answer, yet its override still lists errors.
 	var keyErrors codeBuilder
 	for _, sig := range live {
 		index := keyWithErrorsOverride(sig, ctx)
