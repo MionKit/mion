@@ -13,7 +13,7 @@ created: 2026-12-27
 
 `complex`: a new rule for how a mock ends a recursive type, known at build time and used at run time.
 
-Final: few lines, no change to the generated code. Still `complex`, as the values of some seeds change.
+Final: a small change in the build and in the runtime. Seeded values change for the huge mocks.
 
 ## Order
 
@@ -70,29 +70,42 @@ change touched, review its report against the code, and commit it as its own com
 
 ## Plan: count the random numbers drawn (approved 2027-01-02)
 
-- `MockRandom` counts the numbers it draws. A text takes one per character, so the count follows the size of the JSON.
+- `MockRandom` counts the numbers it draws. A text takes one per character, so for text the count follows the JSON size.
   Counting items or visited nodes was tried first: it changed mocks of 3 to 44 kB, and made a `Set` type throw.
-- Past 80,000 numbers, about 100 kB, a union that can reach itself takes its soonest arm (`mockUnionStart`), as it
-  already does below the depth limit. An explicit `unionIndex` still wins.
+- Past 80,000 numbers, about 100 kB of text, a union that leads to a recursive type takes its soonest arm
+  (`mockUnionStart`), as it already does below the depth limit. An explicit `unionIndex` still wins.
 - Each call has its own `MockRandom`, so the count starts at 0. The shared one for calls without a seed is gone.
 - The limit is soft: what is already open still fills its minimum. No option sets it.
 - A list that cannot fill after that throws, and the error says that the size limit was met.
-- No change to the generated code, so the disk cache keeps its version.
+
+## Changed in the review (approved 2027-01-02)
+
+- The soonest arm alone made ordinary types throw: with `null | string | R[]` in a list of distinct items, 141 of 200
+  seeds. So past the limit a union draws one of the arms that reach no loop. The build lists them (`mockFreeArms`) for a
+  union with two or more. With none or one, and at the depth limit, it is still the soonest arm.
+- A UUID without a seed counts as many numbers as one with a seed.
 
 ## What shipped
 
-As planned. Measured on 2000 seeds of each type, all valid, none throws:
+Measured on 2000 seeds of each type, all valid, none throws:
 
-| type                                               | largest mock |
-| -------------------------------------------------- | ------------ |
-| `Rows`, `minItems: 5` (4.6 MB before)  | 85 kB        |
-| the same with `minItems: 20`                       | 92 kB        |
-| an object with two such lists                      | 92 kB        |
-| a `Map`                                            | 82 kB        |
-| a `Set`                                            | 85 kB        |
-| two types that hold each other                     | 106 kB       |
-| `type S = string \| S[]`, no minimum               | 5 kB, as before |
+| type                                            | largest mock    |
+| ----------------------------------------------- | --------------- |
+| `Rows`, `minItems: 5`                           | 85 kB, was 4.6 MB |
+| the same with `minItems: 20`                    | 92 kB           |
+| an object with two such lists                   | 92 kB           |
+| a `Map`                                         | 82 kB           |
+| a `Set`                                         | 85 kB           |
+| two types that hold each other                  | 106 kB          |
+| `type S = string \| S[]`, no minimum            | 5 kB, as before |
 
-- Known limit: past the size limit a union gives only its soonest arm. Where `contains` takes that arm and refuses more
-  of it, the list cannot fill and the mock throws:
-  `type R = FormattedArray<(number | string | R)[], {contains: string; minContains: 3; minItems: 9}>`.
+Values that draw few numbers get larger. On 116 to 200 seeds, `X | R[]` with `minItems: 5`:
+
+| X                                    | before | now    |
+| ------------------------------------ | ------ | ------ |
+| a number                             | 681 kB | 151 kB |
+| a `Date`                             | 3.3 MB | 768 kB |
+| an object of three fixed words       | 6.9 MB | 2.2 MB |
+
+- Known limit: a list that needs more distinct values than the arms on no loop can give throws past the size limit.
+  `type N = null | FormattedArray<N[], {minItems: 5}>` in a list of 5 distinct items: 81 of 103 seeds.

@@ -94,6 +94,8 @@ export const mockUuidV4 = registerPureFnFactory(function () {
   return function _mock_uuid_v4(random: MockRandom): string {
     if (!random.isSeeded) {
       try {
+        // As many as a seeded one draws, so both mocks end at the same size.
+        random.draws += 31;
         return crypto.randomUUID();
       } catch {
         // A page served without https has none.

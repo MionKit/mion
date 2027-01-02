@@ -955,10 +955,11 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	}
 	hasNamed := namedArm >= 0
 	call, soonest, at := ctx.Accessor(), textNode("-1"), ""
+	var free *codenode.Node
 	loops := last > 0 && mockReachesLoop(rt, ctx)
 	if loops {
 		call = mockContext(ctx, "call")
-		soonest = textNode(mockSoonestArm(rt, arms, ctx))
+		soonest, free = textNode(mockSoonestArm(rt, arms, ctx)), mockFreeArms(arms, ctx)
 	}
 	var pick *codenode.Node
 	if last > 0 {
@@ -976,6 +977,12 @@ func mockUnion(rt *reflection.RunType, ctx *EmitContext) RTCode {
 	} else {
 		if hasNamed {
 			soonest = codenode.Code(soonest, ",", part.isUnnamed(), "?-1:"+strconv.Itoa(namedArm))
+		}
+		if free != nil {
+			if !hasNamed {
+				soonest = codenode.Code(soonest, ",-1")
+			}
+			soonest = codenode.Code(soonest, ",", free)
 		}
 		// Any arm can fail to find a value, a registered generator's too, so every union can try the next.
 		body.add("let "+at+"=", ctx.UsePureFn(purefnids.MockUnionStart), "(", ctx.Accessor(), ",", countNode, ",", soonest, ");for(;;){")
@@ -1028,6 +1035,22 @@ func mockSoonestArm(rt *reflection.RunType, arms []*reflection.RunType, ctx *Emi
 		}
 	}
 	return strconv.Itoa(soonest)
+}
+
+// mockFreeArms lists the arms that reach no loop, the ones to pick from past the size limit. Nil for fewer than two:
+// the soonest arm does then.
+func mockFreeArms(arms []*reflection.RunType, ctx *EmitContext) *codenode.Node {
+	var free []string
+	for i, arm := range arms {
+		if !mockReachesLoop(ctx.ResolveRef(arm), ctx) {
+			free = append(free, strconv.Itoa(i))
+		}
+	}
+	if len(free) < 2 {
+		return nil
+	}
+	list := "[" + strings.Join(free, ",") + "]"
+	return ctx.Hoist("free", list, func() *codenode.Node { return textNode(list) })
 }
 
 func mockUnionArms(rt *reflection.RunType, ctx *EmitContext) []*reflection.RunType {
