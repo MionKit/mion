@@ -154,6 +154,13 @@ export const DIAGNOSTIC_CATALOG: Record<string, DiagnosticEntry> = {
     family: 'runtype',
     slots: ['type', 'positions'],
   },
+  'data-patched-member-dropped': {
+    headline:
+      'Your code adds {members} to `{builtin}`, and no function writes, reads or checks it. Keep it in an object beside the value: `{date: Date; label: string}`.',
+    level: 'warning',
+    family: 'runtype',
+    slots: ['members', 'builtin'],
+  },
   'data-proto-property-dropped': {
     headline: 'Property `{property}` can never be data and is dropped: the rest of the type still works.',
     level: 'warning',

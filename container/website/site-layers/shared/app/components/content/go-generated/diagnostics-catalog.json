@@ -768,6 +768,15 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface User { name: string; onSave: () => void }\nexport const isUser = createValidateFn<User>();"
     },
     {
+      "code": "data-patched-member-dropped",
+      "subsystem": "serialization",
+      "level": "warning",
+      "headline": "Your code adds {members} to `{builtin}`, and no function writes, reads or checks it. Keep it in an object beside the value: `{date: Date; label: string}`.",
+      "summary": "A `declare global` block can add a member to a built-in, such as `interface Date {label: string}`. Every function still treats the value as a plain `Date`, so the JSON has the date and no `label`, and validate does not check it. You get one warning for each call that reads the built-in. An added method gives no warning, as methods are never data. Neither does a brand, or a member added by a package.",
+      "fix": "interface Meeting { date: Date; label: string } // instead of a member on every Date",
+      "example": "import {createJsonEncoderFn} from '@mionjs/run-types';\ndeclare global { interface Date { label: string } }\nexport const dateToJson = createJsonEncoderFn<Date>();"
+    },
+    {
       "code": "data-proto-property-dropped",
       "subsystem": "serialization",
       "level": "warning",

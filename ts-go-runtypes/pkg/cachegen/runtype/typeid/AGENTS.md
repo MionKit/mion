@@ -36,7 +36,7 @@ Read before changing what counts as data or what enters a structural type id.
 - `typeid.IsNativeUrl` ([nativeurl.go](nativeurl.go)) runs before `NotDataBuiltinOf`.
 - Accepts the global `URL` (lib.dom, `@types/node`) and the one module `node:url` / `url` exports.
   A package's own exported `URL` is that package's class.
-- Same merge rule (`declaredBy`): an empty merge, even in a `.ts` file, keeps it native.
+- Same rule for a merge: a patched `URL`, even in a `.ts` file, stays native.
 
 ## A built-in is the global one, never a name
 

@@ -9,7 +9,6 @@ import (
 const NativeUrlName = "URL"
 
 // IsNativeUrl reports the platform `URL`: the global one, or the class of `node:url`.
-// A `.ts` merge that adds a member makes it the author's, as in declaredByPlatform.
 func IsNativeUrl(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	if tsType == nil {
 		return false
@@ -21,10 +20,7 @@ func IsNativeUrl(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	if symbol.Flags&(ast.SymbolFlagsInterface|ast.SymbolFlagsClass) == 0 {
 		return false
 	}
-	if !IsGlobalBuiltIn(typeChecker, symbol, ast.SymbolFlagsType) && !inNodeUrlModule(symbol) {
-		return false
-	}
-	return declaredBy(nil, tsType, symbol, inDeclarationFile)
+	return IsGlobalBuiltIn(typeChecker, symbol, ast.SymbolFlagsType) || inNodeUrlModule(symbol)
 }
 
 // inNodeUrlModule: only Node's types write an ambient `declare module "node:url"` (or "url").
