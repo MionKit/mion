@@ -115,7 +115,10 @@ asks `overrideGetValidationErrors` only, and so does `createStandardSchema` for 
 
 - As planned. The copy that keeps the caller's input unchanged is `copyJson`, a built-in pure function, not
   `JSON.parse(JSON.stringify(v))`. It is a loop, so deep input cannot overflow the stack. `compact` uses it too.
-- With `mutate`, a value of the wrong shape is a parse error, as the decode of `mutate` reads the shape unchecked.
+- With `mutate`, a value of the wrong shape is a parse error, as the decode of `mutate` reads the shape unchecked. So
+  a `TypeError` thrown by a class's own `deserialize` becomes one there too.
+- With `compact`, in a union of objects where one member has an override, extra items at the end of a list are dropped,
+  not refused, as decode does.
 - In a scriptc build a looser `overrideValidate` cannot let parse return a value its type cannot hold: it throws. The
   native guide says so, and that functions calling an override do not pass `--strict`.
 - Cache version 87.
