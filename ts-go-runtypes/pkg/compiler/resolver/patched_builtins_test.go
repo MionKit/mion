@@ -127,7 +127,6 @@ func TestPatchedBuiltin_LibTemporalAndAPackagePatch(t *testing.T) {
 	}
 }
 
-// Same id, same code: a patched built-in works as an unpatched one.
 func TestPatchedBuiltin_HasTheCodeOfThePlainOne(t *testing.T) {
 	for _, name := range []string{"Date", "URL", "Error"} {
 		for shape, call := range map[string]string{

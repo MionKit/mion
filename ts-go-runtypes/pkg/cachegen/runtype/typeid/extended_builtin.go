@@ -8,7 +8,7 @@ import (
 )
 
 // joinedWithBase reads `interface Day extends Date {…}` as the join with `&`, so one rule answers both spellings.
-// Only brand members added: `Date & Pick<Day, '__brand'>`; none: `Date`; any other: `Date & Day`, which is refused.
+// A class, or any added member but a brand, gives `Date & Day`, which the build refuses.
 func joinedWithBase(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type {
 	if tsType.Flags()&checker.TypeFlagsObject == 0 {
 		return tsType
@@ -42,7 +42,7 @@ func holdsBuiltin(typeChecker *checker.Checker, tsType *checker.Type) bool {
 	return tsType.Flags()&checker.TypeFlagsObject != 0 && isMetadataBase(typeChecker, tsType)
 }
 
-// addedProperties are those the built-in lacks or types another way: `length: 3` is one, `readonly size: number` is not.
+// addedProperties leaves out a restated member: `length: 3` is added, `readonly size: number` is not.
 func addedProperties(typeChecker *checker.Checker, tsType, inherited *checker.Type) []*ast.Symbol {
 	return slices.DeleteFunc(slices.Clone(typeChecker.GetPropertiesOfType(tsType)), func(property *ast.Symbol) bool {
 		base := typeChecker.GetPropertyOfType(inherited, property.Name)

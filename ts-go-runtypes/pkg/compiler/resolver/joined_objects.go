@@ -34,7 +34,7 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 			recorder.EmitDiagnostic(code, member+reflection.JoinText(objects, bases))
 		}
 	}
-	// A class of a built-in and methods only has no data member, so what holds it would count as unread.
+	// A class that adds only methods to a built-in has no data member, so its holder would count as unread.
 	resolveAsData := func(ref *reflection.RunType) *reflection.RunType {
 		node := resolve(ref)
 		if node != nil && reflection.ExtendedBuiltin(node, resolve) != "" {
@@ -110,9 +110,8 @@ func className(class *reflection.RunType) string {
 	return "class `" + class.TypeName + "`"
 }
 
-// hasSerializer scans the whole program first: a registration can sit in any file.
-// Both halves count: without `deserialize` the class is read back empty.
-// Only a generic class goes by its name, as at run time: one registration covers every `Range<T>`, each with its own id.
+// hasSerializer scans the whole program, as any file can register; without `deserialize` the class is read back empty.
+// Only a generic class goes by its name: at run time one registration covers every `Range<T>`, each with its own id.
 func (sess *Session) hasSerializer(class *reflection.RunType) bool {
 	sess.scanAllProgramFiles()
 	return slices.ContainsFunc(sess.sites, func(site protocol.Site) bool {
