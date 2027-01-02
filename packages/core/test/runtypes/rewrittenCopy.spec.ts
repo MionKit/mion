@@ -36,6 +36,40 @@ describe('copyData', () => {
     expect(copy.name).toBe('Bob');
   });
 
+  it('copies what an accessor reads, so a write never reaches the original', () => {
+    class Account {
+      id = 1;
+      #email = ' A@B.CO ';
+      get email() {
+        return this.#email;
+      }
+      set email(value) {
+        this.#email = value;
+      }
+      get label() {
+        return `<${this.email}>`;
+      }
+    }
+    class Hidden {
+      #email = ' A@B.CO ';
+      get email() {
+        return this.#email;
+      }
+      set email(value) {
+        this.#email = value;
+      }
+    }
+    for (const original of [new Account(), new (class extends Account {})(), new Hidden()]) {
+      const copy = copyData(original);
+      expect(copy.email).toBe(' A@B.CO ');
+      copy.email = 'a@b.co';
+      expect(copy.email).toBe('a@b.co');
+      expect(original.email).toBe(' A@B.CO ');
+      expect(Object.keys(copy)).toEqual(Object.keys(original));
+    }
+    expect(copyData(new Account()).label).toBe('< A@B.CO >');
+  });
+
   it('copies a key named __proto__ as data', () => {
     const copy = copyData(JSON.parse('{"__proto__": {"evil": true}}'));
     expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
