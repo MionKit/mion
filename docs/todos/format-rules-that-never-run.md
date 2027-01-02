@@ -1,7 +1,7 @@
 ---
 type: fix
 spec: guidelines
-size: medium
+size: complex
 status: ready
 created: 2027-01-01
 ---
@@ -10,7 +10,7 @@ created: 2027-01-01
 
 ## Size
 
-`medium`: two build checks. Breaking for the types they refuse.
+`complex`: two build checks, each asking the format's own rules. Breaking for the types they refuse.
 
 ## Order
 
@@ -60,3 +60,18 @@ change touched, review its report against the code, and commit it as its own com
 - The release notes name both errors.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: two build errors at every call (approved 2027-01-02)
+
+- Both use `format-invalid-params`, at every call site: nothing is cached on disk, so no cache version change.
+- **Fixed value**: the build runs the format's own error check and rewrite on the value, in the JS engine that already
+  checks samples. The rewrite changes it → one message about the rewrite. Else a rule refuses it → one message that
+  names the rule. Never both for one value.
+- One message for each value, also in an enum. More than 5 → 5 and "N more".
+- Not decided → builds, no message: no engine, out of time, a `now` limit, a pattern that does not compile.
+- **Rewrite beside a plain member**: a union with a rewriting text, number or bigint member, and a plain one of the same
+  kind. A user's `overrideFormatTransform` counts as a rewrite.
+- Plain = accepts every value: no rule, and no `overrideValidate` of its own.
+- `unknown` and `any`: TypeScript drops the format from such a union, nothing is left to check. `TF.Email | string`
+  builds: nothing of it is a rewrite, and the plan does not widen the rule.
+- Two rewrites together build: TypeScript forces them in `{id: TF.Uppercase; [key: string]: TF.Lowercase | TF.Uppercase}`.

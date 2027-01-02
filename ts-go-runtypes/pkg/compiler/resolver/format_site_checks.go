@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -25,9 +26,9 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	// The checks count generated samples, and a scan of the whole program can add types after the last call.
 	sess.enrichPatternSamples()
 	refTable := sess.cache.NodesView()
-	refused, joined, severalKeyRules, infinite, wrong, wrongTemplates := sess.checkFormats(refTable)
+	refused, joined, severalKeyRules, infinite, wrong, wrongValues := sess.checkFormats(refTable)
 	refusedMembers := sess.cache.RefusedEnumMembers()
-	if !refused && !joined && !severalKeyRules && !infinite && len(wrong) == 0 && len(wrongTemplates) == 0 && len(refusedMembers) == 0 {
+	if !refused && !joined && !severalKeyRules && !infinite && len(wrong) == 0 && len(wrongValues) == 0 && len(refusedMembers) == 0 {
 		return nil
 	}
 	explained := map[string]bool{}
@@ -62,8 +63,8 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 		if infinite {
 			recorder.findings = append(recorder.findings, sess.infiniteValues(root, site.Demand, refTable)...)
 		}
-		if len(wrongTemplates) > 0 {
-			recorder.valueTemplates(root, wrongTemplates)
+		if len(wrongValues) > 0 {
+			recorder.valueProblems(root, wrongValues)
 		}
 		enumProblems := enumsWithoutValues(root, refTable, refusedMembers)
 		if len(recorder.findings) == 0 && len(enumProblems) == 0 {
@@ -84,12 +85,12 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	return out
 }
 
-// checkFormats flags what each site must then look for; wrong and wrongTemplates have the other formats' problems by id.
-func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules, infinite bool, wrong map[string][]diskcache.CachedDiagnostic, wrongTemplates map[string][]string) {
+// checkFormats flags what each site must then look for; wrong and wrongValues have the other formats' problems by id.
+func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules, infinite bool, wrong map[string][]diskcache.CachedDiagnostic, wrongValues map[string][]string) {
 	if sess.formatProblems == nil {
 		sess.formatProblems = map[string][]diskcache.CachedDiagnostic{}
 	}
-	wrong, wrongTemplates = map[string][]diskcache.CachedDiagnostic{}, map[string][]string{}
+	wrong, wrongValues = map[string][]diskcache.CachedDiagnostic{}, map[string][]string{}
 	noValue := sync.OnceValue(func() map[string]bool { return reflection.NoValueIDs(refTable) })
 	for id, node := range refTable {
 		if objects, _ := node.FormatAnnotation.Join(); objects != nil {
@@ -117,15 +118,17 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 		if len(findings) > 0 {
 			wrong[id] = findings
 		}
-		if messages := typefunctions.JoinedTemplateProblems(node); len(messages) > 0 {
-			wrongTemplates[id] = messages
+		messages := append(typefunctions.JoinedTemplateProblems(node), sess.literalProblems(node)...)
+		messages = append(messages, typefunctions.UnreachedRewrites(node, func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) })...)
+		if len(messages) > 0 {
+			wrongValues[id] = messages
 		}
 	}
-	return refused, joined, severalKeyRules, infinite, wrong, wrongTemplates
+	return refused, joined, severalKeyRules, infinite, wrong, wrongValues
 }
 
-// valueTemplates skips record keys: they are never rewritten, and a record without any is valid.
-func (recorder *formatProblemRecorder) valueTemplates(root *reflection.RunType, wrong map[string][]string) {
+// valueProblems skips record keys: they are never rewritten, and a record without any is valid.
+func (recorder *formatProblemRecorder) valueProblems(root *reflection.RunType, wrong map[string][]string) {
 	withoutKeys := func(ref *reflection.RunType) *reflection.RunType {
 		node := reflection.ResolveRef(ref, recorder.refTable)
 		if node == nil {
@@ -138,12 +141,43 @@ func (recorder *formatProblemRecorder) valueTemplates(root *reflection.RunType, 
 		}
 		return values
 	}
+	const listed = 5
+	fixed := 0
 	reflection.WalkGraphResolved(withoutKeys(root), withoutKeys, func(node *reflection.RunType) reflection.WalkAction {
-		for _, message := range wrong[node.ID] {
-			recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, message)
+		member := recorder.members[node.ID]
+		messages := wrong[node.ID]
+		if node.Kind == reflection.KindLiteral && len(messages) > 0 {
+			if fixed++; fixed > listed {
+				messages = nil
+			}
 		}
+		for _, message := range messages {
+			recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, member+message)
+		}
+		recorder.nameParts(node, member)
 		return reflection.WalkSkipBrand
 	})
+	if fixed > listed {
+		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, strconv.Itoa(fixed-listed)+" more fixed values of this type do not fit the format they are joined with")
+	}
+}
+
+// literalProblems runs the joined format on a fixed value. What the engine cannot decide builds, with no message.
+func (sess *Session) literalProblems(node *reflection.RunType) []string {
+	body, pureFns := typefunctions.LiteralCheck(node)
+	engine := sess.opts.JSEngine
+	if body == "" || engine == nil {
+		return nil
+	}
+	helpers, ok := sess.pureFnFactories(pureFns)
+	if !ok {
+		return nil
+	}
+	verdict, err := engine.CheckRewrites(helpers+body, []string{""})
+	if err != nil || len(verdict.Broken) == 0 {
+		return nil
+	}
+	return []string{typefunctions.LiteralProblem(node, verdict.Broken[0].Rule, verdict.Broken[0].Becomes)}
 }
 
 // formatProblemRecorder keeps only diagnostics: the scratch context discards emitted code and hoisted declarations.
