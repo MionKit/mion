@@ -58,6 +58,10 @@ const CodeObjectJoinedWithPrimitive = "data-object-joined-with-primitive"
 // Args: [the join, after the member that holds it].
 const CodeObjectJoinedWithBuiltin = "data-object-joined-with-builtin"
 
+// CodePatchedMemberDropped: the project's own `declare global` adds a data member to a built-in a call reads.
+// Args: [members, built-in].
+const CodePatchedMemberDropped = "data-patched-member-dropped"
+
 // CodeEnumValueUnknown: a type uses an enum member no generated function can check, `NaN` included.
 // Args: [member, why, enum].
 const CodeEnumValueUnknown = "data-enum-value-unknown"
@@ -809,6 +813,19 @@ export const isMeeting = createValidateFn<Meeting>();`,
 type Meeting = Date & {name: string};
 interface Week { meetings: Meeting[] }
 export const isWeek = createValidateFn<Week>();`,
+	})
+
+	Register(Definition{Code: CodePatchedMemberDropped, Family: FamilyRunType, Level: LevelWarning, Scope: ScopeGraph, Title: "A member your code adds to a built-in",
+		Headline: "Your code adds {members} to `{builtin}`, and no function writes, reads or checks it. Keep it in an object beside the value: `{date: Date; label: string}`.",
+		Summary:  "A `declare global` block can add a member to a built-in, such as `interface Date {label: string}`. Every function still treats the value as a plain `Date`, so the JSON has the date and no `label`, and validate does not check it. You get one warning for each call that reads the built-in. An added method gives no warning, as methods are never data. Neither does a brand, or a member added by a package.",
+		Fix:      "interface Meeting { date: Date; label: string } // instead of a member on every Date",
+		Example: `import {createJsonEncoderFn} from '@mionjs/run-types';
+declare global { interface Date { label: string } }
+export const dateToJson = createJsonEncoderFn<Date>();`,
+		NestedExample: `import {createJsonEncoderFn} from '@mionjs/run-types';
+declare global { interface Date { label: string } }
+interface Week { days: Date[] }
+export const weekToJson = createJsonEncoderFn<Week>();`,
 	})
 
 	Register(Definition{Code: CodeEnumValueUnknown, Family: FamilyRunType, Level: LevelDevError, Scope: ScopeGraph, Title: "An enum member has no value the build can check",

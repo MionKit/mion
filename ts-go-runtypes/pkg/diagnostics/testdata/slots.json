@@ -69,6 +69,10 @@
     "type",
     "positions"
   ],
+  "data-patched-member-dropped": [
+    "members",
+    "builtin"
+  ],
   "data-proto-property-dropped": [
     "property"
   ],

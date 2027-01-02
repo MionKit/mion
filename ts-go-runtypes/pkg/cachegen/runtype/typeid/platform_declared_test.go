@@ -428,8 +428,7 @@ func TestPlatformDeclared_BinaryViewExtendedByRuntimePackage_Value(t *testing.T)
 	}
 }
 
-// URL is data, a supported native, from lib.dom, a runtime package's global, `node:url` and an empty `.ts` merge.
-// Only a merge that adds a member makes it the author's.
+// URL is data, a supported native, from lib.dom, a runtime package's global and `node:url`, patched or not.
 type urlCase struct {
 	imports, siteType string
 	extra             map[string]string
@@ -441,7 +440,7 @@ var (
 	urlRestatedByNode  = urlCase{siteType: "URL", native: true}
 	urlFromNodeModule  = urlCase{imports: "import {URL as NodeURL} from 'node:url';\n", siteType: "NodeURL", native: true}
 	urlEmptyMergeInTs  = urlCase{siteType: "URL", extra: map[string]string{"augment.ts": "export {};\ndeclare global {\n  interface URL {}\n}\n"}, native: true}
-	urlAddedMemberInTs = urlCase{siteType: "URL", extra: map[string]string{"augment.ts": "export {};\ndeclare global {\n  interface URL {mine: string}\n}\n"}}
+	urlAddedMemberInTs = urlCase{siteType: "URL", extra: map[string]string{"augment.ts": "export {};\ndeclare global {\n  interface URL {mine: string}\n}\n"}, native: true}
 	urlEmptyMergeInDts = urlCase{siteType: "URL", extra: globals("interface URL {}\n"), native: true}
 )
 
@@ -501,10 +500,10 @@ func TestPlatformDeclared_UrlEmptyMergeInDts_Value(t *testing.T) {
 	urlEmptyMergeInDts.check(t, true, false)
 }
 
-func TestPlatformDeclared_UrlAddedMemberIsTheAuthors_Static(t *testing.T) {
+func TestPlatformDeclared_UrlAddedMemberStaysNative_Static(t *testing.T) {
 	urlAddedMemberInTs.check(t, false, false)
 }
-func TestPlatformDeclared_UrlAddedMemberIsTheAuthors_Value(t *testing.T) {
+func TestPlatformDeclared_UrlAddedMemberStaysNative_Value(t *testing.T) {
 	urlAddedMemberInTs.check(t, true, false)
 }
 

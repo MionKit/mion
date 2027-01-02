@@ -699,6 +699,7 @@ func (sess *Session) opScanFiles(request protocol.Request, metrics *protocol.Met
 			}
 			rtDiagnostics = append(rtDiagnostics, sess.siteFormatDiagnostics(scoped.Sites, response.Diagnostics)...)
 			rtDiagnostics = append(rtDiagnostics, sess.onlyDataTypesDiagnostics(scoped.Sites)...)
+			rtDiagnostics = append(rtDiagnostics, sess.patchedBuiltinDiagnostics(scoped.Sites)...)
 		}
 	}
 	// The Vite reception loop reads only response.Diagnostics.
@@ -746,6 +747,7 @@ func (sess *Session) opDump(request protocol.Request, metrics *protocol.Metrics)
 	response.EntryModules = modules
 	rtDiagnostics = append(rtDiagnostics, sess.siteFormatDiagnostics(fullDump.Sites, response.Diagnostics)...)
 	rtDiagnostics = append(rtDiagnostics, sess.onlyDataTypesDiagnostics(fullDump.Sites)...)
+	rtDiagnostics = append(rtDiagnostics, sess.patchedBuiltinDiagnostics(fullDump.Sites)...)
 	response.Diagnostics = append(response.Diagnostics, rtDiagnostics...)
 	// Missing registrations must also fail batchcompile, which uses OpDump.
 	response.Diagnostics = append(response.Diagnostics, sess.validateProgramPureFnDeps(rtPureFnDeps)...)
@@ -845,6 +847,7 @@ func (sess *Session) opGenerate(request protocol.Request, metrics *protocol.Metr
 	genResponse.Diagnostics = append(genResponse.Diagnostics, genDiagnostics...)
 	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.siteFormatDiagnostics(genDump.Sites, genResponse.Diagnostics)...)
 	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.onlyDataTypesDiagnostics(genDump.Sites)...)
+	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.patchedBuiltinDiagnostics(genDump.Sites)...)
 	genResponse.Diagnostics = append(genResponse.Diagnostics, sess.validateProgramPureFnDeps(genPureFnDeps)...)
 	return genResponse
 }

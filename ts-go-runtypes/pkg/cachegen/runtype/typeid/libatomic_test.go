@@ -119,20 +119,14 @@ export const id = getRunTypeId<Readonly<Address>>();
 	}
 }
 
-// Adding a member the platform lacks to a lib interface makes the whole symbol the author's, so it is walked.
-// A merge that adds nothing leaves it the platform's (platform_declared_test.go).
-// The projection gets large, but dropping a member the author just declared would be worse.
-func TestLibAtomic_AugmentedLibInterfaceIsTheAuthorsAgain(t *testing.T) {
-	structural := structuralUnderLib(t, "esnext,dom", `import {getRunTypeId} from '@mionjs/run-types';
-declare global {
-  interface URL {mine: string}
-}
-export const id = getRunTypeId<{link: URL}>();
-`)
-	if strings.Contains(structural, "32:link:2004#URL}") || strings.Contains(structural, "32:link:2005}") {
-		t.Fatalf("an augmented URL is partly the author's own declaration, so it must be walked: %s", structural)
-	}
-	if !strings.Contains(structural, "mine") {
-		t.Errorf("the author's added member must appear in the projection: %s", structural)
+// A member the project adds to a built-in changes neither its id nor its node.
+func TestLibAtomic_PatchedURLHasThePlainID(t *testing.T) {
+	const call = "export const id = getRunTypeId<{link: URL}>();\n"
+	imports := "import {getRunTypeId} from '@mionjs/run-types';\n"
+	plain := structuralUnderLib(t, "esnext,dom", imports+call)
+	for _, member := range []string{"mine: string", "mine?: string", "go(): void"} {
+		if patched := structuralUnderLib(t, "esnext,dom", imports+"declare global {\n  interface URL {"+member+"}\n}\n"+call); patched != plain {
+			t.Errorf("URL patched with `%s` has the id %s, want %s", member, patched, plain)
+		}
 	}
 }
