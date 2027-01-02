@@ -662,8 +662,7 @@ func (walk *formatNoopWalk) formatNoopObjectChildren(rt *reflection.RunType) boo
 }
 
 /** isNoopForValidate reports whether the val entry for rt is `() => true`. **/
-// Mirrors ValidateEmitter.EmitVisitor: only a root any / unknown emits the bare `true`, every other kind emitting a
-// load-bearing check. Identical for every ValidateOptions variant: options cannot make any/unknown check more.
+// Mirrors ValidateEmitter.EmitVisitor, for every ValidateOptions variant: none makes any / unknown check more.
 // No non-data guard: only any / unknown answer yes, and neither is non-data.
 func isNoopForValidate(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)
@@ -673,9 +672,8 @@ func isNoopForValidate(rt *reflection.RunType, ctx *EmitContext) bool {
 	return (rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown) && rt.Overrides["validate"] == ""
 }
 
-/** isNoopForValidationErrors reports whether the verr entry for rt is the
- *  error-list passthrough. **/
-// Mirrors ValidationErrorsEmitter.EmitVisitor: only root any/unknown emit nothing.
+/** isNoopForValidationErrors reports whether the verr entry for rt is the error-list passthrough. **/
+// Mirrors ValidationErrorsEmitter.EmitVisitor.
 // No non-data guard: only any / unknown answer yes, and neither is non-data.
 func isNoopForValidationErrors(rt *reflection.RunType, ctx *EmitContext) bool {
 	rt = ctx.ResolveRef(rt)

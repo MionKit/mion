@@ -152,7 +152,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	wrapRoot := wireRootWrapped(runType) && composite.OpName == "jsonEncoder"
 	guarded := circularSkeleton != nil
 
-	// No live deps, no [v] envelope, and no cycle guard means native JSON noop (entryTuple.ts); too trivial to disk-cache.
+	// Native JSON noop (entryTuple.ts), too trivial to disk-cache.
 	if len(deps) == 0 && !wrapRoot && !guarded {
 		args := holeifyArgs([]string{
 			quoteJS(entryKey),
