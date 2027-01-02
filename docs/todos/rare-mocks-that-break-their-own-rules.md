@@ -10,7 +10,7 @@ created: 2026-12-31
 
 ## Size
 
-`medium`: sixteen small causes and one question for the owner, all in the mock generator and its helpers.
+`medium`: sixteen small causes, all in the mock generator and its helpers.
 
 ## Order
 
@@ -40,7 +40,6 @@ Found with the options, run on 2026-12-31, 200 seeds:
 | ---------------------------------------------------------------------------- | --------------------------------- | ---------------- |
 | 9. `createMockDataFn<number>()`, `{minNumber: 0, maxNumber: 1.5}`            | `2`, above the maximum: 40 of 200 | 1.5 at most      |
 | 10. `createMockDataFn<number>()`, `{minNumber: -1e308, maxNumber: 1e308}`    | `Infinity`, 200 of 200            | a number between |
-| 11. `createMockDataFn<[string[]]>()`, `{tupleOptions: [{}]}` (needs a cast)  | lists of up to 9940 items         | owner decides    |
 | 12. `createMockDataFn<boolean>()`, `{unionIndex: -1}` or `{unionIndex: 0.5}` | a mock, the option is ignored     | throws           |
 
 Found while planning the sample checks, run on 2026-12-31:
@@ -68,12 +67,17 @@ Found while making limits that nothing fits throw, run on 2027-01-02, without a 
   to 40 lines in Go. No valid mock changed.
 - 9: the draw goes in whole steps from the minimum. With settings in `values` the result is already cut at the maximum.
 - 10: the same cause as row 1. For a `bigint` the same options throw a raw `RangeError` that names no option.
-- 11: the bag of a tuple slot replaces every option, the defaults too, so what it leaves out is unset. Filling it with
-  the defaults changes seeded mocks that pass such a bag.
 - 12: owner rule: an option that is passed is checked, used or not. `enumIndex: -1` throws already. An index past the
   last member can only be checked where a union is mocked.
 - 13 to 15: no value can pass, but nobody wrote a sample, so the build does not see it. Generated samples differ per
   build, so a build error could come and go.
+
+Dropped by the owner, 2027-01-02: `{tupleOptions: [{}]}` on a tuple of lists. TypeScript refuses it without a cast.
+
+These types have no valid value too, yet they build and their mock throws an unclear error (found 2027-01-02):
+`TF.FormattedArray<never[], {contains: string}>` (also a Set or Map of `never`), `TF.FormattedArray<[], {contains: string}>`,
+and `TF.FormattedMap<Map<string, number>, {contains: [number, string] | [string, string]}>`. `takeFewer` in
+`mock_impossible.go` decides both the build error and the mock.
 
 ## Direction
 

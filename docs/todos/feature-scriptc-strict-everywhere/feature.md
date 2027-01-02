@@ -230,8 +230,7 @@ Flat todos outside the feature's build order, each with what it waits for:
 - Mocks hold only data: built on 2026-12-30. Mocks follow `DataOnly<T>` like every other function, so functions,
   symbols, promises, `RegExp` and buffers are never mocked. Parts 1b, 2, 7, 8f1, 8f2, 8g and 10 count on it.
 - One union member index on every target for a registered class: built on 2026-12-31.
-- `scriptc-class-data-in-plain-values.md`: a plain object where a nested class is declared throws on native. Waits for
-  the owner's answer.
+- A plain object where a nested class is declared: stays a throw on native, named in the guide (owner, 2027-01-02).
 - `scriptc-upstream-bug-reports.md`: file the scriptc bugs of the workaround registry upstream. Waits for nothing.
 - `scriptc-collection-brand-parity.md`: one collection metadata encoding on every target. Waits for a scriptc release
   fixing the branded collection bug.
