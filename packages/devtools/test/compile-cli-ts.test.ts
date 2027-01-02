@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
+import ts from 'typescript';
 import {hasBinary} from './helpers/inline.ts';
 import {runCli} from './helpers/cliCrash.ts';
 import {stripParityViolation, stripTypeScript, strictestTypeCheck, typeModuleViolation} from './helpers/typedEmit.ts';
@@ -736,7 +737,7 @@ describe('types copied into a typed pure fn module', () => {
   register('mean there what they mean in their own module', () => {
     withProject({...COPIED_TYPE_MODELS, ...pureFnFiles([...NAME_ROWS, ...LIMIT_ROWS])}, (project) => {
       const written = compileTs(project);
-      expect(strictestTypeCheck(project, ['.mion/types'])).toBe('');
+      expect(strictestTypeCheck(project, ['dist', '.mion'])).toBe('');
       const modules = Object.keys(written)
         .filter((name) => name.startsWith('.mion'))
         .map((name) => written[name])
@@ -758,6 +759,102 @@ describe('types copied into a typed pure fn module', () => {
       delete tsconfig.include;
       fs.writeFileSync(path.join(project, 'tsconfig.json'), JSON.stringify({...tsconfig, files: files.reverse()}));
       expect(compileTs(project)).toEqual(first);
+    });
+  });
+});
+
+// [file, its imports, the same imports in the ts tree, the pure fn's parameters]
+const IMPORT_ROWS: [string, string, string, string][] = [
+  ['type', "import type {A} from './types.ts';", '', 'x: A'],
+  ['value', "import {A} from './types.ts';", "import {} from './types.ts';", 'x: A'],
+  ['type-specifier', "import {type A} from './types.ts';", "import {} from './types.ts';", 'x: A'],
+  ['namespace', "import type * as T from './types.ts';", '', 'x: T.A'],
+  ['two-names', "import type {A, B} from './types.ts';", '', 'x: A, y: B'],
+  [
+    'other-used',
+    "import type {A, B} from './types.ts';\nexport const b: B = {b: ''};",
+    "import type {B} from './types.ts';\nexport const b: B = {b: ''};",
+    'x: A',
+  ],
+  [
+    'value-used',
+    "import {type A, val} from './types.ts';\nexport const kept: number = val;",
+    "import {val} from './types.ts';\nexport const kept: number = val;",
+    'x: A',
+  ],
+  ...[
+    "import type {A} from './types.ts';\nexport const a: A = {a: ''};",
+    "import type {A} from './types.ts';\nexport type {A};",
+    "import {C} from './types.ts';\nexport const made: C = new C();\nexport {C};",
+  ].map((imports, index): [string, string, string, string] => [
+    `used-outside-${index}`,
+    imports,
+    imports,
+    `x: ${index === 2 ? 'C' : 'A'}`,
+  ]),
+];
+const IMPORTED_TYPES = `export interface A {a: string}
+export interface B {b: string}
+export class C {c: string = ''}
+export const val: number = 1;
+`;
+const importRowBody = (params: string, name: string) =>
+  `(${params}): boolean => [${params.replace(/: [\w.]+/g, '')}].length > 0 && '${name}' !== undefined`;
+
+describe('imports a ts build leaves unused', () => {
+  register('lose the names only a pure fn used, and nothing else', () => {
+    const rows = IMPORT_ROWS.map(([name, imports, , params]): [string, string, string] => [
+      name,
+      imports,
+      importRowBody(params, name),
+    ]);
+    withProject({'types.ts': IMPORTED_TYPES, ...pureFnFiles(rows)}, (project) => {
+      const written = compileTs(project);
+      for (const [name, , imports] of IMPORT_ROWS)
+        expect(written[`dist/${name}.ts`], name).toContain(`${RUNTIME_IMPORT}\n${imports}\nregisterPureFn(`);
+      expect(strictestTypeCheck(project, ['dist', '.mion'])).toBe('');
+    });
+  });
+
+  register('keep a name the author left unused', () => {
+    const imports = "import type {A, B} from './types.ts';";
+    withProject(
+      {'types.ts': IMPORTED_TYPES, ...pureFnFiles([['author', imports, '(x: A): boolean => x.a !== ""']])},
+      (project) => {
+        expect(compileTs(project)['dist/author.ts']).toContain("import type {B} from './types.ts';");
+      }
+    );
+  });
+
+  register('run the modules the source runs, in the same order, with verbatimModuleSyntax on or off', () => {
+    const effect = (name: string) => `console.log('${name} ran');\nexport interface A {a: string}\n`;
+    const sources = {
+      'first.ts': effect('first'),
+      'second.ts': effect('second'),
+      'third.ts': effect('third'),
+      ...pureFnFiles([
+        [
+          'main',
+          "import {type A} from './first.ts';\nimport type {A as Second} from './second.ts';\nimport {type A as Third} from './third.ts';",
+          '(x: A, y: Second, z: Third): boolean => x.a + y.a === z.a',
+        ],
+      ]),
+    };
+    withProject(sources, (project) => {
+      const main = compileTs(project)['dist/main.ts'];
+      const run = execFileSync(process.execPath, [path.join(project, 'dist', 'main.ts')], {cwd: project, encoding: 'utf8'});
+      expect(run).toBe('first ran\nthird ran\n');
+      const runs = (code: string, verbatimModuleSyntax: boolean) =>
+        ts
+          .transpileModule(code, {
+            compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, verbatimModuleSyntax},
+          })
+          .outputText.split('\n')
+          .filter((line) => /'\.\/\w+\.ts'/.test(line));
+      expect(runs(main, true)).toEqual(runs(sources['main.ts'], true));
+      expect(runs(main, true).length).toBe(2);
+      expect(runs(main, false)).toEqual(runs(sources['main.ts'], false));
+      expect(runs(main, false)).toEqual([]);
     });
   });
 });

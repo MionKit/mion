@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-27
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-27
 
 `medium`: one area (the rewrite of the emitted source file), but it needs a new step that finds which imports lost
 their last use.
+
+Final size: `medium`, as planned.
 
 ## Order
 
@@ -91,7 +94,9 @@ name it under Limits.
 
 ## Limits
 
-If types in the same file are left out, they keep their `TS6196`.
+- A type declared in the same file, used only by the pure function and not exported, keeps its `TS6196`. Export it.
+  Removing it could leave another type or import unused, so it would have to repeat.
+- `import A = require('…')` is left as written.
 
 ## Docs
 
@@ -105,3 +110,20 @@ Docs: none, because no page describes the imports of the TypeScript output.
 - The JavaScript output is unchanged.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: drop each name whose every use moved (approved 2027-01-02)
+
+One step in the transform of a source file, only for `mion compile` writing a TypeScript tree. For each imported name
+it counts the uses inside the code the build replaces and the uses outside. A name with uses inside and none outside
+goes. A name with no use at all is the author's own and stays.
+
+- Uses are matched by what TypeScript says the name means, so another `A` in an inner scope does not count.
+- `export {A}`, `export type {A}` and `{A}` as a short property count as uses outside. So does `<div/>` for `React`.
+- The edit is part of a line at most, so no line moves.
+- A value import left empty becomes `import {} from '…'`. Checked with `verbatimModuleSyntax` on and off: the same
+  modules run as with the source.
+
+Changed: `pkg/tsimports/unused.go` (new), called from `opTransform` through `pkg/compiler/resolver/unusedimports.go`.
+
+Tests: every row of the table, compiled and checked with `noUnusedLocals`, plus one Go row for each import shape and
+each kind of use that must keep the import.
