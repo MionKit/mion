@@ -34,7 +34,7 @@ func InvalidParams(rt *reflection.RunType, resolve RefResolver) []string {
 	return append(messages, nonDataRules(rt, resolve)...)
 }
 
-// ContainsNoValue says which `contains` no entry can match: a list that must hold one is never valid.
+// ContainsNoValue says which required `contains` no entry can match.
 func ContainsNoValue(rt *reflection.RunType, noValue map[string]bool, resolve RefResolver) string {
 	types := mockTypes{resolve: resolve}
 	for _, check := range rt.Contains {
@@ -44,7 +44,7 @@ func ContainsNoValue(rt *reflection.RunType, noValue map[string]bool, resolve Re
 		if noValue[check.Child.ID] {
 			return structuralWrapperName(rt) + ": `contains` is a type no value can have, so no value passes. Write a type an entry can match"
 		}
-		// Min 1: only an entry of the wrong kind is refused here, not a count the entries cannot reach.
+		// Min 1: a count the entries cannot reach is not refused here.
 		one := &reflection.ContainsCheck{Child: check.Child, Min: 1}
 		if !isOverridden(rt) && types.itemsOf(rt, mockBounds{}).takeFewer(one, types) {
 			return structuralWrapperName(rt) + ": no entry can match `contains`, so no value passes. Write a type an entry can have, or `minContains: 0`"
