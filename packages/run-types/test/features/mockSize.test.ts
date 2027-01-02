@@ -16,6 +16,8 @@ type SizeTagged = {tags: TF.FormattedArray<SizeTags[], {uniqueItems: true; minIt
 /** The list takes no more text past the third, so another member must fill it. */
 type SizeHolds = TF.FormattedArray<(number | string | SizeHolds)[], {contains: string; minContains: 3; minItems: 9}>;
 type SizeIds = TF.UUIDv4 | TF.FormattedArray<SizeIds[], {minItems: 5}>;
+/** Large, but past the limit only `null` is left for a list of distinct items. */
+type SizeNulls = null | TF.FormattedArray<SizeNulls[], {minItems: 5}>;
 type SizeWords = TF.FormattedArray<('a' | 'b' | SizeWords)[], {uniqueItems: true; minItems: 6}>;
 type SizeCube =
   | string
@@ -48,7 +50,7 @@ describe('a recursive union with a minimum stays near 100 kB', () => {
     expect(largest(expectSeedsValid(createMockDataFn<SizeHolds>(), createValidateFn<SizeHolds>()))).toBeLessThan(150_000);
   });
 
-  it('with ids of the platform, which draw no number', () => {
+  it('with ids of the platform, which count like seeded ones', () => {
     const mock = createMockDataFn<SizeIds>();
     expect(largest(Array.from({length: 60}, () => mock()))).toBeLessThan(150_000);
   });
@@ -69,9 +71,13 @@ it('a call without a seed has the whole size, whatever came before', () => {
 
 it('a list that cannot fill past the limit throws, and says why', () => {
   const mock = createMockDataFn<SizeWords>();
-  const reason =
-    /cannot produce 6 distinct values\..* The mock also grew past its size limit.*lower `minItems` or `maxMockRecursion`\.$/;
-  for (let seed = 1; seed <= 20; seed++) expect(() => mock({mock: {seed}})).toThrow(reason);
+  const reasonOf = (count: number): RegExp =>
+    new RegExp(`produce ${count} distinct values.* grew past its size limit.*lower .minItems. or .maxMockRecursion.`);
+  for (let seed = 1; seed <= 20; seed++) expect(() => mock({mock: {seed}})).toThrow(reasonOf(6));
+  const nulls = createMockDataFn<{tags: TF.FormattedArray<SizeNulls[], {uniqueItems: true; minItems: 5}>}>();
+  expect(() => {
+    for (let seed = 1; seed <= 20; seed++) nulls({mock: {seed}});
+  }).toThrow(reasonOf(5));
   const short = createMockDataFn<TF.FormattedArray<string[], {uniqueItems: true; minItems: 3}>>();
   expect(() => short({mock: {seed: 1, stringLength: 0}})).toThrow(/with the `values` option\.$/);
 });

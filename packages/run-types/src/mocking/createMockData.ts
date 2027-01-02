@@ -56,7 +56,7 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
 }
 
 const pastSizeNote =
-  ' The mock also grew past its size limit, where a union gives only its simplest type: lower `minItems` or `maxMockRecursion`.';
+  ' The mock also grew past its size limit, where a union gives only types that do not repeat: lower `minItems` or `maxMockRecursion`.';
 
 // An interface, not a function type: scriptc calls an inline `createMockDataFn<T>()()` statically only through one.
 interface CreateMockDataFn {

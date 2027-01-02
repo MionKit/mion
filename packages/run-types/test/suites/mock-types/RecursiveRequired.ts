@@ -14,6 +14,8 @@ interface Linked {
 }
 /** Above the size limit for a seed in two. */
 type Rows = string | TF.FormattedArray<Rows[], {minItems: 5}>;
+/** Past the size limit `null` or a text is drawn. */
+type Tags = null | string | TF.FormattedArray<Tags[], {minItems: 5}>;
 interface Endless {
   n: number;
   next: Endless;
@@ -76,6 +78,7 @@ const trio = 'x' as Trio;
 const linked = {next: null} as Linked;
 const branch = {leaf: {kind: 1, owner: () => branch}} as Branch;
 const rows = 'x' as Rows;
+const tags = null as Tags;
 const twoOwners = {next: undefined} as Left;
 const syntaxTree = {t: 'id', n: 'x'} as Term;
 const lateEnd = {n: 'end'} as East;
@@ -105,6 +108,13 @@ export const RECURSIVE_REQUIRED: Record<string, MockCase> = {
     kind: 'union',
     static: () => ({mock: createMockDataFn<Rows>(), runType: getRunType<Rows>()}),
     value: () => ({mock: createMockDataFn(rows), runType: getRunType(rows)}),
+    options: LIMITS,
+  },
+  tags: {
+    title: 'a union with two arms on no loop, whose list needs five of itself',
+    kind: 'union',
+    static: () => ({mock: createMockDataFn<Tags>(), runType: getRunType<Tags>()}),
+    value: () => ({mock: createMockDataFn(tags), runType: getRunType(tags)}),
     options: LIMITS,
   },
   linked: {

@@ -53,6 +53,7 @@ Decided: **b**. The implementer picks the limit from the sizes measured, and pla
 ## Limits
 
 - Seeded values change for the mocks that are huge today, and only for them.
+- A few of those types now throw on most seeds (accepted, see the known limit below).
 
 ## Docs
 
@@ -72,8 +73,9 @@ change touched, review its report against the code, and commit it as its own com
 
 - `MockRandom` counts the numbers it draws. A text takes one per character, so for text the count follows the JSON size.
   Counting items or visited nodes was tried first: it changed mocks of 3 to 44 kB, and made a `Set` type throw.
-- Past 80,000 numbers, about 100 kB of text, a union that leads to a recursive type takes its soonest arm
-  (`mockUnionStart`), as it already does below the depth limit. An explicit `unionIndex` still wins.
+- Past 80,000 numbers, about 100 kB of text, a union that leads to a recursive type ends the mock
+  (`mockUnionStart`): it draws one of its arms that reach no loop, which the build lists (`mockFreeArms`), or takes its
+  soonest arm when fewer than two do. The depth limit still takes the soonest arm. An explicit `unionIndex` still wins.
 - Each call has its own `MockRandom`, so the count starts at 0. The shared one for calls without a seed is gone.
 - The limit is soft: what is already open still fills its minimum. No option sets it.
 - A list that cannot fill after that throws, and the error says that the size limit was met.
@@ -81,8 +83,7 @@ change touched, review its report against the code, and commit it as its own com
 ## Changed in the review (approved 2027-01-02)
 
 - The soonest arm alone made ordinary types throw: with `null | string | R[]` in a list of distinct items, 141 of 200
-  seeds. So past the limit a union draws one of the arms that reach no loop. The build lists them (`mockFreeArms`) for a
-  union with two or more. With none or one, and at the depth limit, it is still the soonest arm.
+  seeds. So past the limit it draws any arm that reaches no loop.
 - A UUID without a seed counts as many numbers as one with a seed.
 
 ## What shipped

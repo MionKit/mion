@@ -323,12 +323,11 @@ export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
     free?: number[]
   ): {call: MockCall; arm: number; left: number; count: number; soonest: number} {
     if (named >= 0) return {call, arm: named, left: 1, count, soonest: -1};
+    const canEnd = soonest >= 0 && call.o.unionIndex === undefined;
+    const isCut = canEnd && !call.ending && call.r.isPastSize();
     let arm = soonest;
-    if (soonest < 0 || call.o.unionIndex !== undefined) arm = unionArm(call.r, call.o.unionIndex, count);
-    else if (!call.ending) {
-      if (!call.r.isPastSize()) arm = unionArm(call.r, undefined, count);
-      else if (free) arm = free[int(call.r, 0, free.length - 1)]!;
-    }
+    if (isCut && free) arm = free[int(call.r, 0, free.length - 1)]!;
+    else if (!isCut && !(canEnd && call.ending)) arm = unionArm(call.r, call.o.unionIndex, count);
     return {call, arm, left: count, count, soonest};
   };
 }, mockUnionStartId);
