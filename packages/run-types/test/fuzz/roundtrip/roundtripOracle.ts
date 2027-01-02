@@ -4,6 +4,7 @@
 //                 original; a wire compare, as JSON normalisation (dropped undefined, -0 → 0) is not deep-equal.
 //   RT-STABLE     encode(decode(encode v)) == encode(v) on the lane's own wire.
 //   RT-FAILAGREE  a type one lane refuses, every lane refuses.
+//   RT-KEEPS      every key of the value is in the decoded one: the value was drawn from a member that declares them all.
 //   RT-NATIVE     native JSON.parse reads the keyed encoders' output back to the same JSON-safe value.
 //   RT-THROW      no lane throws an uncontrolled error on a valid value.
 //   RT-TUPLE      a tuple root's wire: with fixedTuples its fixed length (one slot per item, the rest one array);
@@ -17,7 +18,15 @@ import {tupleChildren, type Decl, type GeneratedType, type PropShape, type TypeS
 import {ALL_LANES, type CompiledCodecs, type LaneId, type WiredCodec} from './roundtripHarness.ts';
 import {controlledCode} from '../type/diagOracle.ts';
 
-export type RoundtripOracleId = 'RT-VALIDATE' | 'RT-AGREE' | 'RT-STABLE' | 'RT-FAILAGREE' | 'RT-NATIVE' | 'RT-TUPLE' | 'RT-THROW';
+export type RoundtripOracleId =
+  | 'RT-VALIDATE'
+  | 'RT-AGREE'
+  | 'RT-STABLE'
+  | 'RT-FAILAGREE'
+  | 'RT-KEEPS'
+  | 'RT-NATIVE'
+  | 'RT-TUPLE'
+  | 'RT-THROW';
 
 export interface RoundtripViolation {
   oracle: RoundtripOracleId;
@@ -139,6 +148,9 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
     const tupleMessage = tupleWireMismatch(compiled, value, wire);
     if (tupleMessage) record(out, 'RT-TUPLE', id, ctx, `${id} ${tupleMessage}`, value);
 
+    const lost = lostKey(value, decoded);
+    if (lost) record(out, 'RT-KEEPS', id, ctx, `${id} lost the key ${lost}`, value);
+
     const outValid = runValidate(validate, decoded);
     if (outValid.threw) record(out, 'RT-THROW', id, ctx, `validate threw on the ${id} round-trip: ${outValid.threw}`, decoded);
     else if (!outValid.ok) record(out, 'RT-VALIDATE', id, ctx, `validate rejected the ${id} round-trip`, decoded);
@@ -180,6 +192,22 @@ export function checkRoundtrip(compiled: CompiledCodecs, value: unknown, seed: n
       record(out, 'RT-THROW', id, ctx, `${id} re-encode threw on a valid round-trip: ${errMsg(err)}`, decoded);
     }
   }
+}
+
+/** Path of a key of `value` that `decoded` lacks, or null. An `undefined` one may be left out, as JSON does. **/
+export function lostKey(value: unknown, decoded: unknown, at = '$'): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const isList = Array.isArray(value);
+  if (!isList && Object.getPrototypeOf(value) !== Object.prototype) return null;
+  for (const [key, item] of Object.entries(value)) {
+    if (item === undefined) continue;
+    const path = `${at}.${key}`;
+    const read = (decoded as Record<string, unknown> | null | undefined)?.[key];
+    if (read === undefined) return path;
+    const lost = lostKey(item, read, path);
+    if (lost) return lost;
+  }
+  return null;
 }
 
 interface ValidateResult {
