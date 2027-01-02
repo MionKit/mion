@@ -40,7 +40,7 @@ export function expectSeedsInvalid<T>(
   expect(seedsWhere(mock, validate, {...options, invalid: true})).toEqual([]);
 }
 
-/** No `invalid: true` mock exists: every one throws, however deep the wrong value may be. **/
+/** Every `invalid: true` mock throws, however deep the wrong value may be. **/
 export function expectNoInvalid<T>(mock: MockTypeFn<T>): void {
   for (const invalidLeafProbability of [0, 0.85, 1])
     for (let seed = 1; seed <= 20; seed++)

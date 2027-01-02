@@ -320,27 +320,20 @@ func (state scanState) nearMissDiagnostic(file string, call *ast.Node, paramType
 	), true
 }
 
-// pendingCall is the checker-bound analysis result for one injection call site: a complete Site minus the wire ID,
-// plus the resolved type argument and the checker that materialized it. analyzeCall produces these; commitPending
-// projects the type (the only cache mutation on the scan path) and mints the Site.
-// The split is what lets the analysis run on pool checkers concurrently while projection stays serial.
+// pendingCall is a Site minus the wire ID, plus its type argument and the checker that made it.
+// Split from commitPending so the analysis runs on pool checkers concurrently while projection stays serial.
 type pendingCall struct {
 	file string
 	pos  int
-	// site is the pre-built call-span diagnostics.Site, used only to anchor the diagnostics commitPending's
-	// projection raises (the marker-type-too-deep depth cap and its siblings).
+	// site only anchors the diagnostics commitPending raises, for this call or a later one that clashes with it.
 	site       diagnostics.Site
 	paramIndex int
 	argsCount  int
 	fnId       string
-	// fnIds is the ordered fnId list of a MULTI-function marker site (InjectTypeFnArgs<T, F1, F2, …>), nil for a
-	// single-fn / reflection site where fnId carries the lone value; when set the rewrite injects an array of
-	// entry tuples at paramIndex.
+	// fnIds is set only for a multi-function marker: the rewrite then injects an array of entry tuples at paramIndex.
 	fnIds  []string
 	demand []protocol.SiteDemand
-	// trailingComma says the call's argument list already ends with a comma (a formatter-wrapped
-	// `createValidateFn(\n  schema,\n)`). The TS-side injector then splices the binding WITHOUT a leading comma:
-	// the existing comma plus an injected `, …` would make an empty argument `f(a, , …)`, which is invalid JS.
+	// trailingComma: the arguments already end in a comma, so the TS-side injector adds none: `f(a, , …)` is invalid JS.
 	trailingComma bool
 	// noArgList marks a `new X` written without parens: the rewrite adds them around the injected args.
 	noArgList bool
@@ -352,25 +345,18 @@ type pendingCall struct {
 	typeArgument  *checker.Type
 	// classReg is a registerClassSerializer site's registration, nil elsewhere. Off scriptc only the wire type reads it.
 	classReg *pendingClassReg
-	// owner is the checker that materialized typeArgument, and projection must run under it: types from
-	// different checkers never mix (upstream contract on Program.GetTypeCheckerForFile).
+	// owner must run the projection: types from different checkers never mix (see Program.GetTypeCheckerForFile).
 	owner *checker.Checker
 }
 
-// commitPending projects the pending call's type argument into the cache and returns the finished Site.
-// Serial-only: the cache is not safe for concurrent use. Projection runs under the checker that materialized the
-// type, which on the serial path is always the session checker.
+// commitPending is serial-only: the cache is not safe for concurrent use.
 func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagnostics.Diagnostic, bool) {
 	sess.cache.ResetDepthExceeded()
 	id := sess.cache.AssignIDUnder(pending.owner, pending.typeArgument)
 	if sess.cache.DepthExceeded() {
-		// An unresolvable type, like a bare free param, but one only the deep walk can classify, so it lands
-		// here rather than at analyzeCall. A dominant named type on the overflowing stack means a
-		// SELF-INSTANTIATING GENERIC (marker-self-instantiating-generic, naming it), otherwise plain too-deep nesting (marker-type-too-deep).
-		// Emitting NO site keeps every unresolvable-type case consistent: no placeholder id ever ships
-		// (parity with marker-in-generic-function/marker-unresolved-type-parameter/marker-generic-missing-type-argument). A lib-declared type needs no code of its own, since
-		// typeid.NotDataBuiltinOf takes it whole and it cannot spiral; whatever reaches here is the
-		// consumer's own code, which is what marker-self-instantiating-generic's "reflect a monomorphic shape" advice assumes.
+		// Only the deep walk can classify this unresolvable type, so it lands here rather than in analyzeCall.
+		// No site, as for every unresolvable type: no placeholder id ever ships.
+		// Always the consumer's own code: typeid.NotDataBuiltinOf takes a lib type whole, so it cannot spiral.
 		var diag diagnostics.Diagnostic
 		if culprit := sess.cache.DepthCulprit(); culprit != "" {
 			diag = diagnostics.New(diagnostics.CodeMarkerSelfInstantiatingGeneric, pending.site, culprit)
@@ -380,9 +366,8 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		return protocol.Site{}, []diagnostics.Diagnostic{diag}, false
 	}
 	if collision := sess.cache.TakeHashCollision(); collision != nil {
-		// Two types landed on the same short id at the configured hashLength, and nothing downstream can tell
-		// them apart, so emit NO site and fail the build, naming both shapes plus the site that took the id
-		// first. Raised HERE rather than in the cache because only the resolver knows the call sites.
+		// No site: nothing downstream can tell two types on one id apart.
+		// Raised here, not in the cache: only the resolver knows the call sites.
 		args := []string{
 			collision.Hash,
 			clipStructural(collision.Owner),
@@ -390,9 +375,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 			clipStructural(collision.Structural),
 			strconv.Itoa(collision.Length + 1),
 		}
-		// The winner is a call site only when a marker asked for that type directly; an inner node (a union
-		// member, a tuple slot) has none, so the message says "another site" instead of carrying a Related
-		// that points nowhere.
+		// An inner node (a union member, a tuple slot) has no call site, so a Related would point nowhere.
 		if origin, known := sess.idOrigins[collision.Hash]; known {
 			return protocol.Site{}, []diagnostics.Diagnostic{diagnostics.NewWithRelated(
 				diagnostics.CodeTypeIdCollision, pending.site, args,
@@ -403,9 +386,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 			diagnostics.New(diagnostics.CodeTypeIdCollision, pending.site, args...),
 		}, false
 	}
-	// A mock-sample disagreement on an entry this site shares with an earlier one. Raised HERE rather than in
-	// the cache because only the resolver knows the call sites: it anchors on THIS site and names the one that
-	// interned first, so both ends of the conflict are in the message.
+	// Raised here, not in the cache: only the resolver knows the call sites, and the message names both.
 	var diags []diagnostics.Diagnostic
 	for _, conflict := range sess.cache.SampleConflicts() {
 		diags = append(diags, diagnostics.New(
@@ -668,43 +649,35 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	return pendings, diags
 }
 
-// analyzeTrailingInjection is the single-marker injection path: one marker in the trailing parameter slot, with
-// the reflect-form / comptime-options / annotation-honoring handling a value-first `createX(value)` and an
-// options-carrying call depend on.
+// analyzeTrailingInjection is the path that value-first `createX(value)` and options-carrying calls depend on.
 func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, parameters []*ast.Symbol, slot injectMarker, lastIndex, argsCount, optionsArgsCount int, trailingComma bool) (pendingCall, []diagnostics.Diagnostic, bool) {
 	var diags []diagnostics.Diagnostic
 	sourceFile := ast.GetSourceFileOfNode(call)
 	injectionTypeArgument := slot.typeArg
 	injectionFnKeys := slot.fnKeys
-	// One walk over the call's written type-argument syntax classifies every type reference into the silent-any
-	// guard that owns it: a `Temporal.<Name>` degraded to `any` is marker-temporal-lib-missing (the lib is not loaded, so the emitted
-	// validator would accept anything), any other name that resolved to the checker's ERROR type is marker-any-from-unresolved-name.
+	// Each written type reference goes to the guard that owns its cause: without the Temporal lib,
+	// `Temporal.<Name>` is `any` and the emitted validator would accept anything.
 	temporalDiags, nameDiags := detectWrittenTypeRefGuards(state.scanChecker, file, call)
 	diags = append(diags, temporalDiags...)
-	// Sibling guard: T resolved to `any` because an import in this file failed to resolve in the scan program
-	// (marker-any-from-unresolved-import). The injection still proceeds with noop tuples, so the diagnostic is what fails a strict build.
+	// The injection still proceeds with noop tuples, so the diagnostic is what fails a strict build.
 	importDiags := state.detectAnyFromUnresolvedImport(file, call, injectionTypeArgument)
 	diags = append(diags, importDiags...)
-	// marker-any-from-unresolved-name is suppressed when marker-any-from-unresolved-import fired, the import message naming the actionable cause; marker-temporal-lib-missing always
-	// surfaces. The slot probe covers the reflect form and yields to a walk hit AND to marker-temporal-lib-missing, the same
-	// degraded slot with a lib-specific fix message.
+	// The import message names the actionable cause, so it silences the name ones. The Temporal one always surfaces,
+	// and silences the slot probe: the same degraded slot, with a lib-specific fix.
 	if len(importDiags) == 0 {
 		if len(nameDiags) == 0 && len(temporalDiags) == 0 {
 			nameDiags = detectUnresolvedNameSlot(file, call, injectionTypeArgument)
 		}
 		diags = append(diags, nameDiags...)
 	}
-	// The probes above see only the root type and the call's own syntax; a member that degraded one object
-	// deeper needs the graph walk (silent_any_walk.go), which reports each such member once.
+	// The probes above see only the root type and the call's own syntax; deeper members need silent_any_walk.go.
 	silentAnyDiags := state.detectSilentAnyInGraph(file, call, injectionTypeArgument)
 	diags = append(diags, silentAnyDiags...)
 	hasDegradedAny := len(importDiags) > 0 || len(nameDiags) > 0 || len(temporalDiags) > 0 || len(silentAnyDiags) > 0
 	typeArgument := injectionTypeArgument
 	if marker.IsFreeTypeParameter(typeArgument) {
-		// A call inside a generic wrapper body with the id slot EMPTY: `T` is the wrapper's own free type
-		// parameter, so there is no concrete id until the wrapper is instantiated. A wrapper that forwards
-		// its handle returned above, so this is the genuinely unsupported case, `createValidateFn<T>()` in a
-		// generic body. marker-in-generic-function gives the user a build-time breadcrumb instead of a runtime "no id injected".
+		// The wrapper's own free `T` has no concrete id, and a wrapper that forwards its handle returned earlier.
+		// Reported at build time, or the user meets a runtime "no id injected".
 		if sourceFile == nil {
 			return pendingCall{}, diags, false
 		}
@@ -714,10 +687,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 		))
 		return pendingCall{}, diags, false
 	}
-	// CONTAINED free type parameter (`A<T>`, `T[]`, `{a: T}` in a generic body): the bare-T marker-in-generic-function unsoundness
-	// one level down, where the free param collapses silently to `unknown` and every instantiation context
-	// shares one aliased id. Rejected as marker-unresolved-type-parameter with no site, naming the parameter, Related pointing at its
-	// declaration and the generics chain the walk descended through.
+	// A contained free param (`A<T>`, `T[]`) silently becomes `unknown`, so every instantiation would share one id.
 	if finding, found := marker.FindFreeTypeParameter(state.scanChecker, typeArgument); found {
 		if sourceFile == nil {
 			return pendingCall{}, diags, false
@@ -730,11 +700,8 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 		))
 		return pendingCall{}, diags, false
 	}
-	// A written generic reference MISSING required type arguments (`getRunTypeId<A2>()` over `interface A2<S>`
-	// with no default): tsc rejects it (TS2314) but the no-typecheck dev lane does not, and the checker hands
-	// us the error type, which on the type side is indistinguishable from a legal `getRunTypeId<any>()`.
-	// Only a SYNTACTIC walk over the written type-argument nodes catches it; Related points at the first
-	// default-less parameter in the chain.
+	// tsc rejects missing type arguments (TS2314), the no-typecheck dev lane does not. The error type looks like a legal
+	// `getRunTypeId<any>()`, so only a walk over the written syntax catches it.
 	if sourceFile != nil {
 		if missing, found := findMissingTypeArgs(state.scanChecker, call.TypeArgumentList()); found {
 			diags = append(diags, diagnostics.NewWithRelated(
@@ -754,11 +721,8 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 		state.paramZeroCarriesT(parameters, injectionTypeArgument)
 	if inReflectForm {
 		argZero := call.Arguments()[0]
-		// FUNCTION-CALL-ARGUMENT ANTI-PATTERN: a call expression as the reflect-form value
-		// (`createValidateFn(getX())`) invokes the function at runtime purely for type inference, firing side
-		// effects, exceptions and async work for nothing. The validator still works, T coming from the
-		// inferred return type, so this is a warning pointing at the static `ReturnType<typeof fn>` form.
-		// EXCEPT a builder call, which IS the intended reflect-form value: pure construction, so no warning.
+		// `createValidateFn(getX())` runs `getX` only for its type, side effects included. Only a warning: it still works.
+		// A builder call is pure construction and the intended value, so no warning.
 		if argZero != nil && argZero.Kind == ast.KindCallExpression &&
 			!builders.IsBuilderLeafCall(state.scanChecker, argZero, state.sess.marker) {
 			if diagnostic, ok := state.sess.markerDiagFunctionCallArg(file, argZero); ok {
@@ -790,8 +754,8 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 		}
 	}
 	options := extractValidateOptions(state.scanChecker, call, lastIndex, optionsArgsCount)
-	// numberMode is the one field merged from the project-wide defaults, the site's own value winning.
-	// isFinite, the default and any unrecognized value, adds no variant name, so plain keys stay stable.
+	// Only numberMode merges the project-wide default.
+	// isFinite, the default, and any unrecognized value add no variant name, so plain keys stay stable.
 	effectiveNumberMode := options.numberMode
 	if effectiveNumberMode == "" {
 		effectiveNumberMode = state.sess.opts.ValidateDefaults.NumberMode
@@ -799,19 +763,11 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	if canonicalName := constants.NumberModeOptionName(effectiveNumberMode); canonicalName != "" {
 		options.enable(canonicalName)
 	}
-	// ValidateOptions never fold into the structural id, only into the fnId's variant suffix (`NT`, `NM`): one factory per
-	// (typeid, fnId). The JSON strategies keep the same invariant; see `createJsonEncoderFn` and constants.ValidateVariantSuffix.
-	// RegExp has no literal type in TS (`/abc/i` widens to `RegExp` even under `as const`), so `typeof /abc/i`,
-	// `typeof /xyz/` and `RegExp` all resolve to the same KindRegexp id.
-	//
-	// One fnId plus structured demand per named family: the base tag refined by the call-site compile-time
-	// options, which are SHARED across the families of one marker. The demand is the forward replacement for
-	// reverse-parsing an fnId, which an opaque hash cannot support. A reflection site (InjectRunTypeId) leaves
-	// injectionFnKeys empty and so yields neither.
-	// DUPLICATE-FAMILY GUARD: a marker names each family at most once, so a repeat
-	// (InjectTypeFnArgs<T, 'verr', 'jsonDecoder', 'verr'>) is almost always a copy-paste slip and would inject a
-	// second identical entry tuple nothing reads. Rejected as marker-duplicate-function-family, and deduped before computing fnIds so the
-	// output stays sane even if a host surfaces the diagnostic as non-fatal.
+	// ValidateOptions never fold into the structural id, only into the fnId's variant suffix (`NT`, `NM`).
+	// The JSON strategies keep the same invariant; see `createJsonEncoderFn` and constants.ValidateVariantSuffix.
+	// `typeof /abc/i` and `RegExp` share one KindRegexp id: TS has no RegExp literal type, even under `as const`.
+	// The options are shared across one marker's families; the demand exists because an fnId hash cannot be parsed back.
+	// A repeated family is almost always a copy-paste slip; deduped, so the output stays sane if a host goes on.
 	if deduped, firstDup, hadDup := dedupeFnKeys(injectionFnKeys); hadDup {
 		if sourceFile := ast.GetSourceFileOfNode(call); sourceFile != nil {
 			diags = append(diags, diagnostics.New(
@@ -834,8 +790,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 		fnIds = append(fnIds, fnId)
 		demand = append(demand, fnDemand...)
 	}
-	// FnId is the scalar single-fn wire, mirroring fnIds[0]; FnIds is set only for a multi-function site, so a
-	// single-fn or reflection site stays byte-stable.
+	// FnIds is set only for a multi-function site, so a single-fn or reflection site stays byte-stable.
 	fnId := ""
 	if len(fnIds) > 0 {
 		fnId = fnIds[0]
@@ -1192,13 +1147,9 @@ func eachOptionProperty(typeChecker *checker.Checker, call *ast.Node, lastIndex,
 	eachOptionPropertyOf(typeChecker, candidate, 0, visit)
 }
 
-// eachOptionPropertyOf visits the named PropertyAssignments of an options object literal in SOURCE ORDER,
-// descending into object-spread fragments (`{...preset, strategy: 'mutate'}`) where the spread appears.
-// The source order is load-bearing: the callers are last-write-wins, so a later inline key, or a later spread,
-// overrides an earlier spread's value, the merge semantics TypeScript applies to the type-level spread the
-// CompTimeFnArgs validation accepted. Anything that validator accepts as a spread is merged here, so an accepted
-// preset can never silently drop its options and select the wrong fn-hash variant. A spread whose operand does not
-// resolve to an object literal never passed validation: like a shorthand or computed key, it is visited with no name.
+// eachOptionPropertyOf visits in SOURCE ORDER, spreads included: the callers are last-write-wins, as TypeScript merges.
+// It must merge every spread the CompTimeFnArgs validation accepts, or a preset drops its options and picks the wrong
+// fn-hash variant. What it cannot read (another spread, a shorthand or computed key) is visited with no name.
 // Depth-bounded against const chains.
 func eachOptionPropertyOf(typeChecker *checker.Checker, objectLiteralNode *ast.Node, depth int, visit func(name string, initializer *ast.Node)) {
 	if depth > comptimeargs.DepthCap {
@@ -1260,8 +1211,7 @@ func readMockHints(typeChecker *checker.Checker, argument *ast.Node) (hints mock
 	if candidate == nil {
 		return hints
 	}
-	// A whole-const preset (`createMockDataFn(v, mockPreset)`) resolves to its object literal, mirroring
-	// eachOptionProperty's whole-const path.
+	// A whole-const preset (`createMockDataFn(v, mockPreset)`) is read as eachOptionProperty reads one.
 	if candidate.Kind == ast.KindIdentifier {
 		if container, ok := comptimeargs.ResolveSpreadContainer(typeChecker, candidate); ok && container.Kind == ast.KindObjectLiteralExpression {
 			candidate = container

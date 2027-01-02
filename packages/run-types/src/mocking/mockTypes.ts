@@ -39,20 +39,17 @@ export interface MockOptions {
   paramsOptions?: MockOptions[];
   /** Nested visits of one type, so a mock ends: past it `undefined`, or a throw where a value is required. **/
   maxMockRecursion: number;
-  /** Generate a value that FAILS `validate<T>`: a mock with ONE position replaced by a wrong value, checked by the type's
-   *  own validator. Throws for a type that accepts everything, like `any`. Off by default. **/
+  /** Generate a value that FAILS `validate<T>`: a mock with ONE position replaced by a wrong value.
+   *  Throws for a type that accepts everything, like `any`. Off by default. **/
   invalid?: boolean;
-  /** Biases how DEEP (0..1) the `invalid` value lands: `1` breaks a leaf, `0` replaces the whole root, values in between
-   *  reach every depth (a whole nested object can become a non-object). A `Date`, `Map`, `Set` or registered class is
-   *  replaced whole. Default `0.85`, usually a deep field. **/
+  /** How DEEP (0..1) the `invalid` value lands: `1` breaks a leaf, `0` replaces the root, in between reaches any depth.
+   *  A `Date`, `Map`, `Set` or registered class is replaced whole. Default `0.85`, usually a deep field. **/
   invalidLeafProbability?: number;
-  /** Draw credit-card mocks from the published gateway sandbox numbers (`4111111111111111`, ...) instead of
-   *  generating a fresh one. Off by default; turn it on when the mocked data reaches a real gateway sandbox,
-   *  which rejects anything else. **/
+  /** Draw credit-card mocks from the published gateway sandbox numbers (`4111111111111111`, ...). Off by default;
+   *  turn it on when the mocked data reaches a real gateway sandbox, which rejects anything else. **/
   testCreditCards?: boolean;
-  /** Seed the value generator so the same seed always produces the same value for a given type; omitted keeps
-   *  native randomness. Settable at the factory or per call, and a per-call seed overrides a factory seed.
-   *  Time-based values (Date / Temporal / uuid v7) are pinned to a fixed reference instant under a seed. **/
+  /** The same seed always gives the same value for a given type; omitted keeps native randomness.
+   *  A per-call seed overrides a factory seed. A seed pins time-based values (Date / Temporal / uuid v7) to a fixed instant. **/
   seed?: number;
 }
 
