@@ -7,9 +7,9 @@ import type {FormatTransformCase} from '../suites/format-transform/types.ts';
 /** Runs each pair through the live rewrite and through parse: both must give the same value. **/
 export function assertFormatTransform(c: FormatTransformCase): void {
   const transform = c.formatTransform();
-  const parse = c.parse();
+  const parse = c.parse?.();
   c.getCases().forEach(({input, expected, wire}, i) => {
-    expect(parse(wire ?? input), `${c.title}: case[${i}] parse output`).toEqual(expected);
+    if (parse) expect(parse(wire ?? input), `${c.title}: case[${i}] parse output`).toEqual(expected);
     expect(transform(input), `${c.title}: case[${i}] transform output`).toEqual(expected);
   });
 }

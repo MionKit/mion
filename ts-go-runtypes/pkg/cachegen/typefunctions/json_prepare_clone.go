@@ -318,7 +318,7 @@ func cloneType(rt *reflection.RunType, ctx *EmitContext) *codenode.TSType {
 	case typedBodyValue:
 		// Optional/non-enumerable readonly props fail TS2540 on `_r.k=...`; W_<id> drops readonly so pjs keeps its annotation.
 		if !hasOptionalReadonlyProp(rt, ctx) {
-			return ctx.valueType(rt)
+			return writableRecordType(ctx.valueType(rt), rt, ctx)
 		}
 	case typedBodyNone, typedBodyInPlace:
 	}

@@ -138,6 +138,11 @@ describe('parse applies the rewrites of a type', () => {
       expect(parse([{...item}])).toEqual([clean]);
   });
 
+  it('sends each key through its own type', () => {
+    const parse = createParseFn<{id: TF.Uppercase; [k: string]: TF.Lowercase | TF.Uppercase}>();
+    expect(parse({id: 'ab', x: 'CD'})).toEqual({id: 'AB', x: 'cd'});
+  });
+
   it('keeps it too when the JSON carries the number of the member', () => {
     type Numbered = TF.Lowercase | 'ABC' | Date;
     type Fields = {a: TF.Lowercase} | {a: 'ABC'} | {a: Date};

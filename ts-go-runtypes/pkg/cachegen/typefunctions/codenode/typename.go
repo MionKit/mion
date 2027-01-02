@@ -39,6 +39,7 @@ var (
 	MockCall                     = TypeName{RunTypesType, "MockCall"}
 	MockMutable                  = TypeName{RunTypesType, "MockMutable"}
 	MockRandom                   = TypeName{RunTypesType, "MockRandom"}
+	Mutable                      = TypeName{RunTypesType, "Mutable"}
 	PureFnEntry                  = TypeName{RunTypesType, "PureFnEntry"}
 	PureFnId                     = TypeName{RunTypesType, "PureFnId"}
 	RTUtils                      = TypeName{RunTypesType, "RTUtils"}
