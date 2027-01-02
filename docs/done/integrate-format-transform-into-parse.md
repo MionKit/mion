@@ -71,7 +71,7 @@ change touched, review its report against the code, and commit it as its own com
    JSON, and the encoder tries in the same order. A named class keeps its place, or its plain base class would take its
    values. So does a member with an object inside, as parse would drop the inner keys that only it declares.
 3. `formattransform.go`: the live rewrite leaves a value of another shape alone. In a union it rewrites a key that only a
-   larger member declares.
+   larger member declares, and each of two objects with no key in common.
 4. Router: parse is the path. Listing all errors decodes the untouched JSON, rewrites a copy, then lists. Mapped params mix
    JSON and live values, which parse does not read: they are decoded, rewritten on a copy and validated. The target route's
    type decides, so a mapped value is rewritten too.

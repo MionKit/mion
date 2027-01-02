@@ -204,6 +204,24 @@ describe('the live rewrite', () => {
     }
   });
 
+  it('rewrites each of two objects with their own keys when both fit, as parse does', () => {
+    type Trimmed = TF.Transform<string, {trim: true}>;
+    type Both = {a: Trimmed} | {b: Trimmed};
+    const written = {a: ' x ', b: ' y '};
+    for (const parse of [
+      createParseFn<Both>(undefined, {strategy: 'mutate'}),
+      createParseFn(written as Both, {strategy: 'mutate'}),
+    ])
+      expect(parse({...written})).toEqual({a: 'x', b: 'y'});
+    expect(rewriteFn<Both>()({...written})).toEqual({a: 'x', b: 'y'});
+  });
+
+  it('rewrites the larger of two objects that share a key', () => {
+    type Trimmed = TF.Transform<string, {trim: true}>;
+    type Larger = {a: Trimmed} | {a: Trimmed; b: Trimmed};
+    expect(rewriteFn<Larger>()({a: ' x ', b: ' y '})).toEqual({a: 'x', b: 'y'});
+  });
+
   it('leaves an undeclared key alone', () => {
     expect(rewriteFn<Record<`x${string}`, TF.Lowercase>>()({x1: 'AB', y: 'CD'})).toEqual({x1: 'ab', y: 'CD'});
   });
