@@ -52,7 +52,8 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 			}
 			return reflection.WalkContinue
 		})
-		if joined {
+		// A registration takes its data from the handler, not from the class.
+		if joined && site.ClassReg == nil {
 			recorder.findings = append(recorder.findings, sess.joinedObjects(root, refTable)...)
 		}
 		if severalKeyRules {
@@ -96,6 +97,7 @@ func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refu
 		} else if node.FormatAnnotation.Refused() != "" {
 			refused = true
 		}
+		joined = joined || reflection.ExtendedBuiltin(node, func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }) != ""
 		severalKeyRules = severalKeyRules || node.WrittenRule != nil
 		infinite = infinite || len(infiniteValuesOf(node)) > 0
 		findings, checked := sess.formatProblems[id]

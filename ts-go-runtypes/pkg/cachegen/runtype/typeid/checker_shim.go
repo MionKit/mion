@@ -43,3 +43,18 @@ func ValueFits(typeChecker *checker.Checker, value, other *checker.Type) bool {
 	return checkerIsStrictSubtype(typeChecker, value, other) ||
 		!checkerIsStrictSubtype(typeChecker, other, value) && typeChecker.IsTypeAssignableTo(value, other)
 }
+
+//go:linkname checkerUnionType github.com/microsoft/typescript-go/internal/checker.(*Checker).getUnionType
+func checkerUnionType(typeChecker *checker.Checker, types []*checker.Type) *checker.Type
+
+//go:linkname checkerPropertyKeyType github.com/microsoft/typescript-go/internal/checker.(*Checker).getLiteralTypeFromProperty
+func checkerPropertyKeyType(typeChecker *checker.Checker, property *ast.Symbol, include checker.TypeFlags, includeNonPublic bool) *checker.Type
+
+//go:linkname checkerAliasInstantiation github.com/microsoft/typescript-go/internal/checker.(*Checker).getTypeAliasInstantiation
+func checkerAliasInstantiation(typeChecker *checker.Checker, symbol *ast.Symbol, typeArguments []*checker.Type, alias *checker.TypeAlias) *checker.Type
+
+//go:linkname checkerInstantiateType github.com/microsoft/typescript-go/internal/checker.(*Checker).instantiateType
+func checkerInstantiateType(typeChecker *checker.Checker, tsType *checker.Type, mapper *checker.TypeMapper) *checker.Type
+
+//go:linkname checkerTypeMapper github.com/microsoft/typescript-go/internal/checker.newTypeMapper
+func checkerTypeMapper(sources, targets []*checker.Type) *checker.TypeMapper

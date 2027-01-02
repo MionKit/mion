@@ -193,10 +193,12 @@ func isDroppedBuiltin(typeChecker *checker.Checker, object *checker.Type) bool {
 
 // isBrand: every member is named `__…`, keyed by a symbol (as a mion format is), or holds only literal values.
 func isBrand(typeChecker *checker.Checker, member *checker.Type) bool {
-	return member.Flags()&checker.TypeFlagsObject != 0 && hasOnly(typeChecker, member, func(property *ast.Symbol) bool {
-		return strings.HasPrefix(property.Name, "__") || strings.HasPrefix(property.Name, lateBoundNamePrefix) ||
-			isLiteralOnly(typeChecker, typeChecker.GetTypeOfSymbol(property), literalDepth)
-	})
+	return member.Flags()&checker.TypeFlagsObject != 0 && hasOnly(typeChecker, member, func(property *ast.Symbol) bool { return isBrandMember(typeChecker, property) })
+}
+
+func isBrandMember(typeChecker *checker.Checker, property *ast.Symbol) bool {
+	return strings.HasPrefix(property.Name, "__") || strings.HasPrefix(property.Name, lateBoundNamePrefix) ||
+		isLiteralOnly(typeChecker, typeChecker.GetTypeOfSymbol(property), literalDepth)
 }
 
 // hasOnly accepts `Record<string, never>`, an editor hint for an object without members.

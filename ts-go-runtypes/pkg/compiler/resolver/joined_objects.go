@@ -1,14 +1,18 @@
 package resolver
 
 import (
+	"slices"
 	"strings"
 
+	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/diskcache"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
 // joinedObjects reports, once per type, each object joined with a primitive or built-in that a function of root reads.
+// A class that extends a built-in keeps its own node, so it is reported here.
 func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string]*reflection.RunType) []diskcache.CachedDiagnostic {
 	recorder := newFormatProblemRecorder(sess, refTable)
 	resolve := func(ref *reflection.RunType) *reflection.RunType { return reflection.ResolveRef(ref, refTable) }
@@ -30,8 +34,16 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 			recorder.EmitDiagnostic(code, member+reflection.JoinText(objects, bases))
 		}
 	}
+	// A class of a built-in and methods only has no data member, so what holds it would count as unread.
+	resolveAsData := func(ref *reflection.RunType) *reflection.RunType {
+		node := resolve(ref)
+		if node != nil && reflection.ExtendedBuiltin(node, resolve) != "" {
+			return &reflection.RunType{Kind: reflection.KindObject, ID: node.ID}
+		}
+		return node
+	}
 	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		if isUnread(root, node, resolve) {
+		if isUnread(root, node, resolveAsData) {
 			return reflection.WalkSkipChildren
 		}
 		member := recorder.members[node.ID]
@@ -40,6 +52,10 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 		}
 		if objects, _ := node.FormatAnnotation.Join(); objects != nil {
 			report(member, node)
+		}
+		if builtin := reflection.ExtendedBuiltin(node, resolve); builtin != "" && !sess.hasSerializer(node) {
+			recorder.EmitDiagnostic(diagnostics.CodeObjectJoinedWithBuiltin,
+				member+className(node)+" extends `"+builtin+"` and is not registered with both `serialize` and `deserialize`")
 		}
 		recorder.nameParts(node, member)
 		return reflection.WalkSkipBrand
@@ -85,4 +101,31 @@ func isUnread(root, node *reflection.RunType, resolve func(*reflection.RunType) 
 	}
 	class := reflection.NonDataOf(node, resolve)
 	return class != reflection.Data && class != reflection.NonDataNever || reflection.MockDrops(node, resolve)
+}
+
+func className(class *reflection.RunType) string {
+	if strings.HasPrefix(class.TypeName, ast.InternalSymbolNamePrefix) {
+		return "an unnamed class"
+	}
+	return "class `" + class.TypeName + "`"
+}
+
+// hasSerializer scans the whole program first: a registration can sit in any file.
+// Both halves count: without `deserialize` the class is read back empty.
+// Only a generic class goes by its name, as at run time: one registration covers every `Range<T>`, each with its own id.
+func (sess *Session) hasSerializer(class *reflection.RunType) bool {
+	sess.scanAllProgramFiles()
+	return slices.ContainsFunc(sess.sites, func(site protocol.Site) bool {
+		if site.ClassReg == nil || !site.ClassReg.HasSerialize || !site.ClassReg.HasDeserialize {
+			return false
+		}
+		if site.ClassReg.ClassID == class.ID {
+			return true
+		}
+		if site.ClassReg.ImportProblem != genericClassProblem {
+			return false
+		}
+		registered := sess.cache.NodesView()[site.ClassReg.ClassID]
+		return registered != nil && registered.TypeName == class.TypeName
+	})
 }

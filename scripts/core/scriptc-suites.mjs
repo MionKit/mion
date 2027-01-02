@@ -727,6 +727,7 @@ const NO_COMPILE_REASONS = {
 };
 
 const JS_ONLY_FILES = [
+  {file: 'features/extendedBuiltins.test.ts', reason: 'scriptc 0.6.1 refuses a class that extends Map and an interface that extends a list (SC2009); brandedBuiltins has the forms joined with `&`'},
   {file: 'features/clockTexts.test.ts', reason: 'imports a JSON table from the Go tree, which the copied build cannot write; dateLimitOffsets covers the readers there'},
   {file: 'features/classRebuild.test.ts', reason: 'checks the rebuilt instance, which scriptc 0.6.1 copies into the decoder data-only return; scriptcStrictClassRebuild covers it there'},
   {file: 'features/classSerializerGenericsWarn.test.ts', reason: 'uses vi.spyOn(console, "warn")'},

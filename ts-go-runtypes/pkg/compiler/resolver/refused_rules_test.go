@@ -62,7 +62,7 @@ var ruleRows = []ruleRow{
 	{"FormattedObject", "Temporal.PlainDate", objectRules, true},
 	{"FormattedArray", "number[]", collectionRules, false},
 	{"FormattedArray", "[number, number]", collectionRules, false},
-	{"FormattedArray", "RuleList", collectionRules, true},
+	{"FormattedArray", "RuleList", collectionRules, false},
 	{"FormattedArray", "RuleListClass", collectionRules, true},
 	{"FormattedSet", "Set<number>", collectionRules, false},
 	{"FormattedSet", "RuleSet", collectionRules, true},
@@ -84,7 +84,7 @@ func refusedRuleLines(t *testing.T, calls []string) map[int]string {
 	firstCall := strings.Count(ruleDecls, "\n") + 1
 	byLine := map[int]string{}
 	for _, diagnostic := range resp.Diagnostics {
-		if diagnostic.Code == diagnostics.CodeFMTInvalidParams {
+		if diagnostic.Code == diagnostics.CodeFMTInvalidParams || diagnostic.Code == diagnostics.CodeObjectJoinedWithBuiltin {
 			byLine[diagnostic.Site.StartLine-firstCall] = diagnostic.Args[0]
 		}
 	}
@@ -101,6 +101,8 @@ func checkRuleRows(t *testing.T, rows []ruleRow, wrap string, call func(factory,
 			want = "collection rules ("
 			if row.wrapper == "FormattedObject" {
 				want = "object rules ("
+			} else if strings.HasPrefix(row.base, "Rule") {
+				want = "`" + row.base + "` is joined with "
 			}
 		}
 		for _, rule := range row.rules {
@@ -118,8 +120,8 @@ func checkRuleRows(t *testing.T, rows []ruleRow, wrap string, call func(factory,
 		switch {
 		case refused[index] == "" && found:
 			t.Errorf("%s: checked, so it must build; got %q", name, message)
-		case refused[index] != "" && !strings.HasPrefix(message, refused[index]):
-			t.Errorf("%s: want a message starting %q, got %q", name, refused[index], message)
+		case refused[index] != "" && !strings.Contains(message, refused[index]):
+			t.Errorf("%s: want a message with %q, got %q", name, refused[index], message)
 		}
 	}
 }
@@ -163,7 +165,7 @@ func TestRules_CheckedOrRefusedOneLevelDeeper_Value(t *testing.T) {
 	}
 }
 
-// A mapped type or an extending interface turns a collection into an object of its methods, so no collection rule can run.
+// A mapped type turns a collection into an object of its methods, so no collection rule can run.
 var mappedRuleRows = []ruleRow{
 	{"FormattedObject", "RuleShape", objectRules, false},
 	{"FormattedObject", "{}", objectRules[1:], false}, // minProperties: TestRules_MinimumOverTheDeclaredKeys
@@ -181,7 +183,12 @@ func checkMappedRuleRows(t *testing.T, call func(factory, typeText string, index
 	for _, wrap := range []string{"Partial<X>", "{deep: Readonly<X>}", "Readonly<X>[]"} {
 		checkRuleRows(t, oneRulePerRow(mappedRuleRows), wrap, call)
 	}
-	checkRuleRows(t, oneRulePerRow(mappedRuleRows), "X", func(factory, typeText string, index int) string {
+	// An interface that adds nothing keeps the rules of what it extends.
+	extendedRows := oneRulePerRow(mappedRuleRows)
+	for index := range extendedRows {
+		extendedRows[index].refused = false
+	}
+	checkRuleRows(t, extendedRows, "X", func(factory, typeText string, index int) string {
 		name := fmt.Sprintf("Extending%d", index)
 		return fmt.Sprintf("interface %s extends %s {} ", name, typeText) + call(factory, name, index)
 	})
