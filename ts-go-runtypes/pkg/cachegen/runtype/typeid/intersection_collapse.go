@@ -329,8 +329,8 @@ func brandedPrimitive(typeChecker *checker.Checker, tsType *checker.Type) *check
 	return PrimaryMember(typeChecker, tsType.AsUnionOrIntersectionType().Types())
 }
 
-// Readable is the type both walks read tsType as: `x-${Id}` without the brand of `Id`, `Partial<Id>` as `Id`, `Readonly<Date>` as
-// `Date`. A refused type stays as written, for both walks to mark it. environment is nil to know the lib's own types only.
+// Readable is the type both walks read tsType as: `x-${Id}` without the brand of `Id`, `Readonly<Date>` as `Date`.
+// A refused type stays as written, for both walks to mark it. A nil environment knows the lib's own types only.
 func Readable(typeChecker *checker.Checker, environment Environment, tsType *checker.Type) *checker.Type {
 	if refused, _ := refusedText(typeChecker, tsType); refused != nil {
 		return tsType
@@ -406,7 +406,7 @@ func unbranded(typeChecker *checker.Checker, tsType *checker.Type) *checker.Type
 	return readable
 }
 
-// copiesPrimitive reads `Partial<Id>` as `Id`: TypeScript keeps a plain primitive, but maps a branded one to its methods.
+// copiesPrimitive is true for `Partial<Id>`: TypeScript keeps a plain primitive, but maps a branded one to its methods.
 // Only where the source fits the mapped type: `{[K in keyof T]: boolean}` stays an object.
 func copiesPrimitive(typeChecker *checker.Checker, mapped, source *checker.Type) bool {
 	// TypeScript keeps a primitive only when the written keys are `keyof T` of a type parameter.

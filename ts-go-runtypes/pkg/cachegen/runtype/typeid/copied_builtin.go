@@ -8,7 +8,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// readMapped is what a mapped type is read as, or itself when it changes what it was made from. Its members decide, never its name.
+// readMapped reads a mapped copy of a built-in or a branded primitive as its source; the members decide, never the name.
 // refused is set for `Partial` of a built-in that is data. read is then that built-in.
 func readMapped(typeChecker *checker.Checker, environment Environment, mapped *checker.Type) (read *checker.Type, refused *reflection.FormatAnnotation) {
 	written := checkerModifiersType(typeChecker, mapped)
@@ -86,7 +86,7 @@ type memberCopies struct {
 	addsOptional bool
 }
 
-// ofMembers wants every public key, no other key, and a copy of the value under each.
+// ofMembers wants the same public keys, and without keysOnly a copy of each value.
 func (copies *memberCopies) ofMembers(mapped, source *checker.Type, keysOnly bool) bool {
 	if answer, isKnown := copies.known[mapped]; isKnown {
 		return answer
@@ -144,7 +144,7 @@ func (copies *memberCopies) ofValue(copied, member *checker.Type) bool {
 	return len(left) == 0
 }
 
-// ofItem allows an added `undefined` next to optional members only: `Partial` of a list gives both.
+// ofItem: in data, an added `undefined` needs optional members: `Partial` of a list gives both.
 func (copies *memberCopies) ofItem(copied, item *checker.Type) bool {
 	return copies.ofValue(copied, item) || (copies.addsOptional || !copies.isData) && copies.ofValue(OptionalChildType(copies.typeChecker, copied), item)
 }

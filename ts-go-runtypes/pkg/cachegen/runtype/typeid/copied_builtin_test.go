@@ -38,7 +38,7 @@ var wholeCopies = []string{
 
 var partialCopies = []string{"Partial<X>", "Readonly<Partial<X>>", "DeepPartial<X>"}
 
-// dataBuiltins has a row for each built-in mion reads as data; a list needs a brand, as TypeScript keeps a plain one.
+// dataBuiltins brands its lists: TypeScript itself keeps a mapped plain list a list.
 func dataBuiltins(t *testing.T) []string {
 	rows := map[string]string{
 		"Date": "Date", "Map": "Map<string, Date>", "ReadonlyMap": "ReadonlyMap<string, {a: number}>", "Set": "Set<Date>",
@@ -78,7 +78,6 @@ func droppedBuiltins() []string {
 
 var platformBuiltins = []string{"Headers", "Response", "Request", "RequestInit", "Blob", "File", "URLSearchParams", "MessageEvent", "HTMLElement"}
 
-// copiedIDs is the id of each type, in order.
 func copiedIDs(t *testing.T, lib, options, shape string, typeTexts []string, extra map[string]string) []string {
 	t.Helper()
 	source := copiedHeader
@@ -96,7 +95,6 @@ func copiedIDs(t *testing.T, lib, options, shape string, typeTexts []string, ext
 	return ids
 }
 
-// checkCopied compares the two types of each pair, in both call shapes.
 func checkCopied(t *testing.T, lib, options string, pairs [][2]string, isSame bool, extra map[string]string) {
 	t.Helper()
 	var typeTexts []string
@@ -157,7 +155,7 @@ func TestCopiedBuiltin_AtEveryPosition(t *testing.T) {
 	), true, nil)
 }
 
-// Anything lost, added or changed gives no built-in, whatever the type is called.
+// A changed copy is no built-in, whatever the type is called.
 func TestCopiedBuiltin_ChangedMembersStayAnObject(t *testing.T) {
 	var pairs [][2]string
 	for builtin, changes := range map[string][]string{
