@@ -53,6 +53,29 @@ getRunTypeId(v);
 	}
 }
 
+func TestUnion_NarrowerPropType_GoesFirst(t *testing.T) {
+	for shape, call := range orderCallShapes {
+		t.Run(shape, func(t *testing.T) {
+			for _, declaration := range []string{
+				"type T = {a: unknown} | {a: Date};\n", "type T = {a: Date} | {a: unknown};\n",
+				"type T = {a?: unknown} | {a: Date; b: string};\n", "type T = {p: {a: unknown}} | {p: {a: Date}};\n",
+			} {
+				r, tn := resolveInline(t, "import {getRunTypeId} from '@mionjs/run-types';\n"+declaration+call("T"))
+				if len(tn.SafeUnionChildren) != 2 {
+					t.Fatalf("%s: expected 2 safe-order entries, got %d", declaration, len(tn.SafeUnionChildren))
+				}
+				child := tn.SafeUnionChildren[0]
+				for child != nil && len(deref(dump(r), child).Children) > 0 {
+					child = deref(dump(r), deref(dump(r), child).Children[0]).Child
+				}
+				if child == nil || deref(dump(r), child).SubKind != reflection.SubKindDate {
+					t.Errorf("%s: expected the Date member first, got %v", declaration, child)
+				}
+			}
+		})
+	}
+}
+
 func TestUnion_DeepSubsetChain_OrderedByPropCount(t *testing.T) {
 	const code = `import {getRunTypeId} from '@mionjs/run-types';
 type T = {a: string} | {a: string; b: number} | {a: string; b: number; c: boolean};

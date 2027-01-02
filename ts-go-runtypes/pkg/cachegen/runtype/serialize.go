@@ -87,6 +87,7 @@ type Cache struct {
 
 	// Unions waiting for finalizeUnion until the outermost type is complete.
 	openUnions []*reflection.RunType
+	holds      reflection.HoldsMemo
 
 	// Latches when the id computer hit typeid.maxWalkDepth; assignID then returns a placeholder
 	// instead of a truncated node, and the resolver's per-site commit resets it and raises the depth diagnostic.
@@ -568,7 +569,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 		for _, union := range cache.openUnions {
 			cache.finalizeUnion(union)
 		}
-		cache.openUnions = nil
+		cache.openUnions, cache.holds = nil, reflection.HoldsMemo{}
 	}
 	cache.recordNested(visited)
 	return id
