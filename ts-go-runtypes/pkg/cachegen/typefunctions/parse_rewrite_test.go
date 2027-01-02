@@ -73,9 +73,37 @@ func TestUnionParse_TriesRewritingMembersLast(t *testing.T) {
 	}
 	union := unionOf("un", lower, fixed)
 	ctx := layoutCtx(t, []*reflection.RunType{union, lower, fixed})
-	for _, member := range wireUnionOf(rewritingMembersLast(union, ctx), ctx, wireKeyed).AtomicMembers {
+	for _, member := range wireUnionOf(union, ctx, wireKeyed).AtomicMembers {
 		if want := map[string]int{"lw": 0, "fx": 1}[member.Resolved.ID]; member.WireIndex != want {
 			t.Errorf("%s: want number %d, got %d", member.Resolved.ID, want, member.WireIndex)
+		}
+	}
+}
+
+// A member with an object inside keeps its place: behind a smaller one, parse would drop the inner keys.
+func TestUnionLayout_MemberWithAnInnerObjectKeepsItsPlace(t *testing.T) {
+	lower, text := lowerString("lw"), &reflection.RunType{ID: "st", Kind: reflection.KindString}
+	small, large := objectOf("sm", prop("", "id", false, text)), objectOf("lg", prop("", "id", false, text), prop("", "a", false, lower))
+	nests := [][2]*reflection.RunType{
+		{objectOf("nl", prop("", "p", false, large)), objectOf("ns", prop("", "p", false, small))},
+		{{ID: "al", Kind: reflection.KindArray, Child: large}, {ID: "as", Kind: reflection.KindArray, Child: small}},
+		{objectOf("rl", indexSigOf("il", text, lower)), objectOf("rs", indexSigOf("is", text, text))},
+	}
+	for _, pair := range nests {
+		ctx := layoutCtx(t, []*reflection.RunType{pair[0], pair[1], small, large, lower, text})
+		if first := rewritingMembersLast(pair[:], ctx)[0]; first != pair[0] {
+			t.Errorf("%s moved behind %s", pair[0].ID, first.ID)
+		}
+	}
+}
+
+// Typed output calls the user's function in a union of plain values too.
+func TestTypedUnionParse_CallsTheOwnRewrite(t *testing.T) {
+	own := &reflection.RunType{ID: "ov", Kind: reflection.KindString, Overrides: map[string]string{"formatTransform": "cfn1"}}
+	union := unionOf("un", own, &reflection.RunType{ID: "nm", Kind: reflection.KindNumber})
+	for _, typed := range []bool{false, true} {
+		if code := typedBody(union, "parseClone", typed).ts; !strings.Contains(code, "mzca_ov") {
+			t.Errorf("typed %v: the rewrite is not called, got:\n%s", typed, code)
 		}
 	}
 }

@@ -3,7 +3,6 @@
 
 import {describe, expect, it} from 'vitest';
 import {
-  createFormatTransformFn,
   createGetValidationErrorsFn,
   createJsonDecoderFn,
   createJsonEncoderFn,
@@ -89,8 +88,8 @@ describe('the narrower value is asked of a key that fits both rules', () => {
     expect(createValidateFn<OptionalLists>()({1: [{a: 1, b: 'b'}]})).toBe(true);
   });
 
-  it('and a format transform runs on it', () => {
-    expect(createFormatTransformFn<Lower>()({'id-1': 'AB', 'id-2': 'AB'} as Lower)).toEqual({'id-1': 'ab', 'id-2': 'AB'});
+  it('and parse applies its transform', () => {
+    expect(createParseFn<Lower>()({'id-1': 'AB', 'id-2': 'AB'})).toEqual({'id-1': 'ab', 'id-2': 'AB'});
   });
 });
 

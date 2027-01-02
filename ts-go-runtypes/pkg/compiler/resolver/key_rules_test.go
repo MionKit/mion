@@ -209,7 +209,7 @@ func TestKeyRules_OneFunctionForBothOrders(t *testing.T) {
 		{"Record<`id-${string}`, {a: number; b?: string | Date}>", "Record<`${string}-1`, {a: number; c?: string | Date}>"},
 		{"Record<`a${string}`, {a: Date}>", "Record<`${string}b`, {a: Date; b: bigint}>", "Record<string, {a: Date; b: bigint; c: 1}>"},
 	}
-	functions := []string{"createValidateFn", "createGetValidationErrorsFn", "createParseFn", "createJsonParseFn", "createJsonEncoderFn", "createJsonDecoderFn", "createRemoveUnknownKeysFn", "createFormatTransformFn", "createJsonSchemaFn", "createMockDataFn"}
+	functions := []string{"createValidateFn", "createGetValidationErrorsFn", "createParseFn", "createJsonParseFn", "createJsonEncoderFn", "createJsonDecoderFn", "createRemoveUnknownKeysFn", "createJsonSchemaFn", "createMockDataFn"}
 	build := func(rules []string) map[string]string {
 		source := "import {createMockDataFn} from '@mionjs/run-types/mocking';\nimport {" + strings.Join(functions[:len(functions)-1], ", ") + "} from '@mionjs/run-types';\nimport type * as TF from '@mionjs/run-types/formats';\n" +
 			"type Rules = " + strings.Join(rules, " & ") + ";\ndeclare const rules: Rules;\n"
