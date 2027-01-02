@@ -93,13 +93,16 @@ export const check = registerPureFn((value: unknown): boolean => {
 });`}, "check")
 }
 
-// A copy that needs the limit it lost is `any` and copies nothing; any other keeps its text.
+// A copy that uses a type parameter without its limit is `any` and copies nothing; any other keeps its text.
 func TestTypedCode_LostLimits(t *testing.T) {
 	refused := []string{"KindOf<T.Failure>", "Aliased<T.Failure, 'x'>", "Imported<T.Failure>", "InUnion<T.Failure>", "InBoth<T.Failure & {a: 1}>",
 		"LengthOf<T.UserId>", "AtFixed<T.Failure, 'type'>", "Passes<T.Failure>", "PassesImported<T.Kind>", "ToGlobal<T.Kind>", "Based<T.Kind>",
 		"InText<T.Kind>", "AsKeys<T.Kind>", "Spread<T.List>", "SpreadNamed<T.List>", "RestParam<T.List>", "Narrowed<T.Failure>", "Unbox<T.Box<1>>",
 		"OfFn", "OverBroken<T.Failure>", "Picked<T.Failure>", "Looked<T.UserId>", "InTuple<T.Failure>", "ByCheckedKey<T.Failure, 'type'>",
-		"Chained<T.Failure, T.Failure>", "Renamed<{a: 1}, T.Kind>", "InParens<T.Failure>", "OnlyUnknown<T.Failure>", "Halves<T.Failure>", "KeyText", "PassesNarrowed<T.Failure>"}
+		"Chained<T.Failure, T.Failure>", "Renamed<{a: 1}, T.Kind>", "InParens<T.Failure>", "OnlyUnknown<T.Failure>", "Halves<T.Failure>", "KeyText", "PassesNarrowed<T.Failure>",
+		// TypeScript would take these copies.
+		"Mapped<T.Failure>", "AtKey<T.Failure, 'type'>", "AllValues<T.Failure>", "NarrowedAgain<T.Failure>", "PicksOwn<T.Failure, 'type'>", "PicksNone<T.Failure>", "ChecksKey<T.Failure, 'type'>",
+		"TupleAgain<T.Failure>", "ChecksText<T.Failure>", "KeyRecord", "InferTwice<{a: 1; b: 1}>", "PassesRefused<T.Failure>", "Child<T.Failure>", "NarrowsUnknown<T.Failure>"}
 	for _, written := range refused {
 		t.Run(written, func(t *testing.T) {
 			entry := lostLimitEntry(t, "T."+written)
@@ -110,29 +113,15 @@ func TestTypedCode_LostLimits(t *testing.T) {
 		})
 	}
 	for written, want := range map[string]string{
-		"Mapped<T.Failure>":                     "type Mapped<E extends any> = {[K in keyof E]: E[K]};",
-		"AtKey<T.Failure, 'type'>":              "type AtKey<E extends any, K extends keyof E> = E[K];",
-		"AllValues<T.Failure>":                  "type AllValues<E extends any> = E[keyof E];",
-		"NarrowedAgain<T.Failure>":              "type NarrowedAgain<E extends any> = E extends {type: string} ? E['type'] : never;",
-		"SameLimit<T.Failure>":                  "type SameLimit<E extends any> = Both<E, E>;",
 		"Boxed<T.Failure>":                      "type Boxed<E extends any> = Array<E>[0];",
 		"InferUnread<1>":                        "type InferUnread<T> = T extends any ? 1 : 0;",
 		"InferInside<1>":                        "type InferInside<T> = T extends any ? 1 : 0;",
 		"InferLimited<{type: 'a'}>":             "type InferLimited<T> = T extends NeedsType<infer U> ? U['type'] : 0;",
-		"PicksOwn<T.Failure, 'type'>":           "type PicksOwn<E extends any, K extends keyof E> = Pick<E, K>;",
-		"PicksNone<T.Failure>":                  "type PicksNone<E extends any> = Pick<E, never>;",
-		"ChecksKey<T.Failure, 'type'>":          "type ChecksKey<E extends any, K extends string> = K extends keyof E ? E[K] : never;",
-		"TupleAgain<T.Failure>":                 "type TupleAgain<E extends any> = [E] extends [{type: string}] ? E['type'] : never;",
 		"WithUnknown<{type: 'a'}>":              "type WithUnknown<E extends unknown & {type: string}> = [E['type'], any];",
-		"ChecksText<T.Failure>":                 "type ChecksText<E extends any> = 'type' extends keyof E ? E['type'] : never;",
-		"KeyRecord":                             "type KeyRecord = {[K in any]: Record<K, {[P in K]: 1}>};",
-		"InferTwice<{a: 1; b: 1}>":              "type InferTwice<T> = T extends {a: any; b: infer U} ? U : never;",
-		"PassesRefused<T.Failure>":              "type PassesRefused<_E extends any> = {id: string; inner: any};",
 		"ToAlias<T.Failure>":                    "type ToAlias<E extends any> = Loose<E>;",
 		"WithGlobal<1>":                         "type WithGlobal<X> = {held: Held<X>; error: any};",
-		"Child<T.Failure>":                      "interface Child<E extends any> { parent: Parent<Child<E>, E> }",
-		"Parent<T.Child<T.Failure>, T.Failure>": "interface Child<E extends any> { parent: Parent<Child<E>, E> }",
-		"NarrowsUnknown<T.Failure>":             "type NarrowsUnknown<E extends any> = E extends unknown ? (E extends {type: string} ? NeedsType<E> : 0) : 0;",
+		"SameLimit<T.Failure>":                  "type SameLimit<_E extends any> = any;",
+		"Parent<T.Child<T.Failure>, T.Failure>": "interface Parent<C extends any, E extends any> { c: C; e: E }",
 		// Known limit: a mixed type is not judged, so this copy does not compile.
 		"Mixed<T.Failure>": "type Mixed<E extends any> = (E & {a: 1})['type'];",
 	} {
