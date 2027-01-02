@@ -310,8 +310,8 @@ export const mockPastLimit = registerPureFnFactory(function (utl: RTUtils) {
 
 // Written out, not `UnionTry`: a native build would then read a second copy of `MockRandom` from the package.
 /** `soonest`: the arm with the shortest way to an end, -1 for none. `left`: the arms still to try, this one included.
- *  `named`: the arm `values` hold settings for, the only one to try; -1 for none.
- *  `free`: the arms that reach no loop. Past the size limit one of them is drawn: a list may need distinct values. **/
+ *  `named`: the only arm to try, as `values` hold its settings; -1 for none.
+ *  `free`: the arms that reach no loop, drawn from past the size limit, as a list may need distinct values. **/
 export const mockUnionStart = registerPureFnFactory(function (utl: RTUtils) {
   const int = utl.getPureFn(mockInt) as NumberDraw;
   const unionArm = utl.getPureFn(mockUnionArm) as UnionArm;
