@@ -10,7 +10,7 @@ type SizeMap = string | TF.FormattedMap<Map<string, SizeMap>, {minItems: 5}>;
 type SizeSet = string | TF.FormattedSet<Set<SizeSet>, {minItems: 5}>;
 type SizeLeft = {name: string} | {rows: TF.FormattedArray<SizeRight[], {minItems: 4}>};
 type SizeRight = {tag: string} | {cells: TF.FormattedArray<SizeLeft[], {minItems: 4}>};
-/** Needs distinct values that no single member can give. */
+/** The soonest arm, `null`, cannot fill a unique list. */
 type SizeTags = null | string | TF.FormattedArray<SizeTags[], {uniqueItems: true; minItems: 5}>;
 type SizeTagged = {tags: TF.FormattedArray<SizeTags[], {uniqueItems: true; minItems: 5}>};
 /** The list takes no more text past the third, so another member must fill it. */

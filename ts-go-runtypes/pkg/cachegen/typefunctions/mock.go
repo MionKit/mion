@@ -1037,8 +1037,7 @@ func mockSoonestArm(rt *reflection.RunType, arms []*reflection.RunType, ctx *Emi
 	return strconv.Itoa(soonest)
 }
 
-// mockFreeArms lists the arms that reach no loop, the ones to pick from past the size limit. Nil for fewer than two:
-// the soonest arm does then.
+// mockFreeArms lists the arms that reach no loop, to pick from past the size limit; below two, the soonest arm does.
 func mockFreeArms(arms []*reflection.RunType, ctx *EmitContext) *codenode.Node {
 	var free []string
 	for i, arm := range arms {
