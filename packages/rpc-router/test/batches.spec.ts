@@ -960,13 +960,15 @@ describe('batches', () => {
       expect(response.body.pair).toEqual([7, 7]);
     });
 
-    it('rewrites a mapped value the way the target type says, and leaves the answer it came from as returned', async () => {
+    it('rewrites a mapped value as the target type says, and not the answer it came from', async () => {
       type CleanEmail = Transform<Email, {trim: true; lowercase: true}>;
       const RAW = ' John@Example.COM ';
       resetRouter();
       mion.initRoutes({
         user: mion.route((ctx): {email: string; since: Date} => ({email: RAW, since: new Date(0)})),
-        save: mion.route((ctx, user: {email: CleanEmail; since: Date}): string => `${user.email} ${user.since.getTime()}`),
+        save: mion.route((ctx, user: {email: CleanEmail; since: Date}): string => `${user.email} ${user.since.getTime()}`, {
+          parseFailFast: false,
+        }),
       });
       registerMapper(`${MAPPER}same`, 'return (value) => value;');
       registerBatches({
