@@ -129,14 +129,22 @@ func TestContainsEntries_OverrideBuilds_Reflect(t *testing.T) {
 	})
 }
 
-func TestContainsEntries_EveryCallReportsIt(t *testing.T) {
-	const clash = "TF.FormattedArray<string[], {contains: number}>"
+func requireEveryCallReportsIt(t *testing.T, call func(factory, clash string) string) {
+	t.Helper()
 	for _, factory := range []string{"createValidateFn", "createGetValidationErrorsFn", "createMockDataFn", "createJsonEncoderFn", "createJsonDecoderFn", "createParseFn", "getRunTypeId", "getRunType", "createStandardSchema", "createJsonSchemaFn"} {
-		for _, call := range []string{factory + "<" + clash + ">();\n", "declare const value: " + clash + ";\n" + factory + "(value);\n"} {
-			diags := scanForFormatParamDiagnostics(t, ownContainsTypes+call)
-			if len(diags) != 1 || diags[0].Code != diagnostics.CodeFMTInvalidParams || !strings.Contains(diags[0].Args[0], noEntry) {
-				t.Errorf("%s: want one message, got %+v", call, diags)
-			}
+		diags := scanForFormatParamDiagnostics(t, ownContainsTypes+call(factory, "TF.FormattedArray<string[], {contains: number}>"))
+		if len(diags) != 1 || diags[0].Code != diagnostics.CodeFMTInvalidParams || !strings.Contains(diags[0].Args[0], noEntry) {
+			t.Errorf("%s: want one message, got %+v", factory, diags)
 		}
 	}
+}
+
+func TestContainsEntries_EveryCallReportsIt_Static(t *testing.T) {
+	requireEveryCallReportsIt(t, func(factory, clash string) string { return factory + "<" + clash + ">();\n" })
+}
+
+func TestContainsEntries_EveryCallReportsIt_Reflect(t *testing.T) {
+	requireEveryCallReportsIt(t, func(factory, clash string) string {
+		return "declare const value: " + clash + ";\n" + factory + "(value);\n"
+	})
 }
