@@ -30,7 +30,7 @@ type Tagged = `tag${string}`;
 overrideValidate<Tagged>((v): v is Tagged => v === 'tagged');
 type ByTag = Record<Tagged, number>;
 
-type Code = TF.String<{maxLength: 6; pattern: {source: '^c'; mockSamples: ['c']}}>;
+type Code = TF.String<{maxLength: 906; pattern: {source: '^c'; mockSamples: ['c']}}>;
 overrideValidate<Code>((v): v is Code => v === 'other');
 type ByCode = Record<Code, number>;
 
@@ -46,7 +46,7 @@ overrideGetValidationErrors<ListedTag>((_value, path, errors) => {
   out.push({path: path ?? [], expected: 'override'} as never);
   return out;
 });
-type ListedFormat = TF.String<{maxLength: 7}>;
+type ListedFormat = TF.String<{maxLength: 907}>;
 overrideGetValidationErrors<ListedFormat>((_value, path, errors) => {
   const out = errors ?? [];
   out.push({path: path ?? [], expected: 'override'} as never);
@@ -148,7 +148,8 @@ export function registerRecordKeysCase(): void {
     expect(listTag({other: 1} as never)).toEqual(atKey('other'));
     const listFormat = createGetValidationErrorsFn<Record<ListedFormat, number>>();
     expect(listFormat({a: 1} as Record<ListedFormat, number>)).toEqual(atKey('a'));
-    expect(listFormat({longerKey: 1} as Record<ListedFormat, number>)).toEqual(atKey('longerKey'));
+    const tooLong = 'k'.repeat(908);
+    expect(listFormat({[tooLong]: 1} as Record<ListedFormat, number>)).toEqual(atKey(tooLong));
   });
 
   it('RecordKeys — an errors override of a number key gets the number, and no key that is not one', () => {
