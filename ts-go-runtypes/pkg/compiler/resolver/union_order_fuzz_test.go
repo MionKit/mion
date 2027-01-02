@@ -81,8 +81,7 @@ func drawOrderTypes(rng *rand.Rand, recursive bool) orderTypes {
 }
 
 // program writes the types as another build could: imports, first uses and union members shuffled, a file per type.
-// shuffleKeys shuffles the keys of every interface too.
-// Every type is named Item: TypeScript tells interfaces apart by load order, and a function carries the name its type was first seen by.
+// Every type is named Item: TypeScript tells interfaces apart by load order; a function keeps its type's first-seen name.
 func (types orderTypes) program(rng *rand.Rand, call func(string) string, shuffleKeys bool) map[string]string {
 	names := types.names()
 	imports := func(skip string) string {
@@ -128,8 +127,8 @@ func (types orderTypes) program(rng *rand.Rand, call func(string) string, shuffl
 // orderBuild is what a build makes of an orderTypes program.
 type orderBuild struct{ orders, code map[string]string }
 
-// anyKeyOrder keeps what no written key order may change: the member orders, the compact types and the compact encoders.
-// An encoder with helpers is out: they are listed in the written order.
+// anyKeyOrder keeps what no written key order may change.
+// Encoders with helpers are out: they list them in the written order.
 // Discriminators are out: among equally good keys a member still takes the first written.
 func (build orderBuild) anyKeyOrder() orderBuild {
 	kept := orderBuild{orders: map[string]string{}, code: maps.Clone(build.code)}
@@ -186,7 +185,7 @@ func TestFuzz_UnionOrderOracleFires(t *testing.T) {
 }
 
 // TestFuzz_UnionOrder: two builds of the same types give every union one order, and write the same code.
-// The last build also writes its keys in another order, and only its compact types and encoders are compared.
+// The last build also shuffles its keys, so only what anyKeyOrder keeps is compared.
 // Code is compared without recursive types: which of their members is marked circular still follows the first use.
 func TestFuzz_UnionOrder(t *testing.T) {
 	if testing.Short() {

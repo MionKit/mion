@@ -29,7 +29,7 @@ interface Exchange {
   imports: string;
   /** Type and value of each exchange, as source. */
   rows: [type: string, value: string][];
-  /** The builds met the keys in another order, which the keyed JSON follows: only compact writes the same text. */
+  /** Keyed JSON follows the order each build met the keys in: only compact writes the same text. */
   keysReordered?: true;
 }
 
@@ -55,7 +55,7 @@ const sameName = (member: string, value: string): Exchange => ({
   ],
 });
 
-// Each type, and the same type with its keys written in another order, which the second build meets first.
+// The second build meets each `reordered` twin first.
 const REORDERED: Record<string, [body: string, reordered: string, value: string]> = {
   Plain: ['{a: string; b: string}', '{b: string; a: string}', "{a: '1', b: '2'}"],
   Optional: [

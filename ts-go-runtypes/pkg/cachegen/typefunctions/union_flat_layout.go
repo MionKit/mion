@@ -33,17 +33,15 @@ type FlatLayout struct {
 	RoundTripsRaw bool
 	// WireKinds: the JSON kinds the union writes, an index pair being an array.
 	WireKinds jsonKinds
-	// HasDiscriminant is true iff the object members share one required, plain-literal discriminant property.
-	// The merged-prop sub-dispatch then picks a candidate by discriminant VALUE (see FlatPropCandidate.DiscValues).
-	// The discriminant survives a round-trip, so the sub-index stays byte-stable even when a prop's value
-	// normalises to an ambiguous shape (`Record<string, undefined>` → `{}` once JSON drops undefined entries).
+	// HasDiscriminant: the object members share one required, plain-literal property, whose VALUE picks a prop's candidate.
+	// It survives a round-trip, where a prop's own shape may not (`Record<string, undefined>` → `{}`).
 	HasDiscriminant bool
 	// DiscName is the discriminant property name (valid only with HasDiscriminant); DiscIsSafeName is its safe-name flag.
 	DiscName       string
 	DiscIsSafeName bool
 	// DiscValues holds rendered JS discriminant literals, parallel to ObjectMembers.
 	DiscValues []string
-	// PositionalMerged, set only for the compact form, sends the merged object as ONE array, each of MergedProps at its Place.
+	// PositionalMerged (compact only) sends the merged object as ONE array, each of MergedProps at its Place.
 	PositionalMerged bool
 }
 
@@ -570,7 +568,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	restoresKeyIn := make(map[string][]int)
 	strippedByName := make(map[string]bool)
 	var merged []FlatMergedProp
-	// WireIndex order lists the props and numbers the candidates; the candidates then go back to the order they are tried in.
+	// WireIndex lists the props and numbers the candidates, which are then sorted back to the order they are tried in.
 	wireOrder := make([]int, len(objectMembers))
 	for i := range wireOrder {
 		wireOrder[i] = i
