@@ -78,7 +78,8 @@ func (copier *typeCopier) isPlainUse(reference *ast.Node) bool {
 
 // hasLimits asks every type parameter: `Pick<E, 'type'>` breaks on the limit of K, not of T.
 func (copier *typeCopier) hasLimits(typeName *ast.Node) bool {
-	return slices.ContainsFunc(copier.symbolOf(typeName).Declarations, func(declaration *ast.Node) bool {
+	named := copier.symbolOf(typeName)
+	return named != nil && slices.ContainsFunc(named.Declarations, func(declaration *ast.Node) bool {
 		// `Map` is also a variable, and TypeParameters panics on one.
 		isType := ast.IsInterfaceDeclaration(declaration) || ast.IsTypeAliasDeclaration(declaration) || ast.IsClassLike(declaration)
 		return isType && slices.ContainsFunc(declaration.TypeParameters(), func(param *ast.Node) bool {
