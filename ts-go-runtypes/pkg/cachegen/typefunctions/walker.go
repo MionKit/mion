@@ -169,6 +169,8 @@ const (
 	factRestoreKeyGuard
 	factMockLoop
 	factMockImpossible
+	// factMayDropKey is mayDropKeyOf, its id the two of a pair.
+	factMayDropKey
 	factCount
 )
 
@@ -178,6 +180,7 @@ const (
 // names the node's full reachable set, which is the same whichever parent asked. One per dispatch.
 type FactsTable struct {
 	verdicts [factCount]map[string]bool
+	holds    reflection.HoldsMemo
 }
 
 // NewFactsTable returns an empty predicate memo.

@@ -91,6 +91,12 @@ const REORDERED: Record<string, [body: string, reordered: string, value: string]
     "{t: bigint; k: 'q'} | {s: string; t: string; k: 'p'}",
     "{k: 'p', t: '5', s: 's'}",
   ],
+  Narrower: ['{a?: unknown} | {c: number; a: Date}', '{a: Date; c: number} | {a?: unknown}', '{c: 1, a: new Date(0)}'],
+  Deeper: [
+    '{p: {x: {id: string}; y: {id: string}}} | {p: {x: {id: string; e?: string}; y: {id: string; f?: string}}}',
+    '{p: {y: {f?: string; id: string}; x: {e?: string; id: string}}} | {p: {y: {id: string}; x: {id: string}}}',
+    "{p: {x: {id: 'x'}, y: {id: 'y', f: 'f'}}}",
+  ],
   KeepsKeys: [
     '{b: string; a: string; [key: string]: string}',
     '{[key: string]: string; a: string; b: string}',

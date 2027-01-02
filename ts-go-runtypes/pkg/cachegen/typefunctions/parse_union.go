@@ -421,8 +421,19 @@ func emitNonEnvelopedUnionParse(ctx *EmitContext, v *codenode.Accessor, layout F
 	label := ctx.NextLocalVar("u")
 	var body codeBuilder
 	body.text(label + ":{")
-
-	atomicArms, ok := emitGroupedNonEnvelopedAtomics(ctx, v, layout.AtomicMembers, len(layout.ObjectMembers) > 0, checkMemberKeys, label, strategy)
+	// nil for a member whose JSON is not its value.
+	raw := make([]*reflection.RunType, len(layout.AtomicMembers))
+	for i, member := range layout.AtomicMembers {
+		if member.Arm.class == decodeRaw && member.ClassName == "" {
+			raw[i] = member.Ref
+		}
+	}
+	keepsAll, untried, ok := emitKeepsAllArms(ctx, v, v, raw, nil, checkMemberKeys, label, strategy)
+	if !ok {
+		return RTCode{Type: CodeNS}
+	}
+	body.node(keepsAll)
+	atomicArms, ok := emitGroupedNonEnvelopedAtomics(ctx, v, layout.AtomicMembers, untried, len(layout.ObjectMembers) > 0, checkMemberKeys, label, strategy)
 	if !ok {
 		return RTCode{Type: CodeNS}
 	}
@@ -488,4 +499,60 @@ func wirePreGuard(kinds jsonKinds, v *codenode.Accessor) *codenode.Node {
 		return unknownKeysObjectGuard(v)
 	}
 	return jsonKindsGuard(kinds, v)
+}
+
+// bareMayDropKey: a shared prop is written bare, and one candidate may drop a key of another.
+func (layout FlatLayout) bareMayDropKey(ctx *EmitContext) bool {
+	return slices.ContainsFunc(layout.MergedProps, func(mp FlatMergedProp) bool {
+		for i, one := range mp.Candidates {
+			for j, other := range mp.Candidates {
+				if i != j && mp.shareWire(i, j) && mayDropKeyOf(one.ChildRef, other.ChildRef, ctx) {
+					return true
+				}
+			}
+		}
+		return false
+	})
+}
+
+// emitKeepsAllArms tries a member before its turn when an earlier one would drop a key of src and it drops none.
+// untried tests, per member that has such an arm, that the arm did not run: a second try would double per level.
+func emitKeepsAllArms(ctx *EmitContext, v, src *codenode.Accessor, members []*reflection.RunType, guard func(member int) *codenode.Node, checkMemberKeys bool, label string, strategy parseStrategy) (arms *codenode.Node, untried map[int]string, ok bool) {
+	// Only a clone drops keys: mutate keeps src, compact numbers such members, and a key check refuses them.
+	if strategy != parseStrategyClone || checkMemberKeys || ctx.ChecksUnknownKeys() {
+		return nil, nil, true
+	}
+	var out codeBuilder
+	untried = map[int]string{}
+	for i, member := range members {
+		var earlierDrops []*codenode.Node
+		tests := make([]*codenode.Node, 2)
+		for j, other := range members {
+			if i == j || member == nil || other == nil {
+				continue
+			}
+			if j < i && mayDropKeyOf(other, member, ctx) {
+				earlierDrops = append(earlierDrops, dropsKeyOf(other, member, ctx, src))
+			}
+			if mayDropKeyOf(member, other, ctx) {
+				tests = append(tests, codenode.Not(dropsKeyOf(member, other, ctx, src)))
+			}
+		}
+		if len(earlierDrops) == 0 {
+			continue
+		}
+		if guard != nil {
+			tests[0] = guard(i)
+		}
+		tests[1] = codenode.Group(anyTest(earlierDrops))
+		local, parsed, compiled := compileParseChild(ctx, member, "el", src)
+		if !compiled {
+			return nil, nil, false
+		}
+		tried := ctx.NextLocalVar("tried")
+		untried[i] = "!" + tried
+		out.add("let "+tried+"=false;if(", allOf(tests...), "){"+tried+"=true;",
+			emitParseUnionTryArm(ctx, v, src, local, parsed, ctx.ResolveRef(member), "", false, label, false).Node, "}")
+	}
+	return out.done(CodeS).Node, untried, true
 }

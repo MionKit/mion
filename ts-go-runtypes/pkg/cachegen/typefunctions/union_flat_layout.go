@@ -104,6 +104,8 @@ type FlatMergedProp struct {
 	Placeholder string
 	// EnumGuard: some member guards the key (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
 	EnumGuard bool
+	// OnlyProp: the object members declare no other.
+	OnlyProp bool
 	// NeedsDiscriminator: every candidate is `[WireIndex, value]`, as two decode one JSON kind differently.
 	NeedsDiscriminator bool
 	// RestoresKeyIn lists the ObjectMembers whose restore writes its key back when JSON dropped it (restoresKey).
@@ -375,11 +377,13 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 		}
 		arms = append(arms, atomicDispatchArm{Member: m, Guard: codenode.Code(slot, "&&", v, "?.constructor===", slot, ".cls")})
 	}
-	for _, m := range layout.AtomicMembers {
+	for i, m := range layout.AtomicMembers {
 		if m.ClassName != "" {
 			continue
 		}
-		arms = append(arms, atomicDispatchArm{Member: m, Guard: atomicStructuralGuard(m.Resolved, ctx, v)})
+		guard := keepsKeysFirst(atomicStructuralGuard(m.Resolved, ctx, v), m.Resolved, layout.laterStructural(i), ctx, v)
+		guard = layout.leavesToObject(guard, m, ctx, v)
+		arms = append(arms, atomicDispatchArm{Member: m, Guard: guard})
 	}
 	for _, m := range layout.AtomicMembers {
 		if m.ClassName == "" {
@@ -388,6 +392,33 @@ func (layout FlatLayout) atomicEncodeDispatch(v *codenode.Accessor, ctx *EmitCon
 		arms = append(arms, atomicDispatchArm{Member: m, Guard: atomicStructuralGuard(m.Resolved, ctx, v)})
 	}
 	return joinStatementCodes(lookups...), arms
+}
+
+// laterStructural is the types of the structural arms tried after that of atomic member at.
+func (layout FlatLayout) laterStructural(at int) []*reflection.RunType {
+	var later []*reflection.RunType
+	for _, other := range layout.AtomicMembers[at+1:] {
+		if other.ClassName == "" {
+			later = append(later, other.Resolved)
+		}
+	}
+	return later
+}
+
+// leavesToObject: an index signature or `object`, tried first, leaves the value to a narrower object member that drops no key of it.
+func (layout FlatLayout) leavesToObject(guard *codenode.Node, m FlatAtomic, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
+	isOpen := m.Resolved.Kind == reflection.KindObject || isObjectLikeKind(m.Resolved.Kind) && objectHasIndexSignature(m.Resolved, ctx)
+	if !layout.NeedsDiscriminator || !isOpen {
+		return guard
+	}
+	tests := []*codenode.Node{guard}
+	for _, object := range layout.ObjectMembers {
+		if holdsAllOf(object.Resolved, m.Resolved, ctx) && !holdsAllOf(m.Resolved, object.Resolved, ctx) {
+			takes := allOf(codenode.Not(dropsKeyOf(object.Resolved, m.Resolved, ctx, v)), unionMemberValidateCheck(object.Resolved, ctx, v))
+			tests = append(tests, codenode.Not(takes))
+		}
+	}
+	return codenode.Group(allOf(tests...))
 }
 
 // claimedBefore: a structural arm tried before the class's own could accept an instance of it.
@@ -436,7 +467,7 @@ func writesObject(rt *reflection.RunType, ctx *EmitContext) bool {
 }
 
 // mayHoldKeysOf: a value of rt can hold every key shape's guard asks for. True when unsure.
-// Not mayAccept: that one takes `key: X | undefined` as always there, and Node's JSON depends on its answers.
+// Not mayAccept: that one is unsure of every shape with an index signature.
 func mayHoldKeysOf(rt, shape *reflection.RunType, ctx *EmitContext) bool {
 	if !isPlainObject(rt, ctx) || wireShapeOf(shape, ctx) != wireObject {
 		return true
@@ -694,14 +725,62 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 		merged[i].HasStrippedCandidate = strippedByName[merged[i].Name]
 		// Absent from a stripped sibling's projection, so never Required, or the emit mis-drops the `=== undefined` check.
 		merged[i].Required = allPresent && !hasOptionalDecl[merged[i].Name] && !merged[i].HasStrippedCandidate
+		merged[i].OnlyProp = len(merged) == 1
 		for _, candidate := range merged[i].Candidates {
 			slices.Sort(candidate.Members)
 		}
-		slices.SortFunc(merged[i].Candidates, func(left, right FlatPropCandidate) int {
-			return cmp.Compare(left.Members[0], right.Members[0])
-		})
+		merged[i].Candidates = reflection.NarrowFirst(merged[i].Candidates,
+			func(one, other FlatPropCandidate) int { return cmp.Compare(one.Members[0], other.Members[0]) },
+			func(one, other FlatPropCandidate) bool { return holdsAllOf(one.ChildRef, other.ChildRef, ctx) })
+	}
+	if propsDisagree(merged) {
+		sortByNarrowMember(merged, len(objectMembers), ctx)
 	}
 	return merged
+}
+
+// propsDisagree: two props try two members in opposite orders. Each could take its own, and no parser accepts the mix.
+func propsDisagree(merged []FlatMergedProp) bool {
+	byID := func(one, other FlatPropCandidate) int { return cmp.Compare(one.Members[0], other.Members[0]) }
+	if !slices.ContainsFunc(merged, func(mp FlatMergedProp) bool { return !slices.IsSortedFunc(mp.Candidates, byID) }) {
+		return false
+	}
+	before := map[[2]int]bool{}
+	for _, mp := range merged {
+		var tried []int
+		for _, cand := range mp.Candidates {
+			for _, member := range cand.Members {
+				for _, earlier := range tried {
+					if before[[2]int{member, earlier}] {
+						return true
+					}
+					before[[2]int{earlier, member}] = true
+				}
+			}
+			tried = append(tried, cand.Members...)
+		}
+	}
+	return false
+}
+
+// sortByNarrowMember gives every prop one member order: the member whose types are narrower under the keys both declare.
+func sortByNarrowMember(merged []FlatMergedProp, count int, ctx *EmitContext) {
+	members := make([]int, count)
+	for i := range members {
+		members[i] = i
+	}
+	members = reflection.NarrowFirst(members, cmp.Compare[int], func(one, other int) bool {
+		return !slices.ContainsFunc(merged, func(mp FlatMergedProp) bool {
+			mine, theirs := mp.candidateOf(one), mp.candidateOf(other)
+			return mine >= 0 && theirs >= 0 && !holdsAllOf(mp.Candidates[mine].ChildRef, mp.Candidates[theirs].ChildRef, ctx)
+		})
+	})
+	for _, mp := range merged {
+		first := func(cand FlatPropCandidate) int {
+			return slices.IndexFunc(members, func(member int) bool { return slices.Contains(cand.Members, member) })
+		}
+		slices.SortFunc(mp.Candidates, func(one, other FlatPropCandidate) int { return cmp.Compare(first(one), first(other)) })
+	}
 }
 
 // wireIndexesOf numbers the members that reach the JSON, gap-free, in the order of the union's children.

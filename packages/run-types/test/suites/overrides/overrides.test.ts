@@ -19,6 +19,7 @@ import {registerOptionalPositionsCase} from './OptionalPositions.ts';
 import {registerEveryCallCase} from './EveryCall.ts';
 import {registerParseValidateCase} from './ParseValidate.ts';
 import {registerRecordKeysCase} from './RecordKeys.ts';
+import {registerUnionMemberPickCase} from './UnionMemberPick.ts';
 import {registerOverrideCase} from './overrideAsserts.ts';
 
 describe('overrides', () => {
@@ -39,4 +40,5 @@ describe('overrides', () => {
   registerEveryCallCase();
   registerParseValidateCase();
   registerRecordKeysCase();
+  registerUnionMemberPickCase();
 });

@@ -1075,7 +1075,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, a
 		}
 		accessor := vObj.Member(mp.Name, mp.IsSafeName)
 		compile := func(read *codenode.Accessor) (RTCode, bool) {
-			return emitMergedPropPrepareSafe(mp, only, read, discAccessor, layout.valueTest(vObj, ctx), ctx)
+			return emitMergedPropPrepareSafe(mp, only, read, discAccessor, layout.valueTest(vObj, ctx), layout.losesTest(vObj, ctx), ctx)
 		}
 		var propCode RTCode
 		if optional && (arm >= 0 || layout.castsOnlyObject(ctx)) {
@@ -1239,7 +1239,7 @@ func emitMergedObjectOpenClone(layout FlatLayout, v *codenode.Accessor, props []
 
 // emitMergedPropPrepareSafe is emitMergedPropPrepare's clone analog and returns an EXPRESSION.
 // only is the candidate a typed arm declares, -1 for any member: TS refuses a sibling's fields there.
-func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccessor *codenode.Accessor, fits memberTest, ctx *EmitContext) (RTCode, bool) {
+func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccessor *codenode.Accessor, fits memberTest, loses pairTest, ctx *EmitContext) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
 		return safeChildCode(mp.Candidates[0].ChildRef, accessor, ctx)
 	}
@@ -1288,7 +1288,7 @@ func emitMergedPropPrepareSafe(mp FlatMergedProp, only int, accessor, discAccess
 		if useDisc {
 			guard = discCandidateGuard(discAccessor, cand.DiscValues)
 		} else {
-			guard = mp.pickGuard(i, atomicStructuralGuard(cand.Resolved, ctx, accessor), fits, ctx)
+			guard = mp.pickGuard(i, atomicStructuralGuard(cand.Resolved, ctx, accessor), fits, loses, ctx)
 		}
 		if name := mp.nullableClassCandidate(i); name != "" {
 			arms = append(arms, statements("if(", guard.Ungrouped(), "){", classCandidateReturn(name, codes[i], ctx).Node, "}"))

@@ -320,7 +320,7 @@ const SUITES = [
   {name: 'features/scriptcStrictClassSerializer', noCompile: 0, noRun: 1},
   {name: 'features/scriptcStrictFastPath', noCompile: 0, noRun: 0},
   {name: 'features/scriptcTargetWire', noCompile: 0, noRun: 0},
-  {name: 'features/serializationNoop', noCompile: 0, noRun: 0},
+  {name: 'features/serializationNoop', noCompile: 0, noRun: 0, solo: true}, // asserts that no entry of its types is loaded
   {name: 'features/standardSchemaSuite', noCompile: 327, noRun: 0, noCompileReason: 'Object.values over the case groups is unknown[] (scriptc 0.6.1 SC2009)'},
   {name: 'features/symbol-keyed-member-drop', noCompile: 0, noRun: 0},
   {name: 'features/symbolLiteralWire', noCompile: 0, noRun: 0},
@@ -347,6 +347,7 @@ const SUITES = [
   {name: 'features/unionDecodeAgree', noCompile: 24, noRun: 0, noCompileReason: 'narrowed type assertion at runtime (scriptc 0.6.1)'},
   {name: 'features/unionEncodeMemberPick', noCompile: 0, noRun: 0},
   {name: 'features/unionEnvelopeIndex', noCompile: 0, noRun: 0},
+  {name: 'features/unionMemberKeepsKeys', noCompile: 0, noRun: 12},
   {name: 'features/unionNeedsDiscriminator', noCompile: 0, noRun: 1},
   {name: 'features/unionParseKeepsKeys', noCompile: 0, noRun: 1},
   {name: 'features/unionRestoreDroppedKey', noCompile: 0, noRun: 1},
@@ -465,6 +466,22 @@ const NO_RUN_TESTS = {
   // The binary types a JSON value as the first union member that fits; a missing `any` field fits, so it adds the key.
   'features/unionParseKeepsKeys': ['=a parser that refuses unknown keys picks as before > checkUnknowns writes no key back'],
   'features/unionRestoreDroppedKey': ['=a value valid for a member without the key is left alone > and keeps every key it has'],
+  // A binary refuses to cast a Map or a Set whose items have an optional key to a union of two,
+  // and to take one that `mutate` wrote into, with or without a union.
+  'features/unionMemberKeepsKeys': [
+    '=a value of one member comes back equal > clone: mapValues',
+    '=a value of one member comes back equal > clone: mapKeys',
+    '=a value of one member comes back equal > clone: setItems',
+    '=a value of one member comes back equal > clone: keyNamedValues',
+    '=a value of one member comes back equal > mutate: mapValues',
+    '=a value of one member comes back equal > mutate: mapKeys',
+    '=a value of one member comes back equal > mutate: setItems',
+    '=a value of one member comes back equal > mutate: keyNamedValues',
+    '=a value of one member comes back equal > compact: mapValues',
+    '=a value of one member comes back equal > compact: mapKeys',
+    '=a value of one member comes back equal > compact: setItems',
+    '=a value of one member comes back equal > compact: keyNamedValues',
+  ],
   // The in-place encoder writes `null` over a slot typed `number | undefined`, which a binary refuses.
   'features/optionalTupleSlot': [
     '=an optional tuple slot after a round trip > decoder mutate: undefined',
@@ -802,6 +819,7 @@ const JS_ONLY_FILES = [
   {file: 'features/unsupported-conversion.test.ts', reason: 'spawns mion convert subprocesses over temp files'},
   {file: 'features/wireTypesEveryNode.integration.test.ts', reason: 'spawns mion compile and tsc over temp files'},
   {file: 'features/wireTypesEveryNodeJs.test.ts', reason: 'the scriptc target refuses any, unknown, a method, a record of undefined, a template key index and the mutate strategy; the binary refuses a serialized class through PrepareForJsonFn'},
+  {file: 'features/unionMemberDepth.test.ts', reason: 'counts key reads through a Proxy'},
 ];
 
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));

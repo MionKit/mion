@@ -61,6 +61,8 @@ type unionMerge struct {
 	laterKeys [][]int
 	// runs comes from objectMemberRuns: one shape each, so a run's first member declares its keys.
 	runs [][]int
+	// checks are each member's tests before it is tried.
+	checks [][]string
 	// fits names each run's emitted flag.
 	fits []string
 }
@@ -73,8 +75,8 @@ func anyOf(flags []string) *codenode.Node {
 	return some.Done()
 }
 
-func newUnionMerge(ctx *EmitContext, layout FlatLayout, src *codenode.Accessor, laterKeys, runs [][]int) unionMerge {
-	merge := unionMerge{ctx: ctx, layout: layout, src: src, laterKeys: laterKeys, runs: runs}
+func newUnionMerge(ctx *EmitContext, layout FlatLayout, src *codenode.Accessor, laterKeys, runs [][]int, checks [][]string) unionMerge {
+	merge := unionMerge{ctx: ctx, layout: layout, src: src, laterKeys: laterKeys, runs: runs, checks: checks}
 	for range runs {
 		merge.fits = append(merge.fits, ctx.NextLocalVar("fit"))
 	}
@@ -179,18 +181,18 @@ func (merge unionMerge) parseRun(run int, strategy parseStrategy) (local *codeno
 }
 
 // tryArm runs body when the run may fit; a refused wire moves on to the next one.
-func (merge unionMerge) tryArm(run int, subSlots []parseSubWrapSlot, body *codenode.Node) RTCode {
-	ctx, resolved := merge.ctx, merge.layout.ObjectMembers[merge.runs[run][0]].Resolved
+func (merge unionMerge) tryArm(run int, body *codenode.Node) RTCode {
+	ctx, first := merge.ctx, merge.runs[run][0]
 	errVar := ctx.NextLocalVar("e")
 	arm := statements("try{", body, "}catch("+errVar+"){if(!", ctx.utl(), ".isInvalid("+errVar+"))throw "+errVar+"}")
-	if guard := allOf(allGrouped(memberSubWrapChecks(resolved, subSlots, ctx)), looseCheckGate(resolved, ctx, merge.src)); guard != nil {
+	if guard := allOf(allGrouped(merge.checks[first]), looseCheckGate(merge.layout.ObjectMembers[first].Resolved, ctx, merge.src)); guard != nil {
 		return ifCode(guard, "{", arm, "}")
 	}
 	return arm
 }
 
 // emitArms leaves src unchanged, so a later run's keys are copied from its own result.
-func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSlot, label string, strategy parseStrategy) (RTCode, bool) {
+func (merge unionMerge) emitArms(v *codenode.Accessor, label string, strategy parseStrategy) (RTCode, bool) {
 	ctx, kept := merge.ctx, merge.ctx.element("kept", merge.src)
 	var out codeBuilder
 	last, drops := len(merge.runs)-1, merge.dropOtherNames(kept)
@@ -229,14 +231,14 @@ func (merge unionMerge) emitArms(v *codenode.Accessor, subSlots []parseSubWrapSl
 			}
 			arm.node(added)
 		}
-		out.code(merge.tryArm(run, subSlots, arm.done(CodeS).Node))
+		out.code(merge.tryArm(run, arm.done(CodeS).Node))
 	}
 	out.add("if(", kept, "!==undefined){", drops, v, "=", kept, ";break "+label+"}")
 	return out.done(CodeS), true
 }
 
 // emitArmsInPlace tests the runs before any rewrite: a rewritten key fits no other run.
-func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSubWrapSlot, label string) (RTCode, bool) {
+func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, label string) (RTCode, bool) {
 	ctx, src, tests := merge.ctx, merge.src, merge.ctx.NextLocalVar("t")
 	var out, rewrites, added codeBuilder
 	out.text("let " + strings.Join(merge.fits, "=false,") + "=false;" + tests + ":{")
@@ -261,7 +263,7 @@ func (merge unionMerge) emitArmsInPlace(v *codenode.Accessor, subSlots []parseSu
 			arm.ifNode(settles)
 		}
 		arm.text("break " + tests + ";")
-		out.code(merge.tryArm(run, subSlots, arm.done(CodeS).Node))
+		out.code(merge.tryArm(run, arm.done(CodeS).Node))
 
 		first := codenode.List{Separator: "&&"}
 		first.Add(merge.fits[run])

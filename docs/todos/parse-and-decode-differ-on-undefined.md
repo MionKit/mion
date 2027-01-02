@@ -35,7 +35,21 @@ rewrites in parse, which only changed when it was found.
    // {id: undefined, a: 's'} is written as {"a":"s"}: decode reads it, parse throws `expected union at $, got object`
    ```
 
-   Without the union it works. The union member work may fix it on the way: run it first.
+   Without the union it works. Run again after the union member work, 2027-01-02: still so, in all three strategies.
+4. The same with `any` beside it, in all three strategies:
+
+   ```ts
+   type U = {c?: string} | {c?: any; id: string | undefined};
+   // {id: undefined, c: 5} is written as {"c":5}: decode reads it, parse throws `expected union at $, got object`
+   ```
+
+5. An empty list beside a tuple whose slot takes `undefined`, in `clone` and `compact`. Parse and decode agree, but the
+   value comes back changed; `mutate` keeps it:
+
+   ```ts
+   type U = {b?: unknown[]} | {b: [unknown | null]; id: string};
+   // {b: []} is written as {"b":[null]}, and comes back as {b: [null]}
+   ```
 
 ## Direction
 
@@ -48,6 +62,7 @@ None.
 
 ## Done when
 
-- All three cases give one answer in parse and in decode with validate, in each strategy, through both call shapes.
+- Cases 1 to 4 give one answer in parse and in decode with validate, in each strategy, through both call shapes.
+- Case 5 comes back as `{b: []}` in each strategy.
 - The parse fuzz lane passes with 2,500 rounds on three seeds.
 - The simplify-comments pass ran on every touched source file, as its own commit.

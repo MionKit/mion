@@ -860,14 +860,14 @@ func emitGroupedTryBlock(
 	return block, true
 }
 
-func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, members []FlatAtomic, hasObjectMembers bool, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
+func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, members []FlatAtomic, untried map[int]string, hasObjectMembers bool, checkMemberKeys bool, label string, strategy parseStrategy) (RTCode, bool) {
 	compactMode := strategy == parseStrategyCompact
 	keys := make([]string, len(members))
 	groupable := make([]bool, len(members))
 	for i, member := range members {
 		keys[i], groupable[i] = baseShapeKey(member.Resolved, ctx, compactMode)
 		// A member read from another JSON kind (Date from a string) parses alone, under its wire kind.
-		groupable[i] = groupable[i] && member.Arm.class == decodeRaw
+		groupable[i] = groupable[i] && member.Arm.class == decodeRaw && untried[i] == ""
 	}
 
 	consumed := make([]bool, len(members))
@@ -961,7 +961,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 			arms.text("break " + label + ";")
 			continue
 		}
-		wireGuard := wirePreGuard(member.Arm.kinds, v)
+		wireGuard := allOf(wirePreGuard(member.Arm.kinds, v), codenode.Atom(untried[i]))
 		end := ctx.proving(proven{at: v, kinds: member.Arm.kinds})
 		local, childRT, ok := compileParseChild(ctx, member.Ref, "el", v)
 		end()
@@ -1019,16 +1019,34 @@ func emitTryObjectMemberArms(ctx *EmitContext, v, src *codenode.Accessor, layout
 	for i, member := range members {
 		subChecks[i] = memberSubWrapChecks(member.Resolved, subSlots, ctx)
 	}
+	var body codeBuilder
+	if layout.bareMayDropKey(ctx) {
+		refs := make([]*reflection.RunType, len(members))
+		for i, member := range members {
+			refs[i] = member.Ref
+		}
+		keepsAll, untried, ok := emitKeepsAllArms(ctx, v, src, refs, func(i int) *codenode.Node {
+			return allOf(allGrouped(subChecks[i]), looseCheckGate(members[i].Resolved, ctx, src))
+		}, checkMemberKeys, label, strategy)
+		if !ok {
+			return RTCode{}, false
+		}
+		body.node(keepsAll)
+		for i, test := range untried {
+			subChecks[i] = append(subChecks[i], test)
+		}
+	}
 	runs := objectMemberRuns(ctx, members, subChecks, strategy == parseStrategyCompact)
 	if laterKeys := layout.laterKeys(checkMemberKeys, ctx); laterKeys != nil {
-		merge := newUnionMerge(ctx, layout, src, laterKeys, runs)
+		merge := newUnionMerge(ctx, layout, src, laterKeys, runs, subChecks)
 		if strategy == parseStrategyMutate {
-			return merge.emitArmsInPlace(v, subSlots, label)
+			return merge.emitArmsInPlace(v, label)
 		}
-		return merge.emitArms(v, subSlots, label, strategy)
+		arms, ok := merge.emitArms(v, label, strategy)
+		body.code(arms)
+		return body.done(CodeS), ok
 	}
 
-	var body codeBuilder
 	emitSingle := func(i int) bool {
 		member := members[i]
 		local, childRT, ok := compileUnionObjectMemberParse(ctx, member, "el", src, strategy)

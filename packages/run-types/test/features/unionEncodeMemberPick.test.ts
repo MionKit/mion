@@ -190,10 +190,10 @@ describe('every strategy reads back the type that was written', () => {
   });
 });
 
-it('a value two members accept takes the first type, as before', () => {
+it('a value two members accept takes the narrower type', () => {
   type Shared = {held: any; a: string} | {held: Date; a: string; b?: number};
   const wire = createJsonEncoderFn<Shared>()({held: new Date(0), a: 'x'});
-  expect(wire).toBe('{"held":[0,"1970-01-01T00:00:00.000Z"],"a":"x"}');
+  expect(wire).toBe('{"held":[1,"1970-01-01T00:00:00.000Z"],"a":"x"}');
 });
 
 it('a wire written before still reads', () => {
