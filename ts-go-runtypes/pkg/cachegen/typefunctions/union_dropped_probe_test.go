@@ -82,7 +82,7 @@ func dropsCallText(ctx *EmitContext, test *codenode.Node) string {
 	return text
 }
 
-// Every kind has an arm, and its row is the test for a key only the other type declares.
+// Each row is the test for a key only the other type declares.
 func TestDropsKeyOf_EveryKindHasARow(t *testing.T) {
 	types := dropsTypes()
 	type row struct {

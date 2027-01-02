@@ -4,8 +4,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// finalizeUnion runs once the outermost type is complete. A narrower member goes before a wider one,
-// which would take its values.
+// finalizeUnion runs once the outermost type is complete. A wider member going first would take a narrower one's values.
 // UnionDiscriminators[i] belongs to SafeUnionChildren[i], nil for a non-object; SafeUnionChildren reuses Children's refs.
 func (cache *Cache) finalizeUnion(node *reflection.RunType) {
 	if len(node.Children) <= 1 {
@@ -25,8 +24,7 @@ func (cache *Cache) finalizeUnion(node *reflection.RunType) {
 	cache.markDiscriminators(node, sortedObjects)
 }
 
-// splitUnionItems sends object-like members to objectRefs and atomics to simpleItems. The types that take any object
-// go to lastItems: `object`, then the FIRST any/unknown member; later ones are dropped.
+// splitUnionItems ends with the types that take any object: `object`, then the first any/unknown, dropping later ones.
 //
 //mion:kind-subset
 func (cache *Cache) splitUnionItems(children []*reflection.RunType) (simpleItems, objectRefs, lastItems []*reflection.RunType) {

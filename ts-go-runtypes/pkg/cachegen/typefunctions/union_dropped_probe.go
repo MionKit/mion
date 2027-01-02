@@ -8,8 +8,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// union_dropped_probe.go tests a value for keys that one type would drop and another keep. It reads key names only:
-// a validator at every level would cost twice as much per level.
+// union_dropped_probe.go tests a value for keys one type drops and another keeps. It reads key names only:
+// a validator at every level would double the cost per level.
 
 // dropsKeyOf tests v for data that other declares and one does not; nil when there is never any.
 func dropsKeyOf(one, other *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
@@ -36,7 +36,7 @@ func losesTo(one, other *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	return allOf(drops, codenode.Not(dropsKeyOf(other, one, ctx, v)), unionMemberValidateCheck(other, ctx, v))
 }
 
-// dropsWalk visits each pair of types once and gives it its own function: types that share parts double per level inline.
+// dropsWalk gives each pair of types one function: inline, types that share parts double per level.
 type dropsWalk struct {
 	ctx *EmitContext
 	// entry keys the functions: what a recursive pair leaves out depends on where the walk began. Empty writes none.
@@ -81,7 +81,7 @@ func (walk dropsWalk) functionOf(one, other *reflection.RunType) *codenode.Node 
 	})
 }
 
-// dropsVisitor answers by one's kind, each case for a value other accepts too.
+// dropsVisitor expects a value other accepts too.
 //
 //mion:visitor TestDropsKeyOf_EveryKindHasARow
 func (walk dropsWalk) dropsVisitor(one, other *reflection.RunType, v *codenode.Accessor) *codenode.Node {
@@ -110,7 +110,6 @@ func (walk dropsWalk) dropsVisitor(one, other *reflection.RunType, v *codenode.A
 	panic("unreachable")
 }
 
-// armsOf asks drops of other, or one of each arm.
 func (walk dropsWalk) armsOf(one, other *reflection.RunType, v *codenode.Accessor, drops func() *codenode.Node) *codenode.Node {
 	if other.Kind != reflection.KindUnion {
 		return drops()
@@ -141,7 +140,6 @@ func (walk dropsWalk) everyArmDrops(one, other *reflection.RunType, v *codenode.
 	return allOf(tests...)
 }
 
-// listDrops looks at each slot of a tuple, and at every item of a list or a rest.
 func (walk dropsWalk) listDrops(one, other *reflection.RunType, v *codenode.Accessor) *codenode.Node {
 	var tests []*codenode.Node
 	last := max(len(one.Children), len(other.Children), 1) - 1
@@ -187,7 +185,6 @@ func (walk dropsWalk) itemAt(list *reflection.RunType, i int) (item *reflection.
 	return slot.Child, repeats
 }
 
-// builtinDrops looks at the keys and values of a Map, and at the items of a Set.
 func (walk dropsWalk) builtinDrops(one, other *reflection.RunType, v *codenode.Accessor) *codenode.Node {
 	isAny := reflection.IsAnyValue(other)
 	if !isAny && (one.SubKind != other.SubKind || len(one.Arguments) != len(other.Arguments)) {

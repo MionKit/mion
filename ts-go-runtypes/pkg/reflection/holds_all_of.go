@@ -2,7 +2,7 @@ package reflection
 
 import "slices"
 
-// HoldsMemo keeps HoldsAllOf's answers and each object's keys. Not safe for concurrent use.
+// HoldsMemo is not safe for concurrent use.
 type HoldsMemo struct {
 	answers map[[2]*RunType]bool
 	keys    map[*RunType]ObjectKeys
@@ -62,8 +62,6 @@ func (walk *holdsWalk) visit(one, other *RunType) bool {
 	return holds
 }
 
-// holdsVisitor answers by one's kind; each case reads other through armsOf.
-//
 //mion:visitor TestHoldsAllOf_EveryKindHasARow
 func (walk *holdsWalk) holdsVisitor(one, other *RunType) bool {
 	switch one.Kind {
@@ -178,7 +176,7 @@ func (walk *holdsWalk) objectHolds(one, other *RunType) bool {
 	return own.Index == nil || walk.visit(own.Index, keys.Index)
 }
 
-// toldApart: both objects hold a literal under one key, and not the same one, so no value is of both.
+// toldApart: one key holds a different literal in each, so no value is of both.
 func (walk *holdsWalk) toldApart(one, other *RunType) bool {
 	if one.SubKind != SubKindNone || one.Kind != KindObjectLiteral && one.Kind != KindClass {
 		return false
@@ -221,8 +219,7 @@ func (keys ObjectKeys) Of(name string) *RunType {
 	return keys.Index
 }
 
-// KeysOf reads the keys the codecs write: no method, static or symbol key, and no value that is not data.
-// A pattern counts as an index signature, the last one wins.
+// KeysOf reads only the keys the codecs write. A pattern counts as an index signature, the last one wins.
 func (memo *HoldsMemo) KeysOf(rt *RunType, resolve func(*RunType) *RunType) ObjectKeys {
 	if keys, known := memo.keys[rt]; known {
 		return keys
@@ -254,8 +251,7 @@ func (memo *HoldsMemo) KeysOf(rt *RunType, resolve func(*RunType) *RunType) Obje
 	return keys
 }
 
-// NarrowFirst orders items: again and again the first by compare that no item left is narrower than.
-// Two that each hold all of the other tie; so does a ring of narrower ones.
+// NarrowFirst repeatedly takes the first by compare that no item left is narrower than; ties and rings follow compare.
 func NarrowFirst[T any](items []T, compare func(one, other T) int, holds func(one, other T) bool) []T {
 	left := slices.SortedFunc(slices.Values(items), compare)
 	sorted := make([]T, 0, len(items))

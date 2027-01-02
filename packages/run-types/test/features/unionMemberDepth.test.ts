@@ -8,13 +8,13 @@ type SharedList = {k?: SharedList; a?: string}[] | {k?: SharedList; b?: string}[
 const nested =
   (wrap: (level: object) => unknown) =>
   (depth: number, bottom: unknown): unknown => {
-    let value = bottom;
+    let value = structuredClone(bottom);
     for (let i = 0; i < depth; i++) value = wrap(i % 2 ? {k: value, a: 'a'} : {k: value, b: 'b'});
     return value;
   };
 
 let reads = 0;
-// counted is value with every key read from it, at any depth, added to reads.
+// counted adds every key read from value, at any depth, to reads.
 function counted(value: any): any {
   if (typeof value !== 'object' || value === null) return value;
   return new Proxy(value, {
@@ -25,7 +25,7 @@ function counted(value: any): any {
   });
 }
 
-// countJsonReads makes JSON.parse hand out counted values, as the decoders and parsers call it themselves.
+// The decoders and parsers call JSON.parse themselves.
 function countJsonReads() {
   const parseJson = JSON.parse;
   vi.spyOn(JSON, 'parse').mockImplementation((text: string) => counted(parseJson(text)));
@@ -45,7 +45,7 @@ function readsOf(run: () => unknown, mayThrow: boolean): number {
 // Each of these reads a level a fixed number of times. The others also validate the value below at every level.
 const readsALevelOnce = ['encode mutate', 'decode compact', 'parse clone', 'parse compact'];
 
-// Twice the depth costs twice as much, or four times with a validator per level: a cost that doubles per level, 1000 times.
+// Twice the depth costs twice, or four times with a validator per level; a cost that doubles per level, 1000 times.
 function expectSlowGrowth(name: string, readsAt: (depth: number) => number) {
   const half = readsAt(10);
   const atMost = half * (readsALevelOnce.includes(name) ? 2.1 : 4.2);
@@ -101,10 +101,9 @@ describe.each([
       const mayThrow = what === 'a wrong value';
       for (const strategy of ['clone', 'mutate', 'compact'] as const) {
         const encode = encoders[strategy] as (value: unknown) => string;
-        // mutate writes the value as it is, through the proxy and into it.
         const wireAt = (depth: number) => {
           try {
-            return encode(structuredClone(at(depth, bottom)));
+            return encode(at(depth, bottom));
           } catch (error) {
             if (!mayThrow) throw error;
             return JSON.stringify(at(depth, bottom));

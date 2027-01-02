@@ -111,7 +111,7 @@ createJsonParseFn<T>(undefined, {strategy: 'clone'});
 `;
 }
 
-/** The rounds take turns. In the second, half the formats drawn rewrite their value. **/
+/** In the second turn, half the formats drawn rewrite their value. **/
 const GEN_TURNS: readonly GenOptions[] = [
   DATA_GEN_OPTIONS,
   {...DATA_GEN_OPTIONS, formatLeafPool: ['mixedCase', 'email']},
@@ -119,7 +119,7 @@ const GEN_TURNS: readonly GenOptions[] = [
 ];
 
 const HOSTILE_INPUTS: readonly unknown[] = [null, 42, 'not-a-valid-wire', true, [], {}, {__extra: 1}, [99, 'bad']];
-/** A member can have every key optional: TypeScript refuses `{__extra: 1}` and so does parse, but the reference drops the key first. **/
+/** With every key optional, parse refuses `{__extra: 1}` as TypeScript does, but the reference drops the key first. **/
 const ALL_OPTIONAL_HOSTILE_INPUTS = HOSTILE_INPUTS.filter((raw) => !Object.keys(raw ?? {}).includes('__extra'));
 
 describe('fuzz / parse oracle negative controls', () => {

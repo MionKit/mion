@@ -66,7 +66,7 @@ func (mp FlatMergedProp) pickGuard(i int, accepts *codenode.Node, fits memberTes
 	return codenode.Group(accepts, "&&(", mine, "||", codenode.Not(theirs), ")")
 }
 
-// keepsKeysFirst adds to accepts that one, the type it tests v for, loses to none of later.
+// keepsKeysFirst: accepts tests v for one, which must also lose to none of later.
 func keepsKeysFirst(accepts *codenode.Node, one *reflection.RunType, later []*reflection.RunType, ctx *EmitContext, v *codenode.Accessor) *codenode.Node {
 	tests := []*codenode.Node{accepts}
 	for _, other := range later {
@@ -191,7 +191,7 @@ func isPlainObject(rt *reflection.RunType, ctx *EmitContext) bool {
 	return wireShapeOf(rt, ctx) == wireObject && !objectHasIndexSignature(rt, ctx)
 }
 
-// takesLists: list is a list type, and a list passes rt, which asks for no key.
+// takesLists: a list passes an object type that asks for no key.
 func takesLists(rt, list *reflection.RunType, ctx *EmitContext) bool {
 	return valueKinds(list, ctx) == jsonArray && wireShapeOf(rt, ctx) == wireObject && !requiresKey(rt, ctx)
 }
