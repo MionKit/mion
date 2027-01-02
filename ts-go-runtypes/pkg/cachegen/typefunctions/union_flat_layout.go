@@ -163,6 +163,7 @@ func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report
 	if report {
 		children = dataOnlyUnionMembers(rt, ctx)
 	}
+	children = rewritingMembersLast(children, ctx)
 	wireIndexes, seen := wireIndexesOf(rt, children), make(map[string]bool, len(children))
 	for _, ref := range children {
 		// Two spellings of one type are one member.
@@ -277,6 +278,33 @@ func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report
 		layout.WireKinds = jsonArray
 	}
 	return layout
+}
+
+// rewritingMembersLast: what a fitting plain member declares stays as written. Moves the try order, no wire number.
+// A named class keeps its place: its plain base class would take its values.
+func rewritingMembersLast(members []*reflection.RunType, ctx *EmitContext) []*reflection.RunType {
+	var first, last []*reflection.RunType
+	for _, ref := range members {
+		member := ctx.ResolveRef(ref)
+		if member != nil && !isNamedUserClass(member) && holdsNoNestedKeys(member, ctx) && !isNoopForFormatTransform(member, ctx) {
+			last = append(last, ref)
+		} else {
+			first = append(first, ref)
+		}
+	}
+	return append(first, last...)
+}
+
+// holdsNoNestedKeys: behind a smaller member, parse adds back the keys of rt itself, never those of an object inside it.
+func holdsNoNestedKeys(rt *reflection.RunType, ctx *EmitContext) bool {
+	nests := func(child *reflection.RunType) bool { return valueKinds(child, ctx)&(jsonObject|jsonArray) != 0 }
+	if rt.Kind == reflection.KindArray {
+		return !nests(rt.Child)
+	}
+	if isPlainObject(rt, ctx) {
+		return !slices.ContainsFunc(wireObjectOf(rt, ctx, wireKeyed).Props(), func(prop wireMemberInfo) bool { return nests(prop.Member.Child) })
+	}
+	return !nests(rt)
 }
 
 // mergedDecodeClass reads the merged object back raw only when every object member's JSON is its value.

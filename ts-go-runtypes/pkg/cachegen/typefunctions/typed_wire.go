@@ -903,7 +903,7 @@ func emitTypedWireTupleRest(tuple wireTupleModel, member *reflection.RunType, ct
 
 //mion:every-kind TestKindHelpers_EveryKindHasARow
 func typedWireScalarGuard(member *reflection.RunType, v *codenode.Accessor) (*codenode.Node, bool) {
-	if member == nil || member.FormatAnnotation != nil {
+	if member == nil || member.FormatAnnotation != nil || overrideHashForTag(member, "fmt") != "" {
 		return nil, false
 	}
 	equals := func(literal string) (*codenode.Node, bool) { return codenode.Wrap("", v.Node(), "==="+literal), true }

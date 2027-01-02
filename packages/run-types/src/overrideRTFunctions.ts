@@ -76,7 +76,8 @@ type Unbranded<T> = T extends string
           ? {[K in keyof T]: Unbranded<T[K]>}
           : T;
 
-/** Replaces the rewrite of `T` in parse, in mocks and in the value a client sends. **/
+/** Replaces the rewrite of `T` in parse, in mocks and in the value a client sends. In parse, the fields of an
+ *  object are rewritten before it runs. **/
 export const overrideFormatTransform = overrideImpl as unknown as <T>(
   fn: PureFunction<(value: Unbranded<T>) => Unbranded<T>>,
   id?: InjectTypeFnArgs<T, 'formatTransform'>

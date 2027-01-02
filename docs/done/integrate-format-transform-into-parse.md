@@ -68,7 +68,8 @@ change touched, review its report against the code, and commit it as its own com
    sits between the `typeof` check and the regex.
 2. Unions: a member with a rewrite is tried last (`rewritingMembersLast`), as a value a plain member takes stays as
    written. `TF.Lowercase | 'ABC'` keeps `'ABC'`, and gives `'abx'` for `'ABX'`. Only the try order moves, no number in the
-   JSON. A named class keeps its place, or its plain base class would take its values.
+   JSON, and the encoder tries in the same order. A named class keeps its place, or its plain base class would take its
+   values. So does a member with an object inside, as parse would drop the inner keys that only it declares.
 3. `formattransform.go`: the live rewrite leaves a value of another shape alone. In a union it rewrites a key that only a
    larger member declares.
 4. Router: parse is the path. Listing all errors decodes the untouched JSON, rewrites a copy, then lists. Mapped params mix
@@ -91,3 +92,4 @@ Limits:
   and mapped params refuse the value. When both fit, parse takes the first that fits once
   rewritten, the live check the one valid as written.
 - Headers are never rewritten.
+- `overrideFormatTransform` on an object: parse rewrites its fields first, the live rewrite runs only the user's function.

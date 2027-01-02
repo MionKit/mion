@@ -50,6 +50,10 @@ describe('parse applies the rewrites of a type', () => {
   it('for the value-first call too', () => {
     const sample: Signup = {email: 'a@b.co' as CleanEmail, tags: []};
     expect(createParseFn(sample)(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn(sample, {checkUnknowns: true})(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn(sample, {strategy: 'mutate'})(structuredClone(RAW))).toEqual(CLEAN);
+    expect(createParseFn(sample, {strategy: 'compact'})([RAW.email, RAW.name, RAW.tags])).toEqual(CLEAN);
+    expect(createJsonParseFn(sample)(JSON.stringify(RAW))).toEqual(CLEAN);
   });
 
   it('leaves the input of a clone parse as it was', () => {
@@ -112,6 +116,44 @@ describe('parse applies the rewrites of a type', () => {
       expect(parse({code: 'ABX'})).toEqual({code: 'abx'});
     }
   });
+
+  it('loses no key of an object inside a member, or of a list item', () => {
+    type Nested = {p: {id: string}} | {p: {id: string; email: CleanEmail}};
+    type Lists = {id: string}[] | {id: string; email: CleanEmail}[];
+    const item = {id: '1', email: ' X@Y.COM '};
+    const clean = {id: '1', email: 'x@y.com'};
+    const nested = {p: item};
+    for (const parse of [
+      createParseFn<Nested>(),
+      createParseFn<Nested>(undefined, {strategy: 'mutate'}),
+      createParseFn<Nested>(undefined, {checkUnionUnknowns: true}),
+      createParseFn(nested as Nested),
+    ])
+      expect(parse(structuredClone(nested))).toEqual({p: clean});
+    for (const parse of [
+      createParseFn<Lists>(),
+      createParseFn<Lists>(undefined, {strategy: 'mutate'}),
+      createParseFn([item] as Lists),
+    ])
+      expect(parse([{...item}])).toEqual([clean]);
+  });
+
+  it('keeps it too when the JSON carries the number of the member', () => {
+    type Numbered = TF.Lowercase | 'ABC' | Date;
+    type Fields = {a: TF.Lowercase} | {a: 'ABC'} | {a: Date};
+    const text: Numbered = 'ABC' as Numbered;
+    for (const [encode, parse] of [
+      [createJsonEncoderFn<Numbered>(), createJsonParseFn<Numbered>()],
+      [createJsonEncoderFn(text), createJsonParseFn(text)],
+    ] as const) {
+      expect(parse(encode('ABC')!)).toBe('ABC');
+      expect(parse(encode('ABX' as TF.Lowercase)!)).toBe('abx');
+    }
+    const encodeFields = createJsonEncoderFn<Fields>();
+    const parseFields = createJsonParseFn<Fields>();
+    expect(parseFields(encodeFields({a: 'ABC'})!)).toEqual({a: 'ABC'});
+    expect(parseFields(encodeFields({a: 'ABX' as TF.Lowercase})!)).toEqual({a: 'abx'});
+  });
 });
 
 describe('nothing else rewrites', () => {
@@ -160,6 +202,10 @@ describe('the live rewrite', () => {
       expect(rewrite({...written})).toEqual({id: ' A ', name: 'x'});
       expect(rewrite({id: ' A '})).toEqual({id: ' A '});
     }
+  });
+
+  it('leaves an undeclared key alone', () => {
+    expect(rewriteFn<Record<`x${string}`, TF.Lowercase>>()({x1: 'AB', y: 'CD'})).toEqual({x1: 'ab', y: 'CD'});
   });
 
   it('leaves an object told apart only after its rewrite as written, which validate refuses; parse reads it', () => {
