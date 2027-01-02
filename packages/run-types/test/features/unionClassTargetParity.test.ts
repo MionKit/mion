@@ -154,10 +154,10 @@ describe('a union with a class picks the same member on every target', () => {
     type Merged = {a: ParityTick} | {a: {n: string; m?: string}};
     const encode = createJsonEncoderFn<Merged>();
     expect(encode({a: new ParityTick('x')})).toBe('{"a":[0,{"n":"x"}]}');
-    expect(encode({a: {n: 'x', m: 'y'}})).toBe('{"a":[0,{"n":"x"}]}');
+    expect(encode({a: {n: 'x', m: 'y'}})).toBe('{"a":[1,{"n":"x","m":"y"}]}');
     const compact = createJsonEncoderFn<Merged>(undefined, {strategy: 'compact'});
     expect(compact({a: new ParityTick('x')})).toBe('[[0,["x"]]]');
-    expect(compact({a: {n: 'x', m: 'y'}})).toBe('[[0,["x"]]]');
+    expect(compact({a: {n: 'x', m: 'y'}})).toBe('[[1,["x","y"]]]');
   });
 
   it('a record member keeps its keys through the encoder and the decoder', () => {

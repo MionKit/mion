@@ -95,18 +95,25 @@ func emitUnionPrepareForJsonFlat(rt *reflection.RunType, ctx *EmitContext, v *co
 		discAccessor := layout.discAccessor(v)
 		// Tested before any prop is rewritten.
 		var memberTests codeBuilder
-		tested := map[int]string{}
-		fits := func(member int) *codenode.Node {
-			if tested[member] == "" {
-				tested[member] = ctx.NextLocalVar("fit")
-				memberTests.add("const "+tested[member]+"=", layout.valueTest(v, ctx)(member).Ungrouped(), ";")
+		tested := map[string]*codenode.Node{}
+		testedFirst := func(name, key string, test *codenode.Node) *codenode.Node {
+			if _, known := tested[key]; !known && test != nil {
+				local := ctx.NextLocalVar(name)
+				memberTests.add("const "+local+"=", test.Ungrouped(), ";")
+				tested[key] = codenode.Atom(local)
 			}
-			return codenode.Atom(tested[member])
+			return tested[key]
+		}
+		fits := func(member int) *codenode.Node {
+			return testedFirst("fit", strconv.Itoa(member), layout.valueTest(v, ctx)(member))
+		}
+		loses := func(one, other int) *codenode.Node {
+			return testedFirst("loses", strconv.Itoa(one)+":"+strconv.Itoa(other), layout.losesTest(v, ctx)(one, other))
 		}
 		var propParts []RTCode
 		for _, mp := range layout.MergedProps {
 			accessor := v.Member(mp.Name, mp.IsSafeName)
-			propCode, ok := emitMergedPropPrepare(mp, layout, accessor, discAccessor, fits, ctx)
+			propCode, ok := emitMergedPropPrepare(mp, layout, accessor, discAccessor, fits, loses, ctx)
 			if !ok {
 				return RTCode{Type: CodeNS}
 			}
@@ -170,8 +177,8 @@ func emitUnionAccessorCopy(layout FlatLayout, v *codenode.Accessor, ctx *EmitCon
 
 // emitMergedPropPrepare returns empty code when no transform is required; ok is false for an unsupported candidate.
 // Under mp.HasStrippedCandidate a stripped member's value is `delete`d, matching its DataOnly projection (G3 / G4).
-func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discAccessor *codenode.Accessor, fits memberTest, ctx *EmitContext) (RTCode, bool) {
-	base, ok := mergedPropPrepareBody(mp, accessor, discAccessor, fits, ctx)
+func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discAccessor *codenode.Accessor, fits memberTest, loses pairTest, ctx *EmitContext) (RTCode, bool) {
+	base, ok := mergedPropPrepareBody(mp, accessor, discAccessor, fits, loses, ctx)
 	if !ok {
 		return RTCode{}, false
 	}
@@ -183,7 +190,7 @@ func emitMergedPropPrepare(mp FlatMergedProp, layout FlatLayout, accessor, discA
 	return base, true
 }
 
-func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.Accessor, fits memberTest, ctx *EmitContext) (RTCode, bool) {
+func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.Accessor, fits memberTest, loses pairTest, ctx *EmitContext) (RTCode, bool) {
 	if len(mp.Candidates) == 1 {
 		ctx.SetChildAccessor(accessor)
 		jc := ctx.CompileChild(mp.Candidates[0].ChildRef, CodeS)
@@ -228,11 +235,7 @@ func mergedPropPrepareBody(mp FlatMergedProp, accessor, discAccessor *codenode.A
 		if useDisc {
 			guard = discCandidateGuard(discAccessor, cand.DiscValues)
 		} else {
-			guard = atomicStructuralGuard(cand.Resolved, ctx, accessor)
-			// A bare value is written whole, whatever its candidate.
-			if mp.NeedsDiscriminator {
-				guard = mp.pickGuard(i, guard, fits, ctx)
-			}
+			guard = mp.pickGuard(i, atomicStructuralGuard(cand.Resolved, ctx, accessor), fits, loses, ctx)
 		}
 		// An empty arm still ships: it shadows the later candidates' guards for this candidate's value.
 		arms = append(arms, ifCode(guard, "{", bodies[i], "}"))
@@ -327,7 +330,7 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 	}
 
 	var shadows []RTCode
-	for _, m := range layout.AtomicMembers {
+	for at, m := range layout.AtomicMembers {
 		raw := m.Arm.class == decodeRaw
 		sharesObjectKind := len(layout.ObjectMembers) > 0 && m.Arm.kinds&layout.MergedArm.kinds != 0
 		dropsKey := raw && restoresDroppedKey(m.Resolved, ctx)
@@ -350,7 +353,11 @@ func unionRestoreCode(ctx *EmitContext, v *codenode.Accessor, layout FlatLayout,
 			// rjs: a raw member still rebuilds inside, picked by the encoder's guard since raw members may share a JSON kind.
 			// An empty one still ships beside a member of its kind, to keep the encoder's order (`unknown[]` before `{x}[]`).
 			if !code.IsEmpty() || sharesObjectKind || layout.rawAtomicKindShared(m) {
-				shadows = append(shadows, ifCode(layout.rawArmGuard(m, ctx, v), "{", fullStopCode(code), "}"))
+				guard := layout.rawArmGuard(m, ctx, v)
+				if rebuildRaw {
+					guard = keepsKeysFirst(guard, m.Resolved, layout.laterStructural(at), ctx, v)
+				}
+				shadows = append(shadows, ifCode(guard, "{", fullStopCode(code), "}"))
 			}
 			continue
 		}
@@ -490,7 +497,8 @@ func mergedPropRestoreCode(mp FlatMergedProp, accessor, v *codenode.Accessor, la
 			// (`object` must win before `{x: string}` drops its extra keys); none passing keeps the value.
 			guard := mp.rawArmGuard(i, ctx, accessor)
 			if rebuildRaw {
-				guard = mp.pickGuard(i, guard, func(member int) *codenode.Node { return layout.memberFits(member, true, v, ctx) }, ctx)
+				guard = mp.pickGuard(i, guard, func(member int) *codenode.Node { return layout.memberFits(member, true, v, ctx) }, nil, ctx)
+				guard = keepsKeysFirst(guard, cand.Resolved, mp.candidateTypes()[i+1:], ctx, accessor)
 			}
 			bare = append(bare, ifCode(guard, "{", body, "}"))
 		case body.IsEmpty():
