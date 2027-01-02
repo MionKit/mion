@@ -131,7 +131,7 @@ func (computer *Computer) noteVisited(tsType *checker.Type) {
 
 // ComputedID is the id a finished walk gave tsType, "" without one.
 func (computer *Computer) ComputedID(tsType *checker.Type) string {
-	return computer.cache[Readable(computer.typeChecker, tsType)]
+	return computer.cache[Readable(computer.typeChecker, computer.environment, tsType)]
 }
 
 // Compute returns the structural id of tsType, cached. Also a JSON format: unions number members by it (AGENTS.md).
@@ -143,7 +143,7 @@ func (computer *Computer) Compute(tsType *checker.Type) string {
 	if computer.depthExceeded {
 		return depthSentinel
 	}
-	if readable := Readable(computer.typeChecker, tsType); readable != tsType {
+	if readable := Readable(computer.typeChecker, computer.environment, tsType); readable != tsType {
 		computer.noteVisited(tsType)
 		tsType = readable
 	}
@@ -387,7 +387,7 @@ func (computer *Computer) dispatch(tsType *checker.Type) string {
 	kind := KindOf(computer.typeChecker, tsType)
 	flags := tsType.Flags()
 
-	if refused, base := RefusedText(computer.typeChecker, tsType); refused != nil {
+	if refused, base := Refused(computer.typeChecker, tsType); refused != nil {
 		return computer.Compute(base) + FormatAnnotationStructuralKey(refused)
 	}
 

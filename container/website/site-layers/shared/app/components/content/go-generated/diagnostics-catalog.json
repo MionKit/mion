@@ -777,6 +777,15 @@
       "example": "import {createValidateFn} from '@mionjs/run-types';\ninterface User { name: string; onSave: () => void }\nexport const isUser = createValidateFn<User>();"
     },
     {
+      "code": "data-partial-of-builtin",
+      "subsystem": "serialization",
+      "level": "devError",
+      "headline": "{partial} makes the members of `{builtin}` optional, and only a whole one has a JSON form. Leave the built-in whole. If the value itself can be missing, make its property optional.",
+      "summary": "`Partial<Date>` is an object with every method of `Date`, each one optional. Such a value does not have to be a date, so mion cannot read or write it as one. The same goes for `URL`, `Map`, `Set`, a `Temporal` type, a branded list or tuple, and for a deep partial type of your own that reaches one of them: let it stop at the built-in. `Readonly` and `Required` are allowed, because the value is still a whole `Date`.",
+      "fix": "type Event = {at?: Date}; // the date can be missing\ntype DeepPartial<T> = T extends Date ? T : {[K in keyof T]?: DeepPartial<T[K]>}; // stops at a date",
+      "example": "import {createValidateFn} from '@mionjs/run-types';\nexport const isDay = createValidateFn<Partial<Date>>();"
+    },
+    {
       "code": "data-patched-member-dropped",
       "subsystem": "serialization",
       "level": "warning",

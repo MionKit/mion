@@ -15,7 +15,7 @@ func joinedWithBase(typeChecker *checker.Checker, tsType *checker.Type) *checker
 	}
 	var bases []*checker.Type
 	for _, base := range instantiatedBasesOf(typeChecker, tsType) {
-		if base = joinedWithBase(typeChecker, base); holdsBuiltin(typeChecker, base) {
+		if base = joinedWithBase(typeChecker, base); holdsBuiltin(typeChecker, base, isMetadataBase) {
 			bases = append(bases, base)
 		}
 	}
@@ -35,11 +35,12 @@ func joinedWithBase(typeChecker *checker.Checker, tsType *checker.Type) *checker
 	return checkerIntersectionType(typeChecker, append(bases, pickOf(typeChecker, tsType, added)))
 }
 
-func holdsBuiltin(typeChecker *checker.Checker, tsType *checker.Type) bool {
+// holdsBuiltin asks isKind of tsType, or of each member of an intersection.
+func holdsBuiltin(typeChecker *checker.Checker, tsType *checker.Type, isKind func(*checker.Checker, *checker.Type) bool) bool {
 	if tsType.Flags()&checker.TypeFlagsIntersection != 0 {
-		return slices.ContainsFunc(tsType.AsUnionOrIntersectionType().Types(), func(member *checker.Type) bool { return holdsBuiltin(typeChecker, member) })
+		return slices.ContainsFunc(tsType.AsUnionOrIntersectionType().Types(), func(member *checker.Type) bool { return holdsBuiltin(typeChecker, member, isKind) })
 	}
-	return tsType.Flags()&checker.TypeFlagsObject != 0 && isMetadataBase(typeChecker, tsType)
+	return tsType.Flags()&checker.TypeFlagsObject != 0 && isKind(typeChecker, tsType)
 }
 
 // addedProperties leaves out a restated member: `length: 3` is added, `readonly size: number` is not.

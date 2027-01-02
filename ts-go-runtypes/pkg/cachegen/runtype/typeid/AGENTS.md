@@ -60,6 +60,15 @@ Read before changing what counts as data or what enters a structural type id.
   (resolver's [joined_objects.go](../../../compiler/resolver/joined_objects.go)). Its own members are never walked.
 - `Error & {...}` and `Blob & {...}` are read by their members. A row each in `joined_objects_test.go` pins it.
 
+## A mapped type that copies a built-in whole is the built-in
+
+- `Readonly<Date>`, a deep readonly, `Pick<Date, keyof Date>` → `Date`; `Readonly<Headers>` → not data
+  ([copied_builtin.go](copied_builtin.go)). One rule for every built-in, asked by `Readable` before any test for one.
+- The members decide, never the name `Readonly`: every public key, no other key, the same type or a copy of it under each.
+- `Partial` of a built-in that is data = `refusedCopy`, reported like a refused join. Of one that is not data = the built-in.
+- Each layer of a mapped type is read once (`readMapped`): twice would double the time with each `Omit<…>`.
+- New built-in that is data → a row in `copied_builtin_test.go`, which fails without one.
+
 ## `DataOnly<T>` keeps platform class shapes
 
 - `DataOnly<T>` cannot see where a class was declared → keeps their shape. Settled limit.

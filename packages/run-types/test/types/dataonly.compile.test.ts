@@ -475,6 +475,24 @@ describe('DataOnly<T> — per-branch correctness + instantiation budget', () => 
     );
   });
 
+  it('a readonly built-in is the built-in, and none when it is not data', () => {
+    check(
+      `
+      type Fits<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+      type Deep<T> = T extends (...args: never[]) => unknown ? T : T extends object ? {readonly [K in keyof T]: Deep<T[K]>} : T;
+      type _01 = Expect<Fits<DataOnly<Readonly<Date>>, Date>>;
+      type _02 = Expect<Fits<DataOnly<Readonly<Map<string, Date>>>, Map<string, Date>>>;
+      type _03 = Expect<Fits<DataOnly<Readonly<Set<Date>>>, Set<Date>>>;
+      type _04 = Expect<Fits<DataOnly<{d: Readonly<Date>}>, {d: Date}>>;
+      type _05 = Expect<Fits<DataOnly<Deep<Date>>, Date>>;
+      type _06 = Expect<Equal<DataOnly<Readonly<RegExp>>, never>>;
+      type _07 = Expect<Equal<DataOnly<Readonly<Uint8Array>>, never>>;
+      type _08 = Expect<Equal<DataOnly<Readonly<Promise<1>>>, never>>;
+      `,
+      2062
+    );
+  });
+
   it('circular — deep nesting + back-refs + stripped members + native + Map', () => {
     check(
       `

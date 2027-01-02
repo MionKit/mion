@@ -103,7 +103,6 @@ var keptIDs = []struct{ typeText, builder, id string }{
 	{"Partial<User>", "", "c2ciyOD"},
 	{"Partial<User> & {readonly __brand: 'Id'}", "", "pwTNTco"},
 	{"Readonly<User>", "", "bzGa4HE"},
-	{"Partial<User | Date>", "", "QsOOetm"},
 	{"Partial<string[]>", "", "mnrNvYV"},
 	{"Partial<[string, number]>", "", "E3KqAY2"},
 	{"Record<'a' | 'b', number>", "", "aUyL5JW"},

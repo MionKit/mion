@@ -11,7 +11,8 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// joinedObjects reports, once per type, each object joined with a primitive or built-in that a function of root reads.
+// joinedObjects reports, once per type, each object joined with a primitive or built-in, and each `Partial` built-in, that a
+// function of root reads.
 // A class that extends a built-in keeps its own node, so it is reported here.
 func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string]*reflection.RunType) []diskcache.CachedDiagnostic {
 	recorder := newFormatProblemRecorder(sess, refTable)
@@ -27,11 +28,14 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 			reported[node.ID] = true
 		}
 		if isNew {
-			code := diagnostics.CodeObjectJoinedWithPrimitive
-			if joined[0].FormatAnnotation.Name == reflection.JoinedWithBuiltin {
-				code = diagnostics.CodeObjectJoinedWithBuiltin
+			switch joined[0].FormatAnnotation.Name {
+			case reflection.JoinedWithPrimitive:
+				recorder.EmitDiagnostic(diagnostics.CodeObjectJoinedWithPrimitive, member+reflection.JoinText(objects, bases))
+			case reflection.JoinedWithBuiltin:
+				recorder.EmitDiagnostic(diagnostics.CodeObjectJoinedWithBuiltin, member+reflection.JoinText(objects, bases))
+			case reflection.PartialOfBuiltin:
+				recorder.EmitDiagnostic(diagnostics.CodePartialOfBuiltin, member+"`"+objects[0]+"`", bases[0])
 			}
-			recorder.EmitDiagnostic(code, member+reflection.JoinText(objects, bases))
 		}
 	}
 	// A class that adds only methods to a built-in has no data member, so its holder would count as unread.
@@ -52,8 +56,7 @@ func (sess *Session) joinedObjects(root *reflection.RunType, refTable map[string
 		}
 		if objects, _ := node.FormatAnnotation.Join(); objects != nil {
 			report(member, node)
-		}
-		if builtin := reflection.ExtendedBuiltin(node, resolve); builtin != "" && !sess.hasSerializer(node) {
+		} else if builtin := reflection.ExtendedBuiltin(node, resolve); builtin != "" && !sess.hasSerializer(node) {
 			recorder.EmitDiagnostic(diagnostics.CodeObjectJoinedWithBuiltin,
 				member+className(node)+" extends `"+builtin+"` and is not registered with both `serialize` and `deserialize`")
 		}
@@ -77,7 +80,11 @@ func spreadJoin(union *reflection.RunType, resolve func(*reflection.RunType) *re
 			continue
 		}
 		if armObjects, armBases := arm.FormatAnnotation.Join(); armObjects != nil {
-			// The two have a message each.
+			// TypeScript never spreads a `Partial`, so each is one the user wrote.
+			if arm.FormatAnnotation.Name == reflection.PartialOfBuiltin {
+				continue
+			}
+			// Each kind has a message of its own.
 			if len(arms) > 0 && arms[0].FormatAnnotation.Name != arm.FormatAnnotation.Name {
 				return nil
 			}

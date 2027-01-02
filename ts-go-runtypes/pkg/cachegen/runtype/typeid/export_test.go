@@ -30,3 +30,6 @@ func SetMaxIDLengthForTest(limit int) func() {
 
 // CollectsVisitedForTest reports whether the computer still holds a list of visited types.
 func (computer *Computer) CollectsVisitedForTest() bool { return computer.visited != nil }
+
+// PatchableGlobalsForTest lists the global built-ins that are data.
+func PatchableGlobalsForTest() []string { return patchableGlobals }

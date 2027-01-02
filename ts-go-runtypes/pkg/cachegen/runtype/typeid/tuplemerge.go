@@ -337,7 +337,7 @@ func MergeTupleIntersection(
 func readTupleShape(typeChecker *checker.Checker, tupleType *checker.Type) (tupleShape, bool) {
 	if element := arrayElementType(typeChecker, tupleType); element != nil {
 		// No fixed slots, no required prefix, every index typed by the element.
-		return tupleShape{restType: Readable(typeChecker, element)}, true
+		return tupleShape{restType: Readable(typeChecker, nil, element)}, true
 	}
 	if !checker.IsTupleType(tupleType) {
 		return tupleShape{}, false
@@ -360,7 +360,7 @@ func readTupleShape(typeChecker *checker.Checker, tupleType *checker.Type) (tupl
 				return tupleShape{}, false
 			}
 			seenTail = true
-			shape.restType = Readable(typeChecker, typeArguments[i])
+			shape.restType = Readable(typeChecker, nil, typeArguments[i])
 			continue
 		}
 		if seenTail {
@@ -371,7 +371,7 @@ func readTupleShape(typeChecker *checker.Checker, tupleType *checker.Type) (tupl
 		if optional {
 			slot = OptionalChildType(typeChecker, slot)
 		}
-		shape.slots = append(shape.slots, Readable(typeChecker, slot))
+		shape.slots = append(shape.slots, Readable(typeChecker, nil, slot))
 		if !optional {
 			if len(shape.slots)-1 != shape.required {
 				return tupleShape{}, false // required after optional — malformed

@@ -165,30 +165,27 @@ func TestRules_CheckedOrRefusedOneLevelDeeper_Value(t *testing.T) {
 	}
 }
 
-// A mapped type turns a collection into an object of its methods, so no collection rule can run.
+// `Readonly` keeps the rules of what it copies; TestPartialBuiltin_IsRefused has `Partial` of a collection.
 var mappedRuleRows = []ruleRow{
 	{"FormattedObject", "RuleShape", objectRules, false},
 	{"FormattedObject", "{}", objectRules[1:], false}, // minProperties: TestRules_MinimumOverTheDeclaredKeys
 	{"FormattedObject", "Record<string, number>", objectRules, false},
 	{"FormattedObject", "RuleBox", objectRules, false},
-	{"FormattedArray", "number[]", collectionRules, true},
-	{"FormattedArray", "[number, number]", collectionRules, true},
-	{"FormattedSet", "Set<number>", collectionRules, true},
-	{"FormattedMap", "Map<string, number>", mapRules, true},
+	{"FormattedArray", "number[]", collectionRules, false},
+	{"FormattedArray", "[number, number]", collectionRules, false},
+	{"FormattedSet", "Set<number>", collectionRules, false},
+	{"FormattedMap", "Map<string, number>", mapRules, false},
 }
 
 func checkMappedRuleRows(t *testing.T, call func(factory, typeText string, index int) string) {
 	t.Helper()
 	checkRuleRows(t, mappedRuleRows, "Readonly<X>", call)
-	for _, wrap := range []string{"Partial<X>", "{deep: Readonly<X>}", "Readonly<X>[]"} {
+	for _, wrap := range []string{"{deep: Readonly<X>}", "Readonly<X>[]"} {
 		checkRuleRows(t, oneRulePerRow(mappedRuleRows), wrap, call)
 	}
+	checkRuleRows(t, slices.DeleteFunc(oneRulePerRow(mappedRuleRows), func(row ruleRow) bool { return row.wrapper != "FormattedObject" }), "Partial<X>", call)
 	// An interface that adds nothing keeps the rules of what it extends.
-	extendedRows := oneRulePerRow(mappedRuleRows)
-	for index := range extendedRows {
-		extendedRows[index].refused = false
-	}
-	checkRuleRows(t, extendedRows, "X", func(factory, typeText string, index int) string {
+	checkRuleRows(t, oneRulePerRow(mappedRuleRows), "X", func(factory, typeText string, index int) string {
 		name := fmt.Sprintf("Extending%d", index)
 		return fmt.Sprintf("interface %s extends %s {} ", name, typeText) + call(factory, name, index)
 	})

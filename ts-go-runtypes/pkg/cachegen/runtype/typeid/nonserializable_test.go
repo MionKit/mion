@@ -280,7 +280,7 @@ var newBinaryViews = []string{
 }
 
 var notBinary = []string{
-	"View<string>", "View<ArrayBuffer | string>", "View<{size: number}>", "Own", "Reader", "Partial<Uint8Array>",
+	"View<string>", "View<ArrayBuffer | string>", "View<{size: number}>", "Own", "Reader",
 	"{buffer?: ArrayBuffer; byteLength: number; byteOffset: number}", "{buffer: ArrayBuffer; byteLength: string; byteOffset: number}",
 	"{buffer: ArrayBuffer; byteLength: number; byteOffset: bigint}", "{buffer: ArrayBuffer; byteLength: number}",
 }

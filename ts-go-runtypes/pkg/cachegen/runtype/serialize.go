@@ -505,7 +505,7 @@ func (cache *Cache) assignID(tsType *checker.Type) string {
 	if tsType == nil {
 		return cache.internEmpty(reflection.KindUnknown, "nilType")
 	}
-	if readable := typeid.Readable(cache.typeChecker, tsType); readable != tsType {
+	if readable := typeid.Readable(cache.typeChecker, cache.environment, tsType); readable != tsType {
 		id := cache.assignID(readable)
 		// An edit to the files of the type as written can change what it is read as.
 		cache.recordDeclFiles(id, tsType)
@@ -637,8 +637,8 @@ func (cache *Cache) projectType(tsType *checker.Type, id string) *reflection.Run
 		node.TypeName = name
 	}
 
-	if refused, base := typeid.RefusedText(cache.typeChecker, tsType); refused != nil {
-		cache.projectPrimitiveInto(base, node)
+	if refused, base := typeid.Refused(cache.typeChecker, tsType); refused != nil {
+		cache.projectRefusedBase(base, node)
 		node.FormatAnnotation = refused
 		return node
 	}
