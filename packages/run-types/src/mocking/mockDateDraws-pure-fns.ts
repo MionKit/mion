@@ -5,12 +5,15 @@ import {
   mockDateLayoutId,
   mockDateTimeLayoutId,
   mockEpochMsId,
+  mockLimitedMsId,
   mockNextMonthId,
   mockTemporalKeyId,
   mockTimeLayoutId,
 } from '../runtypes/pure-fn-ids.generated.ts';
 import type {RTUtils} from '../runtypes/rtUtils.ts';
 import type {MockRandom} from './mockRandom.ts';
+import {mockSamplingError} from './mockRandomDraws-pure-fns.ts';
+import type {SamplingError} from './mockRandomDraws-pure-fns.ts';
 
 export type LayoutText = (ms: number, layout: string) => string;
 
@@ -22,6 +25,16 @@ export const mockEpochMs = registerPureFnFactory(function () {
     return last <= from ? from : from + Math.floor(random.float() * (last - from + 1));
   };
 }, mockEpochMsId);
+
+/** `mockEpochMs` between two limits, which throws when no value fits. `cap` gives way to a later `first`. **/
+export const mockLimitedMs = registerPureFnFactory(function (utl: RTUtils) {
+  const epochMs = utl.getPureFn(mockEpochMs) as (random: MockRandom, last: number, first?: number) => number;
+  const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
+  return function _mock_limited_ms(random: MockRandom, last: number, first: number, cap?: number): number {
+    if (last < first) throw samplingError('Cannot mock this date or time: right now no value is within its limits.');
+    return epochMs(random, cap === undefined ? last : Math.min(last, cap), first);
+  };
+}, mockLimitedMsId);
 
 export const mockNextMonth = registerPureFnFactory(function () {
   return function _mock_next_month(ms: number): number {
@@ -94,7 +107,8 @@ export const mockDateTimeLayout = registerPureFnFactory(function (utl: RTUtils) 
 }, mockDateTimeLayoutId);
 
 /** A Temporal type's key. A missing edge is 18250 steps from the other, kept within `start` and `end`. **/
-export const mockTemporalKey = registerPureFnFactory(function () {
+export const mockTemporalKey = registerPureFnFactory(function (utl: RTUtils) {
+  const samplingError = utl.getPureFn(mockSamplingError) as SamplingError;
   return function _mock_temporal_key(
     random: MockRandom,
     step: bigint,
@@ -107,7 +121,8 @@ export const mockTemporalKey = registerPureFnFactory(function () {
     if (first === undefined && start !== undefined && from < start) from = start;
     let to = last ?? from + step * 18250n;
     if (last === undefined && end !== undefined && to > end) to = end;
-    if (to <= from) return from;
+    if (to < from) throw samplingError('Cannot mock this date or time: right now no value is within its limits.');
+    if (to === from) return from;
     const count = to - from + 1n;
     const bits = count.toString(2).length;
     const mask = (1n << BigInt(bits)) - 1n;

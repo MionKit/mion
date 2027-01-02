@@ -28,7 +28,6 @@ Each example was run on `main`, 2026-12-30.
 | ------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------ |
 | 1. `TF.Number<{min: -1e308; max: 1e308}>`                                                               | `Infinity`                          | a number between them    |
 | 2. `TF.Number<{gt: 1e17; multipleOf: 1}>`                                                               | invalid, 200 of 200                 | the next number there is |
-| 3. `TF.StringTime<{format: 'HH:mm'; min: 'now+PT2H'}>`, late in the day                                 | `'24:13'`                           | throws                   |
 | 4. `TF.Date<{min: 'now+P1D'}>`                                                                          | the limit itself, 9 of 20,000 fail  | a later moment           |
 | 5. `TF.FormattedObject<{toString?: string}, {minProperties: 1}>`                                        | `{toString: undefined}`, 103 of 200 | `toString` holds a text  |
 | 6. `propertyNames: 'toString' \| 'valueOf'` on a `Record<string, number>`                               | always `{}`, or throws              | these keys               |
@@ -54,11 +53,15 @@ Found while planning the sample checks, run on 2026-12-31:
 | 16. `TypeFormat<string, 'domain', {names: {allowedValues: {val: ['foo']}}; tld: {allowedValues: {val: ['io']}}}>` | `'example.com'`, 100 of 100 invalid        | `'foo.io'`         |
 | 17. `TF.StringDateTime<{…; splitChar: '5'}>`                                                                      | invalid when the date holds a 5, 54 of 100 | a date without a 5 |
 
+Found while making limits that nothing fits throw, run on 2027-01-02, without a seed:
+
+| type                                   | today                                              | right          |
+| -------------------------------------- | -------------------------------------------------- | -------------- |
+| 18. `TFT.PlainTime<{min: 'now+PT2H'}>` | within 18 µs of its limit, about 1 of 4 is refused | a later moment |
+
 - 8: same for a template key beside `patternProperties` and `propertyNames: TF.String<{maxLength: 7}>`: the names fit
   neither key rule (found 2027-01-01, from the code).
 - 1: `max - min` is too large for a number. 2: the code adds 1, which changes nothing at that size.
-- 3: owner, 2026-12-31: a time limit past midnight throws. This is a breaking change: if this todo waits, build row 3
-  on its own, in the breaking release.
 - 5: owner, 2026-12-31: a member written as `undefined` counts like any other key, the cheap way.
 - 6: the code asks `name in object`, which is true for every inherited name. Ask for an own key.
 - 7: the same with `minContains: 1; minItems: 5`. Tried before: put refused items back in the last of the 32 tries, 25
@@ -74,13 +77,11 @@ Found while planning the sample checks, run on 2026-12-31:
 
 ## Direction
 
-- 4: an open end gets a range, and a `now` limit is kept a few seconds away.
+- 4 and 18: an open end gets a range, and a `now` limit is kept a few seconds away.
 
 Seeded values may change only for the types above and for `now` limits. The implementer plans the details.
 
 ## Docs
-
-The mocking guide: only if it says something about a time limit past midnight.
 
 Before opening the PR, run the simplify-docs pass (the `docs-simplifier` subagent) over every page and example this
 change touched, review its report against the code, and commit it as its own commit.

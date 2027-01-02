@@ -474,7 +474,7 @@ export const FORMAT_DATE: Record<string, MockCase> = {
   },
   time_now_late: {
     title: 'HH:mm, past midnight',
-    refused: 'no time is after its limit',
+    throws: true,
     kind: 'string',
     static: () => ({mock: createMockDataFn<TimeNowLate>(), runType: getRunType<TimeNowLate>()}),
     value: () => ({mock: createMockDataFn('x' as TimeNowLate), runType: getRunType('x' as TimeNowLate)}),
