@@ -113,11 +113,12 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 	}
 	objectGuard := formatObjectGuard(members, read)
 	discriminant := objectDiscriminant(members, shapeCount, ctx, read)
-	stringsDone := false
+	keysApart, stringsDone := discriminant == nil && objectKeysApart(transforming, ctx), false
 	for i, member := range transforming {
 		shape := formatShapeOf(member)
 		var guard *codenode.Node
 		var body RTCode
+		alternative := i > 0
 		switch {
 		case shape == shapeString && shapeCount[shape] > 1:
 			if stringsDone {
@@ -131,6 +132,10 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 			guard = formatShapeGuard(shape, read)
 		case shape == shapeObject && discriminant != nil:
 			guard = codenode.Group(objectGuard, "&&", discriminant(member))
+		case shape == shapeObject && keysApart:
+			// Each that fits rewrites its own keys, as parse does.
+			alternative = alternative && formatShapeOf(transforming[i-1]) != shapeObject
+			guard = codenode.Group(unionMemberValidateCheck(member, ctx, read))
 		default:
 			// Limits: a value valid only once transformed fits no such member and stays as is.
 			guard = formatMemberFits(member, members, ctx, read)
@@ -138,7 +143,7 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 		if body.Node == nil {
 			body = emitUnionMemberFormat(member, ctx, read)
 		}
-		if i > 0 {
+		if alternative {
 			chain.text("else ")
 		}
 		chain.ifNode(guard)
@@ -153,6 +158,24 @@ func emitUnionFormat(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acces
 		chain.add(v.Unasserted(), "=", read, ";")
 	}
 	return chain.done(CodeS)
+}
+
+// objectKeysApart: no two of the objects declare the same key.
+func objectKeysApart(members []*reflection.RunType, ctx *EmitContext) bool {
+	seen := map[string]bool{}
+	for _, member := range members {
+		if formatShapeOf(member) != shapeObject {
+			continue
+		}
+		_, names := collectObjectChildNames(member, ctx)
+		if objectHasIndexSignature(member, ctx) || slices.ContainsFunc(names, func(name string) bool { return seen[name] }) {
+			return false
+		}
+		for _, name := range names {
+			seen[name] = true
+		}
+	}
+	return true
 }
 
 // formatMemberFits: the value is valid for member and holds no key that only a transforming member declares.
