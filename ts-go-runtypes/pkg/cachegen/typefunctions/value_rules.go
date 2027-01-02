@@ -46,9 +46,9 @@ func LiteralCheck(rt *reflection.RunType) (body string, pureFns []string) {
 	if !ok {
 		return "", nil
 	}
-	// Only the run time knows what a user's own function does.
 	annotation := *rt.FormatAnnotation
 	annotation.Params = withoutClock(annotation.Params)
+	// Only the run time knows what a user's own function does.
 	return formats.LiteralCheck(emitter, &annotation, literalText(rt), rt.Overrides["validate"] == "", rt.Overrides["formatTransform"] == "")
 }
 
@@ -79,7 +79,7 @@ func withoutClock(params map[string]any) map[string]any {
 }
 
 // UnreachedRewrites lists the rewrites of a union that never run: a plain member of the same base is tried first.
-// Two rewrites together are fine: TypeScript asks for them in `{id: TF.Uppercase; [key: string]: TF.Lowercase | TF.Uppercase}`.
+// Two rewrites are fine: TypeScript needs both in `{id: TF.Uppercase; [key: string]: TF.Lowercase | TF.Uppercase}`.
 func UnreachedRewrites(union *reflection.RunType, resolve RefResolver) []string {
 	if union.Kind != reflection.KindUnion {
 		return nil
@@ -139,7 +139,7 @@ func memberName(rt *reflection.RunType) string {
 	return kindWords[base]
 }
 
-// rewriteName is `transform.lowercase`, or `transform` when the rewrite is one of a part (`localPart`) or built in.
+// rewriteName is `transform.lowercase`, or `transform` when the rewrite is in a part (`localPart`) or built in.
 func rewriteName(rt *reflection.RunType) string {
 	var names []string
 	if rt.FormatAnnotation != nil {
