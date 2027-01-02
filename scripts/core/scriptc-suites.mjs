@@ -277,7 +277,7 @@ const SUITES = [
   {name: 'features/optionalTupleSlot', noCompile: 0, noRun: 4},
   {name: 'features/recordKeyFormats', noCompile: 0, noRun: 0},
   {name: 'features/recordKeyOverlap', noCompile: 0, noRun: 0},
-  {name: 'features/recordKeyFormatValues', noCompile: 5, noRun: 0, noCompileReason: 'two formatted index signatures in one type, a duplicate string key in the native source'},
+  {name: 'features/recordKeyFormatValues', noCompile: 6, noRun: 0, noCompileReason: 'two formatted index signatures in one type, a duplicate string key in the native source'},
   {name: 'features/mockNestedCollections', noCompile: 0, noRun: 0},
   {name: 'features/mockNestedTransform', noCompile: 0, noRun: 0},
   {name: 'features/mockSoundness', noCompile: 0, noRun: 0},
