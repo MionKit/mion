@@ -117,7 +117,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 		circularSkeleton = BuildCircularSkeleton(runType, refTable)
 	}
 	// Node id folds the override hash.
-	if cfnID := runType.Overrides[op.Name]; cfnID != "" && len(optionNames) == 0 {
+	if cfnID := runType.Overrides[op.Name]; cfnID != "" {
 		return buildRedirectEntry(entryKey, tag, runType, cfnID, circularSkeleton, opts)
 	}
 	isLive := func(primOp string) bool { return primitiveIsLive(rendered, primOp, optionNames, runType.ID) }
