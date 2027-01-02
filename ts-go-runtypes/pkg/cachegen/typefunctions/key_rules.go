@@ -108,9 +108,6 @@ func asksKeyFormat(index *reflection.RunType) bool {
 	if overrideHashForTag(index, "val") != "" || overrideHashForTag(index, "fmt") != "" {
 		return true
 	}
-	if index.FormatAnnotation == nil {
-		return false
-	}
 	emitter, known := formats.LookupForRunType(index)
 	scratch, key := formats.NewScratchEmitContext(), codenode.Argument("k")
 	return known && (emitter.EmitValidateCheck(index.FormatAnnotation, key, scratch) != nil || formatTransformExpr(index, key, scratch) != nil)

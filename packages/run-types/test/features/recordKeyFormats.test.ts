@@ -11,6 +11,7 @@ import {
   createValidateFn,
   getRunTypeId,
   overrideFormatTransform,
+  overrideGetValidationErrors,
   overrideValidate,
 } from '@mionjs/run-types';
 import {createMockDataFn} from '@mionjs/run-types/mocking';
@@ -23,7 +24,7 @@ const uuid = '2f3e61d9-6e1d-4124-8e25-d3c2944275bd';
 const day = new Date('2026-01-02T00:00:00.000Z');
 
 type LongKey = string & {readonly __brand: 'recordKeyLong'};
-type SingleKey = string & {readonly __brand: 'recordKeySingle'};
+type NeverDrawnKey = string & {readonly __brand: 'recordKeyNeverDrawn'};
 type ByEmail = Record<TF.Email, number>;
 type Member = Record<TF.Email, Date> | Record<TF.UUIDv4, Date> | Record<string, string>;
 type Lower = Record<TF.Lowercase, TF.Lowercase>;
@@ -181,10 +182,85 @@ describe('a check of your own on the key type', () => {
   });
 });
 
+// scriptc refuses to compile a brand key beside a `string` one, so these run on Node only.
+type BesideA = string & {readonly __brand: 'recordKeyBesideA'};
+overrideGetValidationErrors<BesideA>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type BesideB = string & {readonly __brand: 'recordKeyBesideB'};
+overrideGetValidationErrors<BesideB>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type BesideC = string & {readonly __brand: 'recordKeyBesideC'};
+overrideGetValidationErrors<BesideC>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type BesideD = string & {readonly __brand: 'recordKeyBesideD'};
+overrideGetValidationErrors<BesideD>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type BesideFew = string & {readonly __brand: 'recordKeyBesideFew'};
+overrideValidate<BesideFew>((v): v is BesideFew => v === 'few');
+overrideGetValidationErrors<BesideFew>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type BesideFormat = TF.String<{maxLength: 8}>;
+overrideGetValidationErrors<BesideFormat>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type BesideTag = `beside${string}`;
+overrideGetValidationErrors<BesideTag>((_value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: 'override'} as never);
+  return out;
+});
+type BesideNumber = number & {readonly __brand: 'recordKeyBesideNumber'};
+overrideGetValidationErrors<BesideNumber>((value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: typeof value} as never);
+  return out;
+});
+
+describe('an errors override beside a second key rule', () => {
+  it('an errors override runs beside a second key rule of the same value', () => {
+    // Several brands: the type ids decide the order of the rules.
+    for (const errorsOf of [
+      createGetValidationErrorsFn<{[k: BesideA]: number; [k: string]: number}>(),
+      createGetValidationErrorsFn<{[k: BesideB]: number; [k: string]: number}>(),
+      createGetValidationErrorsFn<{[k: BesideC]: number; [k: string]: number}>(),
+      createGetValidationErrorsFn<{[k: BesideD]: number; [k: string]: number}>(),
+      createGetValidationErrorsFn<{[k: BesideFormat]: number; [k: string]: number}>(),
+      createGetValidationErrorsFn<{[k: BesideTag]: number; [k: string]: number}>(),
+    ]) {
+      expect(errorsOf({besideA: 1})).toEqual([{path: ['besideA'], expected: 'override'}]);
+    }
+    expect(createGetValidationErrorsFn<{[k: BesideFew]: number; [k: string]: number}>()({few: 1, other: 2})).toEqual([
+      {path: ['few'], expected: 'override'},
+    ]);
+    expect(createGetValidationErrorsFn<{[k: BesideA]: number; [k: BesideB]: number}>()({a: 1} as never)).toHaveLength(2);
+    expect(createGetValidationErrorsFn<{[k: BesideNumber]: number; [k: string]: number}>()({1: 1, x: 2})).toEqual([
+      {path: ['1'], expected: 'number'},
+    ]);
+  });
+});
+
 describe('mocks', () => {
   it('draw only keys an override of a brand takes, and throw when a needed key is never drawn', () => {
     overrideValidate<LongKey>((v): v is LongKey => typeof v === 'string' && v.length > 3);
-    overrideValidate<SingleKey>((v): v is SingleKey => v === 'ok');
+    // Longer than any text a mock draws.
+    overrideValidate<NeverDrawnKey>((v): v is NeverDrawnKey => typeof v === 'string' && v.length > 1000);
     const [mockLong, validateLong] = [createMockDataFn<Record<LongKey, number>>(), createValidateFn<Record<LongKey, number>>()];
     let drawn = 0;
     for (let i = 0; i < 20; i++) {
@@ -193,8 +269,8 @@ describe('mocks', () => {
       expect(validateLong(mocked)).toBe(true);
     }
     expect(drawn).toBeGreaterThan(0);
-    expect(createMockDataFn<Record<SingleKey, number>>()()).toEqual({});
-    expect(() => createMockDataFn<TF.FormattedObject<Record<SingleKey, number>, {minProperties: 1}>>()()).toThrow(
+    expect(createMockDataFn<Record<NeverDrawnKey, number>>()()).toEqual({});
+    expect(() => createMockDataFn<TF.FormattedObject<Record<NeverDrawnKey, number>, {minProperties: 1}>>()()).toThrow(
       'Cannot mock a structural format: 32 candidates all failed the formattedObject constraints'
     );
   });
