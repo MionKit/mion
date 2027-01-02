@@ -8,13 +8,10 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// CompactForJsonEmitter is the encode walk of the `compact` JSON strategy, a sibling of PrepareForJsonCloneEmitter that
-// differs in ONE arm: an object literal or plain class instance becomes a POSITIONAL ARRAY of its declared properties,
-// no key names on the wire. Every other arm is reused from the prepareForJsonClone helpers, and recursion routes back
-// through THIS emitter via ctx.CompileChild, so a nested object inside an array, tuple or union member goes positional
-// too. Pairs with CompactFromJsonEmitter, which rebuilds the keyed object from positions.
-// Wire shape of `{a, b?: string, c}`, in the order of compactPlaces: `[v.a, v.c, (v.b === undefined ? 0 : v.b)]`; the decoder
-// maps a missing slot's placeholder (firstFreeAbsentMarker) back to absent.
+// CompactForJsonEmitter encodes the `compact` JSON strategy: PrepareForJsonCloneEmitter, but a plain object or class
+// is a positional array. The shared helpers recurse via ctx.CompileChild, back into THIS emitter, so nested ones are too.
+// `{a, b?: string, c}` is `[v.a, v.c, (v.b === undefined ? 0 : v.b)]`: see compactPlaces and firstFreeAbsentMarker.
+// Pairs with CompactFromJsonEmitter, which reads the marker back as absent.
 type CompactForJsonEmitter struct{}
 
 func (CompactForJsonEmitter) Args() []ArgSpec {
@@ -154,9 +151,8 @@ type compactKey struct {
 	optional bool
 }
 
-// compactPlaces is THE order of a positional array: required keys by name, then optional keys by name, compared by bytes.
+// compactPlaces is THE order of a positional array, by name bytes, optional keys last: changing it breaks stored JSON.
 // It reads only what the type id holds, so one id has one order, whatever the written order of its keys.
-// Changing it breaks stored compact JSON.
 func compactPlaces(keys []compactKey) []int {
 	order := make([]int, len(keys))
 	for i := range order {
@@ -179,7 +175,7 @@ func compactPlaces(keys []compactKey) []int {
 }
 
 // collectCompactDeclaredSlots is the compact wire model's props with their drop diagnostics, in written order.
-// Positional readers and writers index by `place`, keyed ones ignore it. Callers route a keyed object (wireCompactKeyed) to the keyed path first.
+// Positional callers index by `place`, and route a keyed object (wireCompactKeyed) to the keyed path first.
 func collectCompactDeclaredSlots(rt *reflection.RunType, ctx *EmitContext) []compactDeclaredSlot {
 	var slots []compactDeclaredSlot
 	var keys []compactKey
@@ -227,7 +223,6 @@ func absentFromKeyedWire(slot compactDeclaredSlot, ctx *EmitContext) bool {
 	return wireShapeOf(ctx.ResolveRef(slot.childRef), ctx) == wireAbsent
 }
 
-// emitObjectCompactForJson puts each declared prop at its place; a placeholder keeps later ones aligned.
 func emitObjectCompactForJson(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
 	if isCallableValue(rt, ctx) {
 		return RTCode{Type: CodeNS}
