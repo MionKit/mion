@@ -678,12 +678,26 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
 		}
-		if index := keyWithErrorsOverride(sig, ctx); index != nil {
-			childRT = joinStatementCodes(compileKeyErrors(index, ctx, key), childRT)
-		}
 		arms = append(arms, errorArm{guard: guard, code: childRT})
 	}
-	if len(arms) == 1 && arms[0].guard == nil && arms[0].code.IsEmpty() {
+	// Over live: ordered drops a rule that changes no answer, yet its override still lists errors.
+	var keyErrors codeBuilder
+	for _, sig := range live {
+		index := keyWithErrorsOverride(sig, ctx)
+		if index == nil {
+			continue
+		}
+		errors := compileKeyErrors(index, ctx, key)
+		if errors.Type == CodeNS {
+			return RTCode{Type: CodeNS}
+		}
+		if guard := indexSignatureKeyGuard(sig, ctx, key); guard != nil {
+			keyErrors.ifNode(guard)
+		}
+		keyErrors.add("{", errors.Node, "}")
+	}
+	listed := keyErrors.done(CodeS)
+	if len(arms) == 1 && arms[0].guard == nil && arms[0].code.IsEmpty() && listed.IsEmpty() {
 		return RTCode{Type: CodeS}
 	}
 	if parent != nil {
@@ -699,6 +713,7 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 	if skip := siblingPatternSkipCode(ordered[0], ctx, key); skip != nil {
 		body.node(skip)
 	}
+	body.code(listed)
 	if len(arms) == 1 && arms[0].guard == nil {
 		body.text("{")
 		body.code(arms[0].code)

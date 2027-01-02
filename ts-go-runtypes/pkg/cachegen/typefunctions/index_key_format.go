@@ -13,7 +13,7 @@ func keyFormatOf(sig *reflection.RunType, ctx *EmitContext) *reflection.RunType 
 		return nil
 	}
 	index := ctx.ResolveRef(sig.Index)
-	if index == nil || index.FormatAnnotation == nil && len(index.Overrides) == 0 {
+	if index == nil {
 		return nil
 	}
 	if _, known := formats.LookupForRunType(index); !known && len(index.Overrides) == 0 {

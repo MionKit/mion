@@ -65,3 +65,24 @@ func TestOverride_RunsInEveryCall(t *testing.T) {
 		}
 	}
 }
+
+// An override of `string` reaches the keys of every text-keyed record.
+func TestOverride_OfStringRunsOnRecordKeys(t *testing.T) {
+	const header = `import {createValidateFn, overrideValidate} from '@mionjs/run-types';
+overrideValidate<string>((v): v is string => v !== 'no');
+declare const counts: Record<string, number>;
+`
+	for shape, call := range map[string]string{
+		"static":  "createValidateFn<Record<string, number>>()",
+		"reflect": "createValidateFn(counts)",
+	} {
+		session := setupInline(t, map[string]string{"call.ts": header + "export const made = " + call + ";\n"})
+		response := session.Dispatch(protocol.Request{Op: protocol.OpScanFiles, Files: []string{"call.ts"}, IncludeEntryModules: true})
+		if response.Error != "" {
+			t.Fatalf("%s: %s", call, response.Error)
+		}
+		if sources := allEntrySources(response); !overrideRedirectRE.MatchString(sources) {
+			t.Errorf("%s %s: no entry calls the override:\n%s", shape, call, sources)
+		}
+	}
+}

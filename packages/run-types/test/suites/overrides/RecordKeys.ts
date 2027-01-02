@@ -53,8 +53,19 @@ overrideGetValidationErrors<ListedFormat>((_value, path, errors) => {
   return out;
 });
 
+type ListedNumber = number & {readonly __brand: 'recordKeyListedNumber'};
+overrideGetValidationErrors<ListedNumber>((value, path, errors) => {
+  const out = errors ?? [];
+  out.push({path: path ?? [], expected: typeof value} as never);
+  return out;
+});
 type Upper = string & {readonly __brand: 'recordKeyUpper'};
 overrideFormatTransform<Upper>((v) => (v as string).toUpperCase() as Upper);
+
+type UpperTag = `up${string}`;
+overrideFormatTransform<UpperTag>((v) => (v as string).replace('!', '') as UpperTag);
+type Whole = number & {readonly __brand: 'recordKeyWhole'};
+overrideFormatTransform<Whole>((v) => Math.round(v as number) as Whole);
 
 type Renamed = string & {readonly __brand: 'recordKeyRenamed'};
 overrideParse<Renamed>((v) => ('parsed ' + String(v)) as Renamed);
@@ -140,10 +151,24 @@ export function registerRecordKeysCase(): void {
     expect(listFormat({longerKey: 1} as Record<ListedFormat, number>)).toEqual(atKey('longerKey'));
   });
 
+  it('RecordKeys — an errors override of a number key gets the number, and no key that is not one', () => {
+    const errors = createGetValidationErrorsFn<Record<ListedNumber, number>>()({1: 1, x: 2} as never);
+    expect(errors).toEqual([
+      {path: ['1'], expected: 'number'},
+      {path: ['x'], expected: 'never'},
+    ]);
+  });
+
   it('RecordKeys — a key is checked, never rewritten or parsed', () => {
     const upper = createParseFn<Record<Upper, number>>();
     expect(upper({OK: 1})).toEqual({OK: 1});
     expect(() => upper({ok: 1})).toThrow(refusedKey('ok'));
+    const upperTag = createValidateFn<Record<UpperTag, number>>();
+    expect(upperTag({upA: 1})).toBe(true);
+    expect(upperTag({'upA!': 1})).toBe(false);
+    const whole = createValidateFn<Record<Whole, number>>();
+    expect(whole({1: 1} as Record<Whole, number>)).toBe(true);
+    expect(whole({1.5: 1} as Record<Whole, number>)).toBe(false);
     expect(createParseFn<Record<Renamed, number>>()({a: 1})).toEqual({a: 1});
   });
 }
