@@ -1,4 +1,4 @@
-// An override on the key type of a record runs on each of its keys, as it does on a `Map` key.
+// An override on a record's key type checks each key and never rewrites it, unlike a `Map` key.
 
 import {it, expect} from 'vitest';
 import {
@@ -21,7 +21,7 @@ type ById = Record<Id, number>;
 type ByIdSignature = {[id: Id]: number; total: number};
 const ids = (key: string) => ({[key]: 1}) as ById;
 
-// The brand check is a `typeof`, so it refuses a key given as text.
+// The `typeof` refuses a key given as text.
 type NumId = number & {readonly __brand: 'recordKeyNumId'};
 overrideValidate<NumId>((v): v is NumId => typeof v === 'number' && v === 1);
 type ByNumId = Record<NumId, string>;
@@ -70,7 +70,7 @@ overrideFormatTransform<Whole>((v) => Math.round(v as number) as Whole);
 type Renamed = string & {readonly __brand: 'recordKeyRenamed'};
 overrideParse<Renamed>((v) => ('parsed ' + String(v)) as Renamed);
 
-// Only the template key has an override.
+// Only `Tagged` has an override.
 type Mixed = {[tag: Tagged]: number; [other: `plain${string}`]: string};
 
 const refusedKey = (key: string) => `rt-parse-validation-error: expected string at $.${key}, got string`;
