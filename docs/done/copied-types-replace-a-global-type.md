@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: medium
-status: ready
+final-size: medium
+status: done
 created: 2026-12-27
 ---
 
@@ -12,6 +13,8 @@ created: 2026-12-27
 
 `medium`: one area (the step that copies types into a pure function's typed module), but names must be known before
 the first copy is written, which is a new pass over the types.
+
+Final size: `medium`, as planned.
 
 ## Order
 
@@ -88,6 +91,7 @@ Options:
 
 1. **Reserve first (recommended).** Walk every type that will be copied, reserve each name it keeps as written
    (globals and type parameters), then name and write the copies. This is what already happens for the function itself.
+   Built without the walk: see the plan at the end.
 2. **Never give a copy the name of any global.** Rejected: with the DOM types loaded, `Node`, `Request`, `Event` and
    many more are globals, so ordinary types get renamed with no clash, and the output changes with the `lib` setting.
 3. **Always add a suffix to copies.** Rejected: every name in the output changes and it reads worse.
@@ -105,7 +109,8 @@ Option 1. The implementer plans the details. A fix must keep:
 
 ## Limits
 
-A copy that does collide still gets a suffix, `Date_1`, in the generated module.
+A copy that does collide still gets a suffix, `Date_1`, in the generated module. It also gets one when another copied
+type only declares a type parameter of that name, as `Box<Item>` does beside a copied `Item`.
 
 ## Docs
 
@@ -119,3 +124,22 @@ Docs: none, because the documented behavior is what the fix restores.
 - The Go and compile suites pass, and existing generated output is unchanged where no name collides.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: write, note, write again (approved 2027-01-02)
+
+One PR with the lost constraint and the unused imports, one commit each.
+
+Instead of a first walk that guesses which types will be copied, the copies are written. When a name the text keeps
+as written (a global or a type parameter) turns out to be held by a copy, the name is noted as reserved and everything
+is written again from a clean state. It stops at the first round that notes nothing.
+
+- **It ends.** The notes only grow, and each one is a name the sources hold.
+- **No dead work.** Without a clash there is one round, the same work as before.
+- **Order does not matter.** Both parameter orders give `Date_1`, and a build gives the same bytes again with the files
+  listed in reverse.
+
+Changed: `typeCopier` and its caller in `pkg/cachegen/purefunctions/typedtext.go`. The type copier is the only place
+that names a copy.
+
+Tests: the two examples in both orders, the silent `String(stamp.at) === text` case, a name clash through each kind of
+type parameter (Go), and the examples compiled and type checked (`compile-cli-ts.test.ts`).

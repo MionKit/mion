@@ -491,6 +491,58 @@ export const pick = registerPureFnFactory(function () {
 	wantTyped(t, entry, "type Key_1 = string;", "type Map_1 = {size: number};", "key: Key, other: Key_1, app: Map_1, real: Map<string, number>")
 }
 
+const collidingTypes = `
+export interface Item {id: number}
+import type {Date as Text} from './names.ts';
+export interface Stamp {at: Date}
+export interface Box<Item> {free: Item; thing: Thing}
+export interface Loose<Item> {thing: Thing}
+export interface Method {pick<Item>(thing: Thing): void}
+export interface Twice<Item> {a: Thing}
+export interface Twice<Item> {b: Thing}
+type Thing = {item: Item}['item'];
+export interface Chained<Date_1> {free: Date_1; at: Date; text: Text}
+`
+
+// A name one text keeps as written belongs to it, whichever copy is written first.
+func TestTypedCode_CopiesNeverTakeANameAnotherCopyKeeps(t *testing.T) {
+	for _, row := range []struct {
+		name, params string
+		want         []string
+	}{
+		{"a global, the copy first", "text: N.Date, stamp: T.Stamp", []string{"type Date_1 = string;", "interface Stamp {at: Date}", "(text: Date_1, stamp: Stamp)"}},
+		{"a global, the copy last", "stamp: T.Stamp, text: N.Date", []string{"type Date_1 = string;", "interface Stamp {at: Date}", "(stamp: Stamp, text: Date_1)"}},
+		{"a type parameter, the copy first", "one: T.Item, box: T.Box<string>", []string{"interface Item_1 {id: number}", "interface Box<Item> {free: Item; thing: Thing}", "type Thing = {item: Item_1}['item'];"}},
+		{"a type parameter, the copy last", "box: T.Box<string>, one: T.Item", []string{"interface Item_1 {id: number}", "interface Box<Item> {free: Item; thing: Thing}", "type Thing = {item: Item_1}['item'];"}},
+		{"an unread type parameter gives its name up", "one: T.Item, box: T.Loose<1>", []string{"interface Item {id: number}", "interface Loose<_Item> {thing: Thing}"}},
+		{"a method's type parameter", "one: T.Item, box: T.Method", []string{"interface Item_1 {id: number}", "pick<Item>(thing: Thing)"}},
+		{"merged interfaces", "one: T.Item, box: T.Twice<1>", []string{"interface Item_1 {id: number}", "interface Twice<Item> {a: Thing}", "interface Twice<Item> {b: Thing}"}},
+		{"the new name is kept too", "text: N.Date, all: T.Chained<1>", []string{"type Date_2 = string;", "interface Chained<Date_1> {free: Date_1; at: Date; text: Date_2}"}},
+		{"nothing collides", "one: T.Item, stamp: T.Stamp", []string{"interface Item {id: number}", "interface Stamp {at: Date}", "(one: Item, stamp: Stamp)"}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			entry := typedEntry(t, map[string]string{"names.ts": "export type Date = string;\n", "types.ts": collidingTypes, "a.ts": `
+import {registerPureFn} from '@mionjs/run-types/runtime';
+import type * as N from './names.ts';
+import type * as T from './types.ts';
+export const check = registerPureFn((` + row.params + `): boolean => true);`}, "check")
+			wantTyped(t, entry, row.want...)
+		})
+	}
+}
+
+// The base of an interface the function declares is a name it keeps.
+func TestTypedCode_CopiesNeverTakeABaseOfALocalInterface(t *testing.T) {
+	entry := typedEntry(t, map[string]string{"names.ts": "export type Error = number;\n", "a.ts": `
+import {registerPureFn} from '@mionjs/run-types/runtime';
+import type {Error as Code} from './names.ts';
+export const check = registerPureFn((code: Code): boolean => {
+  interface Local extends Error { z: 1 }
+  return ({} as Local).message.length > code;
+});`}, "check")
+	wantTyped(t, entry, "type Error_1 = number;", "(code: Error_1)", "interface Local extends Error { z: 1 }")
+}
+
 // A generic factory's type parameter is gone from the emitted factory, so a use of it is `any`.
 func TestTypedCode_OuterTypeParameterIsAny(t *testing.T) {
 	entry := typedEntry(t, map[string]string{"a.ts": `
@@ -668,6 +720,7 @@ var typeNameKinds = map[ast.Kind]string{
 	ast.KindImportType:                  "arm: transformImportType",
 	ast.KindTypeQuery:                   "arm: transformTypeQuery",
 	ast.KindParameter:                   "arm: transformParameter",
+	ast.KindTypeParameter:               "arm: keepName",
 	ast.KindIndexedAccessType:           "walked",
 	ast.KindParenthesizedType:           "walked",
 	ast.KindTypePredicate:               "walked",
@@ -720,12 +773,12 @@ func sampleCopier(t *testing.T, source string) (*typeCopier, *ast.SourceFile, *a
 			root = statement
 		}
 	}
-	return newTypeCopier(typeChecker, prog.FS, root), sourceFile, root
+	return newTypeCopier(typeChecker, prog.FS, root, newCopyNotes()), sourceFile, root
 }
 
 // TestTypedCode_EveryTypeNameKindHasARow: transformTypeName answers exactly the `arm:` rows.
 func TestTypedCode_EveryTypeNameKindHasARow(t *testing.T) {
-	kinds := []ast.Kind{ast.KindExpressionWithTypeArguments, ast.KindParameter}
+	kinds := []ast.Kind{ast.KindExpressionWithTypeArguments, ast.KindParameter, ast.KindTypeParameter}
 	for kind := ast.KindFirstTypeNode; kind <= ast.KindLastTypeNode; kind++ {
 		kinds = append(kinds, kind)
 	}

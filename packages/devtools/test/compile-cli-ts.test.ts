@@ -657,3 +657,73 @@ export const isId = createValidateFn<TF.UUIDv4>();
     }
   });
 });
+
+const RUNTIME_IMPORT = "import {registerPureFn} from '@mionjs/run-types/runtime';";
+
+/** One source file per row: its type imports and the pure fn that reads them. **/
+function pureFnFiles(rows: [name: string, imports: string, body: string][]): Record<string, string> {
+  return Object.fromEntries(
+    rows.map(([name, imports, body]) => [`${name}.ts`, `${RUNTIME_IMPORT}\n${imports}\nregisterPureFn(${body});\n`])
+  );
+}
+
+function withProject(sources: Record<string, string>, check: (project: string) => void): void {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-copied-types-'));
+  try {
+    check(writeProject(base, sources));
+  } finally {
+    fs.rmSync(base, {recursive: true, force: true});
+  }
+}
+
+/** Every TypeScript file a ts build of project writes, by path. **/
+function compileTs(project: string): Record<string, string> {
+  const args = ['compile', '--cwd', project, '--tsconfig', 'tsconfig.json', '--gen-dir', path.join(project, '.mion')];
+  const result = runCli([...args, '--emit-mode', 'ts'], {label: 'compile-copied-types'});
+  expect(result.status, result.report).toBe(0);
+  const written: Record<string, string> = {};
+  for (const dir of ['dist', '.mion'])
+    for (const name of filesUnder(path.join(project, dir), '.ts'))
+      written[`${dir}/${name}`] = fs.readFileSync(path.join(project, dir, name), 'utf8');
+  return written;
+}
+
+const COPIED_TYPE_MODELS = {
+  'names.ts': 'export type Date = string;\n',
+  'stamp.ts': 'export interface Stamp {at: Date}\n',
+  'item.ts': 'export interface Item {id: number}\n',
+  'box.ts': "import type {Item as Thing} from './item.ts';\nexport interface Box<Item> {free: Item; thing: Thing}\n",
+};
+
+const DATE_IMPORTS = "import type {Date as DateText} from './names.ts';\nimport type {Stamp} from './stamp.ts';";
+const BOX_IMPORTS = "import type {Item} from './item.ts';\nimport type {Box} from './box.ts';";
+const NAME_ROWS: [string, string, string][] = [
+  ['date-first', DATE_IMPORTS, '(text: DateText, stamp: Stamp): boolean => stamp.at.getTime() > text.length'],
+  ['date-last', DATE_IMPORTS, '(stamp: Stamp, text: DateText): boolean => stamp.at.getTime() > text.length + 1'],
+  ['box-first', BOX_IMPORTS, '(one: Item, box: Box<string>): boolean => box.thing.id === one.id'],
+  ['box-last', BOX_IMPORTS, '(box: Box<string>, one: Item): boolean => box.thing.id === one.id + 1'],
+];
+
+describe('types copied into a typed pure fn module', () => {
+  register('mean there what they mean in their own module', () => {
+    withProject({...COPIED_TYPE_MODELS, ...pureFnFiles(NAME_ROWS)}, (project) => {
+      compileTs(project);
+      expect(strictestTypeCheck(project, ['.mion/types'])).toBe('');
+    });
+  });
+
+  register('are written the same again, in whatever order the files are listed', () => {
+    withProject({...COPIED_TYPE_MODELS, ...pureFnFiles(NAME_ROWS)}, (project) => {
+      const first = compileTs(project);
+      const clean = () => ['dist', '.mion'].forEach((dir) => fs.rmSync(path.join(project, dir), {recursive: true}));
+      clean();
+      expect(compileTs(project)).toEqual(first);
+      clean();
+      const files = filesUnder(path.join(project, 'src'), '.ts').map((name) => `src/${name}`);
+      const tsconfig = JSON.parse(TSCONFIG);
+      delete tsconfig.include;
+      fs.writeFileSync(path.join(project, 'tsconfig.json'), JSON.stringify({...tsconfig, files: files.reverse()}));
+      expect(compileTs(project)).toEqual(first);
+    });
+  });
+});
