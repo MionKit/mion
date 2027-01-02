@@ -1,6 +1,7 @@
 // The test for a key a member would drop runs at every level, so it must not read the levels below it over and over.
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createJsonDecoderFn, createJsonEncoderFn, createJsonParseFn} from '@mionjs/run-types';
+import {countJsonReads, counted, readsOf} from '../util/countedReads.ts';
 
 type SharedObject = {c?: {k?: SharedObject; a?: string}} | {c?: {k?: SharedObject; b?: string}};
 type SharedList = {k?: SharedList; a?: string}[] | {k?: SharedList; b?: string}[];
@@ -12,35 +13,6 @@ const nested =
     for (let i = 0; i < depth; i++) value = wrap(i % 2 ? {k: value, a: 'a'} : {k: value, b: 'b'});
     return value;
   };
-
-let reads = 0;
-// counted adds every key read from value, at any depth, to reads.
-function counted(value: any): any {
-  if (typeof value !== 'object' || value === null) return value;
-  return new Proxy(value, {
-    get(target, key) {
-      reads++;
-      return counted(Reflect.get(target, key));
-    },
-  });
-}
-
-// The decoders and parsers call JSON.parse themselves.
-function countJsonReads() {
-  const parseJson = JSON.parse;
-  vi.spyOn(JSON, 'parse').mockImplementation((text: string) => counted(parseJson(text)));
-}
-
-// Only a wrong value may be refused.
-function readsOf(run: () => unknown, mayThrow: boolean): number {
-  reads = 0;
-  try {
-    run();
-  } catch (error) {
-    if (!mayThrow) throw error;
-  }
-  return reads;
-}
 
 // Each of these reads a level a fixed number of times. The others also validate the value below at every level.
 const readsALevelOnce = ['encode mutate', 'decode compact', 'parse clone', 'parse compact'];

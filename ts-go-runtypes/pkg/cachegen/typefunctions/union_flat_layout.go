@@ -839,20 +839,7 @@ func detectFlatDiscriminant(objectMembers []FlatObject, ctx *EmitContext) (strin
 		lits := make(map[string]string)
 		for _, propRef := range m.Resolved.Children {
 			prop := ctx.ResolveRef(propRef)
-			if prop == nil || prop.IsStatic || prop.Optional {
-				continue
-			}
-			if prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
-				continue
-			}
-			if prop.Child == nil {
-				continue
-			}
-			child := ctx.ResolveRef(prop.Child)
-			if child == nil || child.Kind != reflection.KindLiteral {
-				continue
-			}
-			literal, ok := plainLiteralJS(child)
+			literal, ok := requiredLiteral(prop, ctx)
 			if !ok {
 				continue
 			}
@@ -886,6 +873,17 @@ func detectFlatDiscriminant(objectMembers []FlatObject, ctx *EmitContext) (strin
 		discValueByMember[memberIdx] = litByMember[memberIdx][best]
 	}
 	return best, safeByName[best], discValueByMember, true
+}
+
+func requiredLiteral(prop *reflection.RunType, ctx *EmitContext) (string, bool) {
+	if prop == nil || prop.IsStatic || prop.Optional || prop.Child == nil || prop.Kind != reflection.KindProperty && prop.Kind != reflection.KindPropertySignature {
+		return "", false
+	}
+	value := ctx.ResolveRef(prop.Child)
+	if value == nil || value.Kind != reflection.KindLiteral {
+		return "", false
+	}
+	return plainLiteralJS(value)
 }
 
 // plainLiteralJS renders a KindLiteral's value as the JS literal used in an equality comparison.

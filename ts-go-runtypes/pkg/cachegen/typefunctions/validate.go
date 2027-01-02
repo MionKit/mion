@@ -692,6 +692,8 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		ctx.SetChildAccessor(v.As(ctx.AnyType(), codenode.InParens))
 		defer ctx.SetChildAccessor(nil)
 	}
+	shared, end := ctx.sharing(children, len(ctx.walker.Stack)+1)
+	defer end()
 	checks, objectChecks := codenode.List{Separator: "||"}, codenode.List{Separator: "||"}
 	for _, child := range children {
 		resolved := ctx.ResolveRef(child)
@@ -726,10 +728,14 @@ func emitUnionValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.Acc
 		// emitObjectValidate drops its own `typeof` object term under a union, since this shared guard already rejects null.
 		checks.Add(objectGuard(v, codenode.Group(objects)))
 	}
-	if chain := checks.Done(); chain != nil {
-		return expr(codenode.Group(chain))
+	chain := checks.Done()
+	if chain == nil {
+		return RTCode{Node: codenode.False(), Type: CodeE}
 	}
-	return RTCode{Node: codenode.False(), Type: CodeE}
+	if locals := shared.declare(ctx); locals != nil {
+		return RTCode{Node: codenode.Code(locals, "return ", chain), Type: CodeRB}
+	}
+	return expr(codenode.Group(chain))
 }
 
 // unionNeedsAnyCast is true when TS cannot narrow union arms under typedInput.
@@ -1095,7 +1101,7 @@ func emitPropertyValidate(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 	}
 	accessor := v.Member(rt.Name, rt.IsSafeName)
 	ctx.SetChildAccessor(accessor)
-	childRT := ctx.CompileChild(rt.Child, CodeE)
+	childRT := ctx.sharedCheck(rt)
 	ctx.SetChildAccessor(nil)
 	if childRT.Type == CodeNS {
 		// Not directly stripped (caught above): a value DataOnly keeps as unrepresentable (symbol[]) fails the object.

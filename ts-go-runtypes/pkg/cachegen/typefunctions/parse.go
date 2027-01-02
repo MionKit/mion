@@ -752,6 +752,7 @@ func emitKeyedObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.
 		if !ok {
 			return RTCode{Type: CodeNS}
 		}
+		childRT = ctx.sharedBuild(rt, slot, item, accessor, childRT)
 		if slot.writtenLate() {
 			if mutate && childRT.IsEmpty() {
 				continue

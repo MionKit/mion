@@ -352,6 +352,7 @@ const SUITES = [
   {name: 'features/unionNeedsDiscriminator', noCompile: 0, noRun: 1},
   {name: 'features/unionParseKeepsKeys', noCompile: 0, noRun: 1},
   {name: 'features/unionRestoreDroppedKey', noCompile: 0, noRun: 1},
+  {name: 'features/unionSharedProperty', noCompile: 0, noRun: 0},
   {name: 'features/unionUnknownKeys', noCompile: 0, noRun: 0},
   {name: 'features/unknownAbsorption', noCompile: 0, noRun: 0},
   {name: 'features/unknownKeyFamiliesAgree', noCompile: 16, noRun: 0, noCompileReason: 'heterogeneous Object.entries and collection key cast (scriptc 0.6.1 SC1090/SC2020)'},
@@ -823,6 +824,7 @@ const JS_ONLY_FILES = [
   {file: 'features/wireTypesEveryNode.integration.test.ts', reason: 'spawns mion compile and tsc over temp files'},
   {file: 'features/wireTypesEveryNodeJs.test.ts', reason: 'the scriptc target refuses any, unknown, a method, a record of undefined, a template key index and the mutate strategy; the binary refuses a serialized class through PrepareForJsonFn'},
   {file: 'features/unionMemberDepth.test.ts', reason: 'counts key reads through a Proxy'},
+  {file: 'features/unionSharedPropertyReads.test.ts', reason: 'counts key reads through a Proxy'},
 ];
 
 const PACKAGE_JSON = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
