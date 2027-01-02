@@ -62,6 +62,8 @@ type dateMocker struct {
 	layout boundLayout
 	// written is what the layout can write in UTC; nil when no limit can leave it.
 	written *msRange
+	// native is kept out of the future, unless its lower limit is there.
+	native bool
 }
 
 type msRange struct{ first, last int64 }
@@ -110,11 +112,22 @@ func (mocker dateMocker) key(first, last []mockLimit) (*codenode.Node, bool) {
 			first, last = append(first, mockLimit{fixed: written.first}), append(last, mockLimit{fixed: written.last})
 		}
 	}
+	hasBoth := len(first) > 0 && len(last) > 0
+	if mocker.native && !hasBoth {
+		last = append([]mockLimit{{live: mocker.now()}}, last...)
+	}
 	args := []*codenode.Node{tightest("Math.min", slices.Min[[]int64], last)}
 	if lower := tightest("Math.max", slices.Max[[]int64], first); lower != nil {
 		args = append(args, lower)
 	}
-	return formats.MockDraw(mocker.ctx, mocker.call, purefnids.MockEpochMs, args...), true
+	draw := purefnids.MockEpochMs
+	if hasBoth && !noLimits(mocker.params) {
+		draw = purefnids.MockLimitedMs
+		if mocker.native {
+			args = append(args, mocker.now())
+		}
+	}
+	return formats.MockDraw(mocker.ctx, mocker.call, draw, args...), true
 }
 
 func (mocker dateMocker) nextMonth(limit mockLimit) mockLimit {
@@ -208,8 +221,8 @@ func (nativeDateEmitter) EmitMock(annotation *reflection.FormatAnnotation, call 
 	if noLimits(annotation.Params) {
 		return nil, true
 	}
-	mocker := dateMocker{call: call, ctx: ctx, params: annotation.Params, kind: dateTimeKind, layout: instantLayout}
-	key, ok := mocker.key(nil, []mockLimit{{live: mocker.now()}})
+	mocker := dateMocker{call: call, ctx: ctx, params: annotation.Params, kind: dateTimeKind, layout: instantLayout, native: true}
+	key, ok := mocker.key(nil, nil)
 	if !ok {
 		return nil, false
 	}

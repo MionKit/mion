@@ -13,24 +13,24 @@ describe('mocks: limits of dates and times no random type has', () => {
     vi.unstubAllGlobals();
   });
 
-  it('limits no value fits give the lower edge', () => {
-    const shapes: Record<string, [(options: {mock: {seed: number}}) => unknown, unknown]> = {
-      // @mion-downgrade-error format-invalid-params
-      date: [createMockDataFn<TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>>(), '2021-01-01'],
-      // @mion-downgrade-error format-invalid-params
-      'two minimums': [createMockDataFn<TF.StringTime<{format: 'HH:mm'; min: '08:00'; gt: '09:00'; max: '09:01'}>>(), '09:01'],
-      // @mion-downgrade-error format-invalid-params
-      'two maximums': [createMockDataFn<TF.StringTime<{format: 'HH'; min: '08'; max: '10'; lt: '09'}>>(), '08'],
-      Date: [
-        // @mion-downgrade-error format-invalid-params
-        createMockDataFn<TF.Date<{gt: 'now-P1D'; min: '2023-11-14T00:00'; max: '2020-01-01T00:00'}>>(),
-        new Date('2023-11-14T00:00Z'),
-      ],
-      // @mion-downgrade-error format-invalid-params
-      PlainDate: [createMockDataFn<TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>>(), '2021-01-01'],
-    };
-    for (const [title, [mock, value]] of Object.entries(shapes))
-      expect(String(mock({mock: {seed: 1}})), title).toBe(String(value));
+  it('limits no value fits throw', () => {
+    // @mion-downgrade-error format-invalid-params
+    const day = createMockDataFn<TF.StringDate<{min: '2021-01-01'; max: '2020-01-01'}>>();
+    // @mion-downgrade-error format-invalid-params
+    const plainDay = createMockDataFn<TFT.PlainDate<{min: '2021-01-01'; max: '2020-01-01'}>>();
+    // @mion-downgrade-error format-invalid-params
+    const native = createMockDataFn<TF.Date<{gt: 'now-P1D'; min: '2023-11-14T00:00'; max: '2020-01-01T00:00'}>>();
+    for (const mock of [day, plainDay, native])
+      expect(() => mock({mock: {seed: 1}})).toThrow('right now no value is within its limits');
+  });
+
+  it('two lower or two upper limits: the tighter one counts', () => {
+    // @mion-downgrade-error format-invalid-params
+    const minute = createMockDataFn<TF.StringTime<{format: 'HH:mm'; min: '08:00'; gt: '09:00'; max: '09:01'}>>();
+    expect(minute({mock: {seed: 1}})).toBe('09:01');
+    // @mion-downgrade-error format-invalid-params
+    const hour = createMockDataFn<TF.StringTime<{format: 'HH'; min: '08'; max: '10'; lt: '09'}>>();
+    expect(hour({mock: {seed: 1}})).toBe('08');
   });
 
   it('a time limit is read as `validate` reads it', () => {

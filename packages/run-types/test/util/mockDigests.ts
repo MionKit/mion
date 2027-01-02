@@ -227,7 +227,7 @@ export const MOCK_DIGESTS: Record<string, Record<string, string>> = {
     time_ss_min: '36c0add9',
     time_now: '3a106047',
     time_now_hm: 'cdd344fb',
-    time_now_late: '534e6519',
+    time_now_late: 'd9991b49',
     time_now_mm: '24f04294',
     moment: 'db87b735',
     moment_space: '3ddb0250',

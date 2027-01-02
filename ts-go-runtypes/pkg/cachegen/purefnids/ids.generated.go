@@ -60,6 +60,7 @@ const (
 	IsTimeStringHHmmss      = "_rt:IyjvBbz0zS"
 	RelativeNowKey          = "_rt:Jx7gZdUKVu"
 	NewRunTypeErr           = "_rt:K5F2TOTrF8"
+	MockTemporalKey         = "_rt:KqlU6SUvFQ"
 	PhoneNumberShapes       = "_rt:N48yov5h7P"
 	MockInstance            = "_rt:NOxPHq7FsI"
 	MockKeyOrder            = "_rt:Na0RodgJQy"
@@ -95,7 +96,7 @@ const (
 	IsMinutes               = "_rt:cgwpjq6rGs"
 	MockDateOf              = "_rt:cwvFS4bdoG"
 	IsHours                 = "_rt:d8U9HjmMsN"
-	MockTemporalKey         = "_rt:dEhMTRIY4J"
+	MockLimitedMs           = "_rt:dHay0gcRFh"
 	GeneratorFirstNames     = "_rt:dbiyZTx1M_"
 	CompanyNameShapes       = "_rt:ec1ZyMekzE"
 	IsDateStringDMY         = "_rt:eupKgBrCGt"
@@ -231,6 +232,7 @@ var ids = map[string]bool{
 	MockIsNew:               true,
 	MockItemContext:         true,
 	MockKeyOrder:            true,
+	MockLimitedMs:           true,
 	MockMultiple:            true,
 	MockNarrow:              true,
 	MockNeedsTemporal:       true,
@@ -362,6 +364,7 @@ var names = map[string]string{
 	MockIsNew:               "mockIsNew",
 	MockItemContext:         "mockItemContext",
 	MockKeyOrder:            "mockKeyOrder",
+	MockLimitedMs:           "mockLimitedMs",
 	MockMultiple:            "mockMultiple",
 	MockNarrow:              "mockNarrow",
 	MockNeedsTemporal:       "mockNeedsTemporal",
