@@ -693,6 +693,18 @@ const COPIED_TYPE_MODELS = {
   'stamp.ts': 'export interface Stamp {at: Date}\n',
   'item.ts': 'export interface Item {id: number}\n',
   'box.ts': "import type {Item as Thing} from './item.ts';\nexport interface Box<Item> {free: Item; thing: Thing}\n",
+  'failure.ts': `export class Failure {type = 'x'}
+export type KindOf<E extends Failure> = E['type'];
+type NeedsType<E extends {type: string}> = E;
+export type Passes<E extends Failure> = NeedsType<E>;
+export type Mapped<E extends Failure> = {[K in keyof E]: E[K]};
+export type Narrowed<E> = E extends Failure ? E['type'] : never;
+export class Holder<V> {value?: V}
+export type Held<T> = T extends Holder<infer U> ? U : never;
+declare const brand: unique symbol;
+export type UserId = string & {readonly [brand]: 'UserId'};
+export type LengthOf<E extends UserId> = E['length'];
+`,
 };
 
 const DATE_IMPORTS = "import type {Date as DateText} from './names.ts';\nimport type {Stamp} from './stamp.ts';";
@@ -703,17 +715,39 @@ const NAME_ROWS: [string, string, string][] = [
   ['box-first', BOX_IMPORTS, '(one: Item, box: Box<string>): boolean => box.thing.id === one.id'],
   ['box-last', BOX_IMPORTS, '(box: Box<string>, one: Item): boolean => box.thing.id === one.id + 1'],
 ];
+const readsType = (type: string, mark: string) =>
+  `(): boolean => {\n  const read = (): ${type} | undefined => undefined;\n  return read() === undefined && '${mark}' !== undefined;\n}`;
+const LIMIT_ROWS = (
+  [
+    ['KindOf', 'Failure'],
+    ['Passes', 'Failure'],
+    ['Mapped', 'Failure'],
+    ['Narrowed', 'Failure'],
+    ['LengthOf', 'UserId'],
+    ['Held', 'Holder'],
+  ] as const
+).map(([type, argument]): [string, string, string] => [
+  type,
+  `import type {${type}, ${argument}} from './failure.ts';`,
+  readsType(`${type}<${argument === 'Holder' ? 'Holder<string>' : argument}>`, type),
+]);
 
 describe('types copied into a typed pure fn module', () => {
   register('mean there what they mean in their own module', () => {
-    withProject({...COPIED_TYPE_MODELS, ...pureFnFiles(NAME_ROWS)}, (project) => {
-      compileTs(project);
+    withProject({...COPIED_TYPE_MODELS, ...pureFnFiles([...NAME_ROWS, ...LIMIT_ROWS])}, (project) => {
+      const written = compileTs(project);
       expect(strictestTypeCheck(project, ['.mion/types'])).toBe('');
+      const modules = Object.keys(written)
+        .filter((name) => name.startsWith('.mion'))
+        .map((name) => written[name])
+        .join('\n');
+      expect(modules).toContain('type Mapped<E extends any> = {[K in keyof E]: E[K]}');
+      expect(modules).not.toContain('KindOf<');
     });
   });
 
   register('are written the same again, in whatever order the files are listed', () => {
-    withProject({...COPIED_TYPE_MODELS, ...pureFnFiles(NAME_ROWS)}, (project) => {
+    withProject({...COPIED_TYPE_MODELS, ...pureFnFiles([...NAME_ROWS, ...LIMIT_ROWS])}, (project) => {
       const first = compileTs(project);
       const clean = () => ['dist', '.mion'].forEach((dir) => fs.rmSync(path.join(project, dir), {recursive: true}));
       clean();

@@ -46,23 +46,29 @@ type typeCopier struct {
 	kept map[*ast.Symbol]bool
 	// typeNames are the run-types types the text spells.
 	typeNames codenode.NameList
-	notes     *copyNotes
+	// anyNodes are the type nodes the text writes as `any`; anyAliases the copied aliases that are only that.
+	anyNodes   map[*ast.Node]bool
+	anyAliases map[*ast.Symbol]bool
+	notes      *copyNotes
 }
 
-// copyNotes is what one round of writing learned for the next. The set only grows, a round that adds nothing is the
-// last, and each entry is a name the sources hold, so the rounds end.
+// copyNotes is what one round of writing learned for the next. Both sets only grow, a round that adds nothing is the
+// last, and each entry is a name or a type the sources hold, so the rounds end.
 type copyNotes struct {
 	// reserved are names a text keeps as written that a copy had taken.
 	reserved map[string]bool
-	grew     bool
+	// refused are types whose copy does not compile, so they ship as `any`.
+	refused map[*ast.Symbol]bool
+	grew    bool
 }
 
 func newCopyNotes() *copyNotes {
-	return &copyNotes{reserved: map[string]bool{}}
+	return &copyNotes{reserved: map[string]bool{}, refused: map[*ast.Symbol]bool{}}
 }
 
 func newTypeCopier(typeChecker *checker.Checker, fs vfspkg.FS, root *ast.Node, notes *copyNotes) *typeCopier {
-	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, copyNames: map[string]bool{}, kept: map[*ast.Symbol]bool{}, notes: notes}
+	copier := &typeCopier{typeChecker: typeChecker, fs: fs, names: map[*ast.Symbol]string{}, taken: map[string]bool{}, copyNames: map[string]bool{}, kept: map[*ast.Symbol]bool{},
+		anyNodes: map[*ast.Node]bool{}, anyAliases: map[*ast.Symbol]bool{}, notes: notes}
 	for _, name := range entrymodules.RuntimeTypeNames() {
 		copier.taken[name.ID] = true
 	}
@@ -244,6 +250,7 @@ func (copier *typeCopier) keepName(written string) {
 }
 
 func (copier *typeCopier) writeAny(sourceFile *ast.SourceFile, node *ast.Node, ranges *[]textRange) {
+	copier.anyNodes[node] = true
 	*ranges = append(*ranges, textRange{Start: scanner.SkipTrivia(sourceFile.Text(), node.Pos()), End: node.End(), Text: "any"})
 }
 
@@ -446,6 +453,12 @@ func (copier *typeCopier) localName(symbol *ast.Symbol, root *ast.Node) (string,
 		// Rendered first: it appends the copies it depends on.
 		copy := copier.renderDeclaration(declaration, name)
 		copier.copies = append(copier.copies, copy)
+		if ast.IsTypeAliasDeclaration(declaration) && copier.limitsNothing(declaration.Type()) {
+			copier.anyAliases[symbol] = true
+		}
+		if len(copier.anyNodes) > 0 && copier.breaksInCopy(declaration) {
+			copier.notes.refused[symbol], copier.notes.grew = true, true
+		}
 	}
 	return name, false
 }
@@ -474,13 +487,13 @@ func (copier *typeCopier) renderDeclaration(declaration *ast.Node, name string) 
 	return strings.TrimSpace(copier.render(sourceFile, declaration, ranges))
 }
 
-// standsAlone is false when a base would ship as `any`, which TypeScript refuses to extend; seen ends a base cycle.
+// standsAlone is false for a type an earlier round refused, and when a base would ship as `any`, which TypeScript refuses to extend; seen ends a base cycle.
 func (copier *typeCopier) standsAlone(symbol *ast.Symbol, seen map[*ast.Symbol]bool) bool {
 	if seen[symbol] {
 		return true
 	}
 	seen[symbol] = true
-	return copyable(symbol) && !slices.ContainsFunc(symbol.Declarations, func(declaration *ast.Node) bool {
+	return copyable(symbol) && !copier.notes.refused[symbol] && !slices.ContainsFunc(symbol.Declarations, func(declaration *ast.Node) bool {
 		return copier.holdsModuleKey(declaration, declaration) || slices.ContainsFunc(ast.GetExtendsHeritageClauseElements(declaration), func(base *ast.Node) bool {
 			baseSymbol := copier.symbolOf(base.Expression())
 			if copier.keeps(baseSymbol, declaration) {

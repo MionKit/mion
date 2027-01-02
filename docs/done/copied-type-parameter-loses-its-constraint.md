@@ -2,7 +2,8 @@
 type: fix
 spec: guidelines
 size: small
-status: ready
+final-size: medium
+status: done
 created: 2026-12-27
 ---
 
@@ -11,6 +12,8 @@ created: 2026-12-27
 ## Size
 
 `small`: one more case for the existing rule that types an uncopyable type as `any`, plus tests.
+
+Final size: `medium`. Finding the uses that need the lost limit is a file of its own, not one more case.
 
 ## Order
 
@@ -86,6 +89,11 @@ now, and must count a type that becomes `any` as not copied.
 
 The affected types are `any` inside the generated module. Callers still see the type the author wrote.
 
+Two rare forms still do not compile. In both, a plain type instead of the class is the way out:
+
+- The pure function's own type parameter: `<E extends Failure>(value: E) => value.type`.
+- A lost limit inside a larger type: `(E & {a: 1})['type']`.
+
 ## Docs
 
 `container/website/content/02.runtypes/02.guide/09.pure-functions.md`, existing section "Copied Type Limit": its tip
@@ -101,3 +109,27 @@ change touched, review its report against the code, and commit it as its own com
 - The Go and compile suites pass.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
+
+## Plan: refuse the copy and write again (approved 2027-01-02)
+
+Uses the "write again" rounds that reserve names, from the same PR: a copy that no longer compiles is noted as refused, and the
+next round writes `any` for it, as for any type that cannot be copied.
+
+A copy is refused when a type parameter lost **every** limit it had (its constraint, or the class of
+`E extends Failure ? …` in the branch that reads it) and one of these uses needs the limit:
+
+| Use                                                           | Example                          |
+| ------------------------------------------------------------- | -------------------------------- |
+| Read by a fixed key                                           | `E['type']`                      |
+| Passed to a parameter with a limit, or to `Record`            | `NeedsType<E>`, `Record<E, 1>`   |
+| Used as keys, in a text type, spread, or as a rest parameter  | `{[K in E]: 1}`, `[...E]`        |
+
+It is refused too when it reads the `U` of a `Box<infer U>` whose class became `any`.
+
+When unsure the copy is kept, so a type that compiles today never becomes `any`. A test lists 11 such types. All 578 types
+that run-types, router, core, client and drizzle-orm export were built before and after: only `ErrorOfType` became
+`any`, the one that did not compile.
+
+- **It ends.** Names reserved and types refused only grow. One test needs three rounds and both kinds of note.
+
+Changed: `pkg/cachegen/purefunctions/lostlimit.go` (new) and `typedtext.go`.
