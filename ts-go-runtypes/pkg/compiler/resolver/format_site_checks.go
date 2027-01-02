@@ -158,7 +158,7 @@ func (recorder *formatProblemRecorder) valueProblems(root *reflection.RunType, w
 		return reflection.WalkSkipBrand
 	})
 	if fixed > listed {
-		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, strconv.Itoa(fixed-listed)+" more fixed values of this type do not fit the format they are joined with")
+		recorder.EmitDiagnostic(diagnostics.CodeFMTInvalidParams, "fixed values that do not fit the format they are joined with, and are not listed: "+strconv.Itoa(fixed-listed))
 	}
 }
 
@@ -173,7 +173,16 @@ func (sess *Session) literalProblems(node *reflection.RunType) []string {
 	if !ok {
 		return nil
 	}
+	if sess.undecidedValues[helpers+body] {
+		return nil
+	}
 	verdict, err := engine.CheckRewrites(helpers+body, []string{""})
+	if err != nil || verdict.TimedOut != "" {
+		if sess.undecidedValues == nil {
+			sess.undecidedValues = map[string]bool{}
+		}
+		sess.undecidedValues[helpers+body] = true
+	}
 	if err != nil || len(verdict.Broken) == 0 {
 		return nil
 	}

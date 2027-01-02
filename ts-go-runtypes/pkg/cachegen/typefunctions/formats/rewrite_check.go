@@ -89,6 +89,8 @@ func LiteralCheck(emitter Emitter, annotation *reflection.FormatAnnotation, lite
 		return "", nil
 	}
 	// A pattern that does not compile throws here: outside a `try` it would end the engine for every later check.
-	return "const judge=()=>{" + ctx.Prologue() + ";const v=" + literal + ",pth=[],er=[];" + rewrite + rules + ";return er};" +
+	return "const judge=()=>{" + ctx.Prologue() + ";const v=" + literal + ",pth=[],er=[];" + rewrite + rules +
+		// `errorType` names the part of the value that is wrong, such as a label of a domain.
+		";return er.map(({format})=>format.errorType?{format:{val:format.val,formatPath:[format.errorType+' '+format.formatPath.join('.')]}}:{format})};" +
 		"let found;return{rewrite:()=>found[0]?.text??'',errors:()=>{if(found)return found;try{found=judge()}catch{found=[]}return[]}}", ctx.PureFns
 }

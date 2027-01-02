@@ -229,6 +229,8 @@ type Session struct {
 	patternGenFailures map[string]formats.PatternGenFailure
 	// formatProblems: what the format check says of each type, by id, so a type used at many calls is checked once.
 	formatProblems map[string][]diskcache.CachedDiagnostic
+	// undecidedValues: the checks of a fixed value that ran out of time, by code, as the engine only remembers answers.
+	undecidedValues map[string]bool
 	// patchedBuiltins has the data members the project adds to built-ins (patchedBuiltinDiagnostics), nil until asked.
 	patchedBuiltins map[string][]string
 	// overridesBuilt guards the one-time whole-program `overrideX<T>(pureFn)` pass (ensureOverrides), which must run
