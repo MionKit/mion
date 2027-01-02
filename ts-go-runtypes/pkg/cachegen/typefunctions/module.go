@@ -198,10 +198,10 @@ func CollectFamilyEntries(dump protocol.Dump, settings constants.CacheModuleSett
 		if existing, exists := graph[entryID]; exists {
 			return existing.Deps, true
 		}
-		// An override also answers for numberMode; it has no circular guard and takes no typed input, so those emit structurally.
-		if !rejectCircular && !slices.Contains(options, constants.TypedInputOption) {
+		// An override also answers for numberMode and typedInput; an armed entry calls it after its cycle check.
+		if !rejectCircular {
 			if cfnID := overrideHashForTag(runType, settings.Tag); cfnID != "" {
-				graph.Add(buildRedirectEntry(entryID, settings.Tag, runType, cfnID, opts))
+				graph.Add(buildRedirectEntry(entryID, settings.Tag, runType, cfnID, nil, opts))
 				return nil, true // a redirect has no same-family child deps
 			}
 		}

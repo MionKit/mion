@@ -105,7 +105,8 @@ import "encoding/json"
 // v83 reads an interface over a built-in as the built-in, only a list as a list: an older class entry has another base.
 // v84: parse applies the rewrites of a type: an older entry only checks.
 // v85 throws for a mocked date or time whose limits leave no value: an older entry returns a wrong one.
-const FormatVersion = 85
+// v87 calls a user's override for every option, and `overrideValidate` in parse: an older entry skips it.
+const FormatVersion = 87
 
 // StructuralText is a structural id stored as base64: a JSON string cannot carry tsgo's raw 0xFE symbol-key byte.
 type StructuralText string

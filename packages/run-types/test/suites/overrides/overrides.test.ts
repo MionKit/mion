@@ -16,6 +16,8 @@ import {registerObjectFnsCase} from './ObjectFns.ts';
 import {registerJsonValueFnsCase} from './JsonValueFns.ts';
 import {registerKeyCheckOptionsCase} from './KeyCheckOptions.ts';
 import {registerOptionalPositionsCase} from './OptionalPositions.ts';
+import {registerEveryCallCase} from './EveryCall.ts';
+import {registerParseValidateCase} from './ParseValidate.ts';
 import {registerOverrideCase} from './overrideAsserts.ts';
 
 describe('overrides', () => {
@@ -33,4 +35,6 @@ describe('overrides', () => {
   registerJsonValueFnsCase();
   registerKeyCheckOptionsCase();
   registerOptionalPositionsCase();
+  registerEveryCallCase();
+  registerParseValidateCase();
 });

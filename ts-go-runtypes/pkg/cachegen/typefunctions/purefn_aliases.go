@@ -18,6 +18,7 @@ var pureFnAliases = map[string]string{
 	purefnids.HasUnknownKeysFromArray: "hUKFA",
 	purefnids.CountEnumKeys:           "cntEK",
 	purefnids.FindCycle:               "fc",
+	purefnids.CopyJson:                "cpJ",
 }
 
 // pureFnAliasFor returns the short alias when the table has one, otherwise the id's hash made safe to

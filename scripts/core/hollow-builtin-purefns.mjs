@@ -17,6 +17,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BUILTIN_FILES = [
   'runtypes/pure-fns-utils.js',
   'runtypes/circular-pure-fns.js',
+  'runtypes/copyJson-pure-fns.js',
   'formats/string/string-formats-pure-fns.js',
   'formats/datetime/dateTime-pure-fns.js',
   'formats/string/credit-card-pure-fns.js',

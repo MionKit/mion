@@ -53,8 +53,7 @@ func (ctx *EmitContext) provenTag(v *codenode.Accessor, name string, member *ref
 		return nil
 	}
 	literal := ctx.ResolveRef(member)
-	if literal == nil || literal.Kind != reflection.KindLiteral || hasParsePostConstraints(literal, ctx) ||
-		overrideHashForTag(literal, parseFamilyTag(ctx)) != "" {
+	if literal == nil || literal.Kind != reflection.KindLiteral || hasParsePostConstraints(literal, ctx) || parsedByUser(literal, ctx) {
 		return nil
 	}
 	if text, ok := plainLiteralJS(literal); !ok || text != proof.tagValue {

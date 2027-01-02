@@ -5,9 +5,9 @@ import (
 	"sort"
 
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/operations"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/purefnids"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/cachegen/typefunctions/codenode"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/compiler/entrymodules"
-	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
@@ -69,12 +69,16 @@ func WritesJSON(tag, composedBy string) bool {
 	return slices.Contains([]string{"createPrepareForJsonFn", "createRestoreFromJsonFn", "createJsonSchemaFn"}, op.Factory)
 }
 
-// RunsOverride: the user's function replaces this entry; for a JSON encoder, decoder or typed input, only at the root.
-func RunsOverride(runType *reflection.RunType, tag string, options []string, composedBy string, isRoot bool) bool {
-	if isRoot {
-		return overrideHashForTag(runType, tag) != "" || composedByOverride(runType, composedBy)
-	}
-	return overrideHashForTag(runType, tag) != "" && !slices.Contains(options, constants.TypedInputOption)
+// RunsOverride: the user's function replaces this entry; for a JSON encoder or decoder, only at the root.
+func RunsOverride(runType *reflection.RunType, tag string, composedBy string, isRoot bool) bool {
+	return overrideHashForTag(runType, tag) != "" || isRoot && composedByOverride(runType, composedBy)
+}
+
+// reachesParseOverride: a type at or under root is parsed or checked by the user's function, which a typed read would skip.
+func reachesParseOverride(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
+	return reachesNode(root, refTable, func(node *reflection.RunType) bool {
+		return node.Overrides["parseClone"] != "" || node.Overrides["validate"] != ""
+	})
 }
 
 // TransformsByOverride: the mock of a type with a format runs a user's transform on the whole value.
@@ -88,8 +92,9 @@ func TransformsByOverride(runType *reflection.RunType, resolve func(ref *reflect
 // buildRedirectEntry mirrors collectJsonCompositeEntry's arg assembly.
 // SoftDeps makes initFromTuple register the custom function's module before the redirect materializes.
 // usePureFn, not getPureFn, throws on a missing module, so an emitter bug never degrades to the family identity.
+// A skeleton puts the cycle check in front of the call.
 // Never disk-cached: trivial to re-derive under a content-addressed cfn key.
-func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, opts RenderOpts) *entrymodules.Entry {
+func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType, cfnKey string, skeleton *CircularSkeleton, opts RenderOpts) *entrymodules.Entry {
 	typed := opts.EmitMode.EmitsTypes()
 	// Fixed-arity wrapper avoids scriptc variadic cast errors while keeping `both` and `ts` JS code identical.
 	sig, _ := signatureFor(tag)
@@ -102,10 +107,18 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 	}
 	utl := newUtl()
 	fetch := codenode.Const("f", codenode.Code(utl, ".usePureFn(", pureFnId(typed, cfnKey), ")"))
+	call, pureFns := codenode.Code(fetch.Reference(), "(", args.Done(), ")"), []string{cfnKey}
 	var body codenode.Builder
 	body.Node(fetch.Node())
+	if skeleton != nil {
+		findCycle := codenode.Const(circularGuardFnAlias, pureFnFetch(utl, typed, purefnids.FindCycle))
+		shape := circularSkeletonLine(tsOnly(typed), skeleton.JSLiteral())
+		body.Add(";", findCycle.Node(), ";", shape.Node())
+		call = codenode.Code(throwOnCycle(params[0].Local, utl, findCycle.Reference(), shape.Reference()), "return ", call)
+		pureFns = append(pureFns, purefnids.FindCycle)
+	}
 	body.Add(";return", codenode.Function(codenode.FunctionCode{
-		Form: codenode.ArrowForm, Params: params, Result: untyped, Body: codenode.Code(fetch.Reference(), "(", args.Done(), ")"), Returns: true,
+		Form: codenode.ArrowForm, Params: params, Result: untyped, Body: call, Returns: skeleton == nil,
 	}))
 	redirect := factory{key: entryKey, utl: utl, body: body.Done()}
 	codeArg, createRTFnArg, typeNames := redirect.slots(opts.EmitMode)
@@ -113,9 +126,9 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 		quoteJS(entryKey),
 		quoteJS(rtTypeName(runType)),
 		codeArg,
-		"false",                     // isNoop — an override is never the family identity
-		"[]",                        // rtDependencies — the redirect has no same-family children
-		"[" + quoteJS(cfnKey) + "]", // pureFnDependencies — the cfn this entry redirects to
+		"false",                // isNoop — an override is never the family identity
+		"[]",                   // rtDependencies — the redirect has no same-family children
+		stringSliceJS(pureFns), // pureFnDependencies — the cfn this entry redirects to, and findCycle when armed
 		createRTFnArg,
 	})
 	return &entrymodules.Entry{
@@ -123,7 +136,7 @@ func buildRedirectEntry(entryKey string, tag string, runType *reflection.RunType
 		Kind:      entrymodules.KindTypeFn,
 		FamilyTag: tag,
 		Args:      entryArgs,
-		SoftDeps:  []string{cfnKey},
+		SoftDeps:  pureFns,
 		IsNoop:    false,
 		TypeNames: typeNames,
 	}

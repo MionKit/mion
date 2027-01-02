@@ -33,7 +33,8 @@ func emitUnionParse(rt *reflection.RunType, ctx *EmitContext, v *codenode.Access
 }
 
 func compileUnionObjectMemberParse(ctx *EmitContext, member FlatObject, prefix string, src *codenode.Accessor, strategy parseStrategy) (*codenode.Accessor, RTCode, bool) {
-	if strategy != parseStrategyCompact {
+	// An override under compact takes the keyed object too: a union's member has no positional form of its own.
+	if strategy != parseStrategyCompact || overrideHashForTag(member.Resolved, parseFamilyTag(ctx)) != "" {
 		return compileParseChild(ctx, member.Ref, prefix, src)
 	}
 	local := ctx.element(prefix, src)
@@ -462,7 +463,7 @@ func hasParsePostConstraints(rt *reflection.RunType, ctx *EmitContext) bool {
 
 // Full guard for JSON-identity atomics that need no try/catch or clone.
 func directWireMatchGuard(rt *reflection.RunType, ctx *EmitContext) (wireGuard, bool) {
-	if rt == nil || hasParsePostConstraints(rt, ctx) {
+	if rt == nil || hasParsePostConstraints(rt, ctx) || parsedByUser(rt, ctx) {
 		return nil, false
 	}
 	if rt.Kind == reflection.KindAny || rt.Kind == reflection.KindUnknown {

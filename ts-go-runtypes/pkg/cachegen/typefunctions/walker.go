@@ -651,10 +651,11 @@ func (w *Walker) resolveRef(rt *reflection.RunType) *reflection.RunType {
 }
 
 // shouldDependOnChild keeps root inline so the factory has a body; root overrides redirect in renderEntry.
+// An armed root calls its plain entry, the redirect, after the cycle check.
 // inlineWouldCycle catches unflagged wrapper cycles (e.g. U | undefined).
 func (w *Walker) shouldDependOnChild(rt *reflection.RunType) (shouldDepend, overrideChild bool) {
 	w.inlineCtx.RT = rt
-	overrideChild = len(w.Stack) > 1 && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""
+	overrideChild = (len(w.Stack) > 1 || w.RejectCircular) && w.OverrideOpKey != "" && rt.Overrides[w.OverrideOpKey] != ""
 	shouldDepend = overrideChild || ((!w.Emitter.IsRTInlined(&w.inlineCtx) || w.inlineWouldCycle(rt.ID) || w.repeats.MustRefer(rt.ID)) && len(w.Stack) > 1)
 	return shouldDepend, overrideChild
 }

@@ -116,9 +116,9 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	if rejectCircular {
 		circularSkeleton = BuildCircularSkeleton(runType, refTable)
 	}
-	// Node id folds the override hash; armed/option variants skip redirect so their guard or options still run.
-	if cfnID := runType.Overrides[op.Name]; cfnID != "" && !rejectCircular && len(optionNames) == 0 {
-		return buildRedirectEntry(entryKey, tag, runType, cfnID, opts)
+	// Node id folds the override hash.
+	if cfnID := runType.Overrides[op.Name]; cfnID != "" && len(optionNames) == 0 {
+		return buildRedirectEntry(entryKey, tag, runType, cfnID, circularSkeleton, opts)
 	}
 	isLive := func(primOp string) bool { return primitiveIsLive(rendered, primOp, optionNames, runType.ID) }
 
@@ -141,7 +141,7 @@ func collectJsonCompositeEntry(runType *reflection.RunType, tag string, composit
 	}
 	if strings.HasPrefix(composite.OpName, "jsonParse") {
 		hasWire = typedPrimitive && runType != nil && !isVoid &&
-			runType.Kind != reflection.KindUndefined && runType.Overrides["parseClone"] == "" && !throwRoot
+			runType.Kind != reflection.KindUndefined && !throwRoot && !reachesParseOverride(runType, refTable)
 	}
 	if hasWire && composite.OpName != "jsonEncoder" && untypedSpreadWire(opts.Profile, opts.FixedTuples, runType, refTable) {
 		hasWire = false
@@ -251,9 +251,13 @@ func untypedSpreadWire(profile target.Profile, fixedTuples bool, root *reflectio
 
 // reachesSpreadTuple reports a tuple with a rest member anywhere in root's graph: its JSON is spread, not fixed.
 func reachesSpreadTuple(root *reflection.RunType, refTable map[string]*reflection.RunType) bool {
+	return reachesNode(root, refTable, isRestTupleMember)
+}
+
+func reachesNode(root *reflection.RunType, refTable map[string]*reflection.RunType, test func(node *reflection.RunType) bool) bool {
 	found := false
 	reflection.WalkGraph(root, refTable, func(node *reflection.RunType) reflection.WalkAction {
-		if isRestTupleMember(node) {
+		if test(node) {
 			found = true
 			return reflection.WalkStop
 		}
