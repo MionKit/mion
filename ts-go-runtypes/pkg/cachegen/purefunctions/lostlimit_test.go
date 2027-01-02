@@ -128,6 +128,29 @@ func TestTypedCode_LostLimits(t *testing.T) {
 	}
 }
 
+// Code with a type error still gets a typed module, and TypeScript reports the error.
+func TestTypedCode_LostLimitInBrokenCode(t *testing.T) {
+	for written, want := range map[string]string{
+		"interface Uses<E extends Failure> extends Missing<E> {a: E}":      "interface Uses<E extends any> extends Missing<E> {a: E}",
+		"interface Uses<E extends Failure> extends Missing.Deep<E> {a: E}": "interface Uses<E extends any> extends Missing.Deep<E> {a: E}",
+		"interface Uses<E extends Failure> extends (mixin())<E> {a: E}":    "interface Uses<E extends any> extends (mixin())<E> {a: E}",
+		"class Uses<E extends Failure> extends (mixin())<E> {a?: E}":       "(value: any): boolean",
+		"type Uses<E extends Failure> = {a: Missing<E>}":                   "type Uses<_E extends any> = {a: any}",
+		"type Uses<E extends Failure> = {a: import('./gone.ts').Gone<E>}":  "type Uses<_E extends any> = {a: any}",
+		"type Uses<E extends Failure> = {a: import('./keys.ts')<E>}":       "type Uses<_E extends any> = {a: any}",
+	} {
+		t.Run(written, func(t *testing.T) {
+			wantTyped(t, typedEntry(t, map[string]string{
+				"keys.ts":  "export type Key = 1;\n",
+				"types.ts": "export class Failure { type = 'x' }\ndeclare function mixin(): any;\nexport " + written + ";\n",
+				"a.ts": `
+import {registerPureFn} from '@mionjs/run-types/runtime';
+import type {Failure, Uses} from './types.ts';
+export const check = registerPureFn((value: Uses<Failure>): boolean => value !== undefined);`}, "check"), want)
+		})
+	}
+}
+
 // One note reveals the next: Holder refused, Outer loses its limit; `Date` reserved, its copy takes `Date_1`.
 func TestTypedCode_RoundsEndWithBothNotes(t *testing.T) {
 	const types = `
