@@ -8,9 +8,12 @@ export type MockCheck = (value: unknown) => boolean;
 /** Past this many tries only the whole value is tried. **/
 export const MAX_BREAK_TRIES = 1000;
 
-const OTHER_VALUES: readonly unknown[] = ['rt-invalid', 1234.5, true, {rtInvalid: true}, [], null];
+export const OTHER_VALUES: readonly unknown[] = ['rt-invalid', 1234.5, true, {rtInvalid: true}, [], null];
 
-/** Returns `mock` itself when nothing tried is refused. `leafProbability`: 0 breaks the whole value, 1 a leaf. **/
+/** Tried last, as the whole value: a union's list or object type may refuse one even when the mock drew another type. **/
+export const LAST_VALUES: readonly unknown[] = [[0], ['x'], [null], [[0]], {key: 0}, {key: 'x'}, {key: null}];
+
+/** Throws when nothing tried is refused. `leafProbability`: 0 breaks the whole value, 1 a leaf. **/
 export function breakMock(mock: unknown, accepts: MockCheck, leafProbability: number, random: MockRandom): unknown {
   const paths: (readonly string[])[] = [];
   const leaves: boolean[] = [];
@@ -35,7 +38,10 @@ export function breakMock(mock: unknown, accepts: MockCheck, leafProbability: nu
     paths.splice(at, 1);
     leaves.splice(at, 1);
   }
-  return mock;
+  for (const wrong of LAST_VALUES) if (refuses(accepts, wrong)) return wrong;
+  throw new Error(
+    'Cannot make an invalid mock: every value tried is valid for this type, as with `any`, `unknown` or a type for any JSON.'
+  );
 }
 
 export function wrongKind(value: unknown): unknown {

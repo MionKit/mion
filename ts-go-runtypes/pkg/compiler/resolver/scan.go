@@ -20,6 +20,7 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/constants"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/diagnostics"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/protocol"
+	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/target"
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/textpos"
 )
@@ -343,8 +344,9 @@ type pendingCall struct {
 	trailingComma bool
 	// noArgList marks a `new X` written without parens: the rewrite adds them around the injected args.
 	noArgList bool
-	// mockSeed is the literal mock.seed hint from a CompTimeHints options slot, "" for none.
-	mockSeed string
+	mockHints mockHints
+	// isDegradedAny: a name, import or lib failed to resolve, which has its own error.
+	isDegradedAny bool
 	// dataOnlyDepth is the call's resolved `D`, 0 when it returns no DataOnly.
 	dataOnlyDepth int
 	typeArgument  *checker.Type
@@ -414,6 +416,9 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 			sess.formatIDOrigin(conflict.ID),
 		))
 	}
+	if pending.mockHints.invalid && !pending.isDegradedAny && acceptsEveryValue(sess.cache.NodeByID(id)) {
+		diags = append(diags, diagnostics.New(diagnostics.CodeMKInvalidAcceptsAll, pending.site))
+	}
 	sess.rememberIDOrigin(id, pending)
 	sess.noteScriptcStringifyRoot(id, pending.owner, pending.typeArgument, pending.demand)
 	var classReg *protocol.ClassRegistration
@@ -440,7 +445,7 @@ func (sess *Session) commitPending(pending pendingCall) (protocol.Site, []diagno
 		Demand:        pending.demand,
 		TrailingComma: pending.trailingComma,
 		NoArgList:     pending.noArgList,
-		MockSeed:      pending.mockSeed,
+		MockSeed:      pending.mockHints.seed,
 		DataOnlyDepth: pending.dataOnlyDepth,
 		ClassReg:      classReg,
 	}, diags, true
@@ -620,9 +625,8 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 	if len(injecting) == 0 {
 		return nil, diags
 	}
-	// A CompTimeHints bag may carry mock.seed; read after the injecting gate, so a plain call skips the walk.
-	// A dynamic bag yields no hint, never a diagnostic.
-	mockSeed := ""
+	// Read after the injecting gate, so a plain call skips the walk. A dynamic bag yields no hint, never a diagnostic.
+	var hints mockHints
 	for paramIndex := 0; paramIndex <= lastIndex && paramIndex < len(parameters); paramIndex++ {
 		if parameters[paramIndex] == nil {
 			continue
@@ -632,7 +636,11 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		}
 		compTimeSlots[paramIndex] = true
 		if paramIndex < argsCount {
-			mockSeed = extractMockSeedHint(state.scanChecker, arguments.Nodes[paramIndex])
+			hints = readMockHints(state.scanChecker, arguments.Nodes[paramIndex])
+			// A value typed `any` can be a schema at run time, and a schema brings its own type.
+			hints.invalid = hints.invalid && slices.Contains(injecting[0].fnKeys, mockFnKey) && !slices.ContainsFunc(arguments.Nodes[:paramIndex], func(argument *ast.Node) bool {
+				return argument.Kind != ast.KindIdentifier || argument.Text() != "undefined"
+			})
 		}
 		break
 	}
@@ -644,7 +652,7 @@ func (state scanState) analyzeCall(file string, call *ast.Node) ([]pendingCall, 
 		if !ok {
 			return nil, diags
 		}
-		pending.mockSeed = mockSeed
+		pending.mockHints = hints
 		// An unused builder result emits no reflection graph: its type is never interned, its diagnostics above are KEPT.
 		// The runtime tolerates the missing id, except in getRunType, which IsValueBuilderCall excludes.
 		if pending.fnId == "" && len(pending.fnIds) == 0 &&
@@ -869,6 +877,7 @@ func (state scanState) analyzeTrailingInjection(file string, call *ast.Node, par
 	pos, noArgList := injectionPos(call)
 	return pendingCall{
 		dataOnlyDepth: dataOnlyDepth,
+		isDegradedAny: hasDegradedAny,
 		classReg:      classReg,
 		file:          file,
 		site:          textpos.NodeSite(file, sourceFile, call),
@@ -1189,7 +1198,8 @@ func eachOptionProperty(typeChecker *checker.Checker, call *ast.Node, lastIndex,
 // overrides an earlier spread's value, the merge semantics TypeScript applies to the type-level spread the
 // CompTimeFnArgs validation accepted. Anything that validator accepts as a spread is merged here, so an accepted
 // preset can never silently drop its options and select the wrong fn-hash variant. A spread whose operand does not
-// resolve to an object literal is skipped, having never passed validation. Depth-bounded against const chains.
+// resolve to an object literal never passed validation: like a shorthand or computed key, it is visited with no name.
+// Depth-bounded against const chains.
 func eachOptionPropertyOf(typeChecker *checker.Checker, objectLiteralNode *ast.Node, depth int, visit func(name string, initializer *ast.Node)) {
 	if depth > comptimeargs.DepthCap {
 		return
@@ -1211,6 +1221,7 @@ func eachOptionPropertyOf(typeChecker *checker.Checker, objectLiteralNode *ast.N
 			name := propertyAssignment.Name()
 			// A computed key (`[tag]: 'x'`) has no text, and an option name is never computed.
 			if name == nil || name.Kind == ast.KindComputedPropertyName || propertyAssignment.Initializer == nil {
+				visit("", nil)
 				continue
 			}
 			visit(name.Text(), propertyAssignment.Initializer)
@@ -1221,22 +1232,33 @@ func eachOptionPropertyOf(typeChecker *checker.Checker, objectLiteralNode *ast.N
 			}
 			container, ok := comptimeargs.ResolveSpreadContainer(typeChecker, spread.Expression)
 			if !ok || container.Kind != ast.KindObjectLiteralExpression {
+				visit("", nil)
 				continue
 			}
 			eachOptionPropertyOf(typeChecker, container, depth+1, visit)
+		default:
+			visit("", nil)
 		}
 	}
 }
 
-// extractMockSeedHint reads the literal `mock.seed` from a CompTimeHints options argument, the knob that makes
-// generated pattern mockSample pools reproducible across builds. Best-effort by the marker's contract: only a
-// statically readable numeric literal counts, and a dynamic bag, computed seed or absent key yields "", the site
-// then carrying no hint and its pools drawing a fresh random key per build.
-// Canonical decimal text rather than a float, so seeds written differently ("7", "7.0") mix in identically.
-func extractMockSeedHint(typeChecker *checker.Checker, argument *ast.Node) string {
+// mockHints are the literal `mock` options the build reads from a CompTimeHints slot. Anything computed is no hint.
+type mockHints struct {
+	// seed makes generated mockSample pools repeat across builds; canonical decimal text, so "7" and "7.0" mix in alike.
+	seed string
+	// invalid is a last written `invalid: true`, with no value or schema passed before the options.
+	invalid bool
+}
+
+// acceptsEveryValue: a union with either kind is that kind in TypeScript already. An own validator may refuse some.
+func acceptsEveryValue(node *reflection.RunType) bool {
+	return node != nil && (node.Kind == reflection.KindAny || node.Kind == reflection.KindUnknown) && node.Overrides["validate"] == ""
+}
+
+func readMockHints(typeChecker *checker.Checker, argument *ast.Node) (hints mockHints) {
 	candidate := comptimeargs.UnwrapWrappers(argument)
 	if candidate == nil {
-		return ""
+		return hints
 	}
 	// A whole-const preset (`createMockDataFn(v, mockPreset)`) resolves to its object literal, mirroring
 	// eachOptionProperty's whole-const path.
@@ -1246,11 +1268,14 @@ func extractMockSeedHint(typeChecker *checker.Checker, argument *ast.Node) strin
 		}
 	}
 	if candidate.Kind != ast.KindObjectLiteralExpression {
-		return ""
+		return hints
 	}
-	seed := ""
 	eachOptionPropertyOf(typeChecker, candidate, 0, func(name string, initializer *ast.Node) {
-		if name != "mock" || initializer == nil {
+		// A later `mock`, or a part the build cannot read, may replace this one.
+		if name == "mock" || name == "" {
+			hints.invalid = false
+		}
+		if name != "mock" {
 			return
 		}
 		mockObject := comptimeargs.UnwrapWrappers(initializer)
@@ -1264,15 +1289,20 @@ func extractMockSeedHint(typeChecker *checker.Checker, argument *ast.Node) strin
 		}
 		// Last write wins across spreads/overrides, same as every option reader.
 		eachOptionPropertyOf(typeChecker, mockObject, 0, func(innerName string, innerInitializer *ast.Node) {
-			if innerName != "seed" {
-				return
-			}
-			if text, ok := numericLiteralText(innerInitializer); ok {
-				seed = text
+			switch innerName {
+			case "seed":
+				if text, ok := numericLiteralText(innerInitializer); ok {
+					hints.seed = text
+				}
+			case "":
+				hints.invalid = false
+			case "invalid":
+				value := comptimeargs.UnwrapWrappers(innerInitializer)
+				hints.invalid = value != nil && value.Kind == ast.KindTrueKeyword
 			}
 		})
 	})
-	return seed
+	return hints
 }
 
 // numericLiteralText returns the canonical decimal text of a possibly sign-prefixed numeric literal, ok=false for

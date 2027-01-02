@@ -615,6 +615,15 @@
       "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<() => void>();"
     },
     {
+      "code": "mock-invalid-accepts-all",
+      "subsystem": "mocking",
+      "level": "devError",
+      "headline": "`invalid: true` on `any` or `unknown` always throws: every value is valid for this type.",
+      "summary": "An invalid mock is a value that the validator of your type refuses. `any` and `unknown` refuse nothing, so the mock function throws. Write the type you expect, or remove `invalid`. Inside another type both are fine: `{id: any}` still refuses a text. A type for any JSON throws too, but only when you call the mock function.",
+      "fix": "const mockBadUser = createMockDataFn<User>(undefined, {mock: {invalid: true}}); // instead of <unknown>",
+      "example": "import {createMockDataFn} from '@mionjs/run-types/mocking';\nexport const mockData = createMockDataFn<unknown>(undefined, {mock: {invalid: true}});"
+    },
+    {
       "code": "mock-method-dropped",
       "subsystem": "mocking",
       "level": "info",

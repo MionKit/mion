@@ -526,9 +526,11 @@ async function resyncInput(): Promise<void> {
   if (!ready.value) return;
   const seq = ++mockSeq;
   const userCode = typeSource();
-  const generate = lastMockKind.value === 'invalid' ? mockInvalid : mock;
+  const generate = () => mock(userCode, resolverOptions(), CALL_FORM);
   try {
-    const {value} = await generate(userCode, resolverOptions(), CALL_FORM);
+    // Every value may be valid for the new type: then a valid one.
+    const wantsInvalid = lastMockKind.value === 'invalid';
+    const {value} = await (wantsInvalid ? mockInvalid(userCode, resolverOptions(), CALL_FORM).catch(generate) : generate());
     if (seq !== mockSeq) return; // a newer edit owns the input now
     inputEditor?.setValue(jsValue(value));
     resetResult();

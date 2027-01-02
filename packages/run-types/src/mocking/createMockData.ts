@@ -6,7 +6,7 @@ import {getRTUtils, runTypeIdOf} from '../runtypes/rtUtils.ts';
 import {entryTupleKey, initFromTuple, isEntryTuple} from '../runtypes/entryTuple.ts';
 import type {RunType} from '../runtypes/types.ts';
 import type {CompTimeHints, InjectTypeFnArgs} from '../index.ts';
-import {breakMock, wrongKind} from './breakMock.ts';
+import {breakMock} from './breakMock.ts';
 import type {MockCheck} from './breakMock.ts';
 import {getFnHash} from '../fnHash.ts';
 import {MockRandom, nativeMockRandom} from './mockRandom.ts';
@@ -48,9 +48,7 @@ function createMockDataFnImpl<T>(valOrSchema?: T | RunType<T>, options?: RunType
       merged.part
     );
     if (!mockOpts.invalid) return mock;
-    const accepts = validatorOf(effectiveId, injectedId);
-    if (!accepts) return wrongKind(mock);
-    return breakMock(mock, accepts, mockOpts.invalidLeafProbability ?? DEFAULT_LEAF_PROBABILITY, random);
+    return breakMock(mock, validatorOf(effectiveId), mockOpts.invalidLeafProbability ?? DEFAULT_LEAF_PROBABILITY, random);
   }) as MockTypeFn<T>;
 }
 
@@ -83,15 +81,13 @@ function isImpossible(runType: RunType): boolean {
   return false;
 }
 
-/** None for a type the build saw only as `injectedId`: a run type passed in brings no validator. **/
-function validatorOf(typeId: string, injectedId?: string): MockCheck | undefined {
-  const family = getFnHash('validate') + '_';
+function validatorOf(typeId: string): MockCheck {
   // Through `unknown`: a direct cast is one more untyped function under scriptc.
-  const validate: unknown = getRTUtils().getRT(family + typeId)?.fn;
+  const validate: unknown = getRTUtils().getRT(getFnHash('validate') + '_' + typeId)?.fn;
   if (validate) return validate as MockCheck;
-  if (injectedId !== undefined && injectedId !== typeId && getRTUtils().getRT(family + injectedId)) return undefined;
   throw new Error(
-    "`invalid: true` needs the type's validator, which a build with `target: 'scriptc'` leaves out: run it on Node."
+    "`invalid: true` needs the type's validator, which this build did not make: call `createMockDataFn` where the type is " +
+      "written, and run it on Node when the target is 'scriptc'."
   );
 }
 

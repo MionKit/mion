@@ -264,7 +264,8 @@ agree on the mock and its mutations, and each object keeps the same members.
 The fixture holds a real `createMockDataFn<T>()` site. **GM1**: T's validator accepts
 its mocks. **GM2**: one seed gives the same mock again, with `values: {}` too. **GM3**:
 only a type that holds itself throws at the depth limit. **GM4**: an `invalid: true` mock
-fails the validator, and one seed gives it again. **GM5**: T has no mock function exactly
+fails the validator, and one seed gives it again; it throws only when the validator accepts every
+kind of value tried. **GM5**: T has no mock function exactly
 when it holds no data. **GM6**: T and `DataOnly<T>` give the same mock for one seed. 100 recursive types get their own run,
 with small options because their values grow fast. `MOCK_FLOOR` (lower in the non-data
 lane) keeps a lane that mocks too few types from passing.

@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
   createValidateFn,
   getRunType,
+  overrideValidate,
   type CompTimeHints,
   type InjectRunTypeId,
   type InjectTypeFnArgs,
@@ -78,5 +79,19 @@ describe("a helper that declares InjectTypeFnArgs<T, 'mock'>", () => {
     expect(() => createMockDataFn(typeOnly)).toThrow(
       "No mock function was compiled for type 'UnseenMock'. Its type is only known at run time here"
     );
+  });
+
+  it('says so for `invalid: true` on a type whose validator the build did not make', () => {
+    interface UnseenLoop {
+      unseenLoop: string;
+      held: {next?: UnseenLoop}[];
+    }
+    // The user's own validator leaves the one of `UnseenLoop` out, its mock stays.
+    overrideValidate<{loop: UnseenLoop}>((value): value is {loop: UnseenLoop} => typeof value === 'object');
+    createMockDataFn<{loop: UnseenLoop}>();
+    const typeOnly: RunType<unknown> = getRunType<UnseenLoop>();
+    const mock = createMockDataFn(typeOnly);
+    expect(mock()).toHaveProperty('unseenLoop');
+    expect(() => mock({mock: {invalid: true}})).toThrow("needs the type's validator, which this build did not make");
   });
 });

@@ -40,7 +40,7 @@ export interface MockOptions {
   /** Nested visits of one type, so a mock ends: past it `undefined`, or a throw where a value is required. **/
   maxMockRecursion: number;
   /** Generate a value that FAILS `validate<T>`: a mock with ONE position replaced by a wrong value, checked by the type's
-   *  own validator. Only a type that accepts everything (`any`) still gets a valid one. Off by default. **/
+   *  own validator. Throws for a type that accepts everything, like `any`. Off by default. **/
   invalid?: boolean;
   /** Biases how DEEP (0..1) the `invalid` value lands: `1` breaks a leaf, `0` replaces the whole root, values in between
    *  reach every depth (a whole nested object can become a non-object). A `Date`, `Map`, `Set` or registered class is

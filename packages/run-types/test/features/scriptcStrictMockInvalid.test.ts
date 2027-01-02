@@ -25,7 +25,8 @@ function answer(make: () => unknown): string {
 }
 
 const REFUSED =
-  "native: `invalid: true` needs the type's validator, which a build with `target: 'scriptc'` leaves out: run it on Node.";
+  "native: `invalid: true` needs the type's validator, which this build did not make: call `createMockDataFn` where the type is " +
+  "written, and run it on Node when the target is 'scriptc'.";
 
 describe('scriptc strict mock with the invalid option', () => {
   it('the binary says why it throws; JavaScript breaks a leaf', () => {

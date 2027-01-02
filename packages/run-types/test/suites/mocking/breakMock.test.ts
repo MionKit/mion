@@ -6,6 +6,9 @@ import {MockRandom} from '../../../src/mocking/mockRandom.ts';
 import {clearClassSerializers} from '../../../src/runtypes/classSerializerRegistry.ts';
 
 const SEEDS = 200;
+const NO_INVALID = 'Cannot make an invalid mock: every value tried is valid for this type';
+/** The lists and objects of one value, tried as the whole value. **/
+const LAST_TRIES = 7;
 
 /** The first value tried comes back. **/
 const refusesAll = (): boolean => false;
@@ -166,9 +169,18 @@ describe('when the validator accepts what is tried', () => {
     }
   });
 
-  it('the mock comes back when nothing is refused', () => {
+  it('it throws when nothing is refused', () => {
     const mock = {free: 'x', list: [1, 2]};
-    for (const probability of [0, 0.5, 1]) for (const result of broken(mock, probability, acceptsAll)) expect(result).toBe(mock);
+    for (const probability of [0, 0.5, 1]) expect(() => broken(mock, probability, acceptsAll)).toThrow(NO_INVALID);
+  });
+
+  it('last come a list and an object that hold one value', () => {
+    const noTextIn = (value: unknown): boolean => !JSON.stringify(value).includes('"x"');
+    for (const mock of ['a', 1, null, []]) {
+      for (const probability of [0, 0.5, 1]) expect(kinds(broken(mock, probability, noTextIn))).toEqual(['["x"]']);
+    }
+    const noKey = (value: unknown): boolean => typeof value !== 'object' || value === null || !('key' in value);
+    expect(kinds(broken(1, 1, noKey))).toEqual(['{"key":0}']);
   });
 
   it('a validator that throws refuses', () => {
@@ -201,11 +213,11 @@ describe('when the validator accepts what is tried', () => {
     expect(breakMock(mock, listsOnly, 1, new MockRandom(1))).toBe('not-an-array');
     expect(calls).toBe(triesInside + 1);
     calls = 0;
-    expect(breakMock(mock, () => (calls++, true), 1, new MockRandom(1))).toBe(mock);
-    expect(calls).toBe(triesInside + 7);
+    expect(() => breakMock(mock, () => (calls++, true), 1, new MockRandom(1))).toThrow(NO_INVALID);
+    expect(calls).toBe(triesInside + 7 + LAST_TRIES);
     // Tried first, the whole value is not tried again.
     calls = 0;
-    expect(breakMock(mock, () => (calls++, true), 0, new MockRandom(1))).toBe(mock);
-    expect(calls).toBe(triesInside);
+    expect(() => breakMock(mock, () => (calls++, true), 0, new MockRandom(1))).toThrow(NO_INVALID);
+    expect(calls).toBe(triesInside + LAST_TRIES);
   });
 });

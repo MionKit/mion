@@ -43,4 +43,10 @@ describe('an invalid mock never passes for a valid value', () => {
       expect(refusal(isUser, () => user({mock: options}))).toMatch(/^refused$|^expected .+ at \$/);
     }
   });
+
+  it('a type that accepts everything throws', () => {
+    const any = createMockDataFn<unknown>();
+    const message = refusal(createValidateFn<unknown>(), () => any({mock: {seed: 1, invalid: true}}));
+    expect(message).toContain('Cannot make an invalid mock: every value tried is valid for this type');
+  });
 });
