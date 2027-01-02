@@ -14,12 +14,14 @@ created: 2027-01-01
 
 ## Order
 
-The owner has not picked it yet.
+Picked by the owner on 2027-01-02, before the breaking release. After the change that checks a shared property of a
+union once: same code.
 
 ## Intent
 
-Data is never lost without a word. The JSON functions expect a valid value and do not validate, so this happens only with
-a value the type already refuses.
+Encoding never fails and never loses data because a value breaks a format rule (owner, 2027-01-02). It runs after the
+route and every middleware, so no server code can handle an error there. Without a union the value is written as it is:
+`{v: TF.String<{maxLength: 3}>}` with `{v: 'abcd'}` gives `{"v":"abcd"}`. A union must do the same.
 
 ## Context
 
@@ -36,8 +38,10 @@ So one wrong value throws and the other disappears.
 
 ## Direction
 
-Make the first throw like the second. Measure a correct value before and after: it must not get slower. If it does, show
-the owner the numbers and a line in the guide instead.
+- The encoder asks which member a value is, not if it is valid. Here: is it a text, is it a `Date`.
+- A format rule stays in that question only where it is needed to tell two members apart that are written differently.
+- A right value is written exactly as today, and not slower. Measure both, and the size of the code.
+- A value of no member's kind (only after a cast) behaves as today.
 
 The implementer plans the details.
 
@@ -50,7 +54,8 @@ change touched, review its report against the code, and commit it as its own com
 
 ## Done when
 
-- Both examples throw in every strategy, on Node and in a native program, through both call shapes.
+- Both examples are written with all their data in every strategy, on Node and in a native program, through both call
+  shapes, and the JSON of every right value is the same as before.
 - The speed of correct values is measured and in the PR.
 - The simplify-docs pass ran on every touched page and the simplify-comments pass on every touched source file, each
   committed on its own.
