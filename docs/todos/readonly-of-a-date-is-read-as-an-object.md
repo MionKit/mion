@@ -35,6 +35,8 @@ createJsonEncoderFn<Event>()({n: 1, d: new Date()}); // '{"n":1}', the date is g
 - TypeScript turns `Readonly<Date>` into an object type that holds every method of `Date`, so mion sees no date.
 - By default the build stops, but the message lists the methods and never says what to write instead.
 - A branded date (`Date & {__brand: 'x'}`) and `readonly` lists already keep their base.
+- `Partial` does the same, also of a branded date (`interface Day extends Date {readonly __brand: 'x'}`). Seen
+  2027-01-02, with `onlyDataTypes: false`: `{d: Partial<Day>}` encodes to `{"d":{}}`, with one warning per method.
 - Not run yet: `Readonly` of `Map`, `Set`, `URL`, `RegExp`, a `Temporal` type and a typed array, `Partial` of each, and
   a deep readonly type of the user that reaches a date. The last one is the likely way to meet this.
 
