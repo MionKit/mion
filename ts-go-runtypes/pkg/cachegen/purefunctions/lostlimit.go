@@ -7,8 +7,8 @@ import (
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// A type copied as `any` no longer limits a type parameter (`E extends SomeClass`), so TypeScript refuses `E['type']`.
-// Such a copy is refused when it uses the parameter as anything but a plain type, even where TypeScript would take it.
+// A limit copied as `any` is lost (`E extends SomeClass`), so TypeScript refuses `E['type']`.
+// A copy is refused when it uses such an E as anything but a plain type, even where TypeScript would take it.
 
 // refuseBroken notes the copies of a written round that may not compile.
 func (copier *typeCopier) refuseBroken() {
@@ -25,7 +25,6 @@ func (copier *typeCopier) refuseBroken() {
 	}
 }
 
-// findLost fills lost, and undeclared with each `infer U` inside a type written `any`.
 func (copier *typeCopier) findLost(node *ast.Node) bool {
 	switch {
 	case node.Kind == ast.KindInferType && ast.FindAncestor(node, func(parent *ast.Node) bool { return copier.anyNodes[parent] }) != nil:
@@ -57,7 +56,7 @@ func (copier *typeCopier) usesLost(node *ast.Node) bool {
 	return node.ForEachChild(copier.usesLost)
 }
 
-// isPlainUse: no type parameter needs a limit where reference stands.
+// isPlainUse: no limit is needed here; misses `(E & X)['type']`.
 func (copier *typeCopier) isPlainUse(reference *ast.Node) bool {
 	parent := ast.WalkUpParenthesizedTypes(reference.Parent)
 	switch parent.Kind {
@@ -77,10 +76,10 @@ func (copier *typeCopier) isPlainUse(reference *ast.Node) bool {
 	return true
 }
 
-// hasLimits: a type parameter of the named type keeps its limit, maybe one on another (`Pick<T, K extends keyof T>`).
+// hasLimits asks every type parameter: `Pick<E, 'type'>` breaks on the limit of K, not of T.
 func (copier *typeCopier) hasLimits(typeName *ast.Node) bool {
 	return slices.ContainsFunc(copier.symbolOf(typeName).Declarations, func(declaration *ast.Node) bool {
-		// `Map` is also a variable, which has no type parameters to ask for.
+		// `Map` is also a variable, and TypeParameters panics on one.
 		isType := ast.IsInterfaceDeclaration(declaration) || ast.IsTypeAliasDeclaration(declaration) || ast.IsClassLike(declaration)
 		return isType && slices.ContainsFunc(declaration.TypeParameters(), func(param *ast.Node) bool {
 			constraint := param.AsTypeParameterDeclaration().Constraint
@@ -98,7 +97,7 @@ func (copier *typeCopier) typeParameterOf(node *ast.Node) *ast.Symbol {
 	return nil
 }
 
-// losesLimit: limit is `any` in the copy, and was not in the source.
+// losesLimit: limit counts in the source, not in the copy.
 func (copier *typeCopier) losesLimit(limit *ast.Node) bool {
 	return copier.limitsNothing(limit) && !copier.isAnyOrUnknown(limit)
 }
@@ -107,7 +106,7 @@ func (copier *typeCopier) isAnyOrUnknown(node *ast.Node) bool {
 	return copier.typeChecker.GetTypeAtLocation(node).Flags()&checker.TypeFlagsAnyOrUnknown != 0
 }
 
-// limitsNothing: node is `any` or `unknown` in the copy.
+// limitsNothing: as copied, node allows any type.
 func (copier *typeCopier) limitsNothing(node *ast.Node) bool {
 	if copier.anyNodes[node] || copier.isAnyOrUnknown(node) {
 		return true
