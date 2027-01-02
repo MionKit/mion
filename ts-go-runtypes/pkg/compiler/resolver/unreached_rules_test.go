@@ -46,12 +46,12 @@ func TestFixedValue_BreaksItsFormat(t *testing.T) {
 		// One message for a value, the change first.
 		{"'ABC' & TF.String<{maxLength: 2; transform: {lowercase: true}}>", []string{changedValue("'ABC'", "TF.String", "abc")}},
 		{"'abc' & TF.String<{maxLength: 2; transform: {lowercase: true}}>", []string{tooLong}},
-		// Each value of a union is its own.
+		// One message per wrong union value.
 		{"('a' | 'abc') & TF.String<{maxLength: 2}>", []string{tooLong}},
 		{"('abc' | 'abcd') & TF.String<{maxLength: 2}>", []string{tooLong, brokenRule("'abcd'", "TF.String", "maxLength: 2")}},
-		// The part of the value a rule is about.
+		// Names the wrong part: `label`.
 		{"'ada@x.com' & TF.EmailParts", []string{brokenRule("'ada@x.com'", "TF.Email", "label minLength: 2")}},
-		// Only the `now` limit depends on the day, and only a limit can be one.
+		// A `now` limit skips only itself; `now` elsewhere is no limit.
 		{"'banana' & TF.StringDate<{format: 'ISO'; min: 'now'}>", []string{brokenRule("'banana'", "TF.StringDate", "format")}},
 		{"'xyz' & TF.String<{allowedChars: {val: 'now'}}>", []string{brokenRule("'xyz'", "TF.String", "allowedChars")}},
 		{short + "[]", []string{tooLong}},
@@ -143,7 +143,7 @@ func TestUnreachedRules_OverriddenFunctions(t *testing.T) {
 	}
 }
 
-// Each format with a value it takes and one it refuses.
+// Each format: a value it takes, then one it refuses.
 func TestFixedValue_EachFormat(t *testing.T) {
 	for format, values := range map[string][2]string{
 		"TF.UUIDv4":         {"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", "9b1deb4d"},

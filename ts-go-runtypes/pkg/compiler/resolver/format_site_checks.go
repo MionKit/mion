@@ -85,7 +85,7 @@ func (sess *Session) siteFormatDiagnostics(sites []protocol.Site, earlier []diag
 	return out
 }
 
-// checkFormats flags what each site must then look for; wrong and wrongValues have the other formats' problems by id.
+// checkFormats flags what each site must then look for; wrong and wrongValues have the other problems by id.
 func (sess *Session) checkFormats(refTable map[string]*reflection.RunType) (refused, joined, severalKeyRules, infinite bool, wrong map[string][]diskcache.CachedDiagnostic, wrongValues map[string][]string) {
 	if sess.formatProblems == nil {
 		sess.formatProblems = map[string][]diskcache.CachedDiagnostic{}
@@ -162,7 +162,7 @@ func (recorder *formatProblemRecorder) valueProblems(root *reflection.RunType, w
 	}
 }
 
-// literalProblems runs the joined format on a fixed value. What the engine cannot decide builds, with no message.
+// literalProblems runs the joined format on a fixed value; undecided means no message.
 func (sess *Session) literalProblems(node *reflection.RunType) []string {
 	body, pureFns := typefunctions.LiteralCheck(node)
 	engine := sess.opts.JSEngine
