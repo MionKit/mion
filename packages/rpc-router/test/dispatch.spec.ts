@@ -1376,8 +1376,8 @@ describe('parseFailFast', () => {
       {
         name: 'compact',
         makeRoute: (router: ReturnType<typeof createMionRouter>) => router.route(formatPayload, {parser: {params: 'compact'}}),
-        validWire: [[iso, [['k', 7]], 'Ada', 3]],
-        invalidWire: [[iso, [['k', 7]], 123, 'bad']],
+        validWire: [[3, iso, 'Ada', [['k', 7]]]],
+        invalidWire: [['bad', iso, 123, [['k', 7]]]],
       },
     ];
 

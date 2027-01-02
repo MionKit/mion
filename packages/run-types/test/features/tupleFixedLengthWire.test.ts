@@ -215,7 +215,7 @@ describe('a tuple nested in other shapes', () => {
     const encode = createJsonEncoderFn<Holder>(undefined, {strategy: 'compact'});
     const decode: JsonDecoderFn<unknown> = createJsonDecoderFn<Holder>(undefined, {strategy: 'compact'});
     const json = String(encode(value()));
-    expect(json).toBe(`[[1,0],[2,["a"]],[[3,[]],[4,["b","c"]]],[["k",[5,0,["${day}"]]]]]`);
+    expect(json).toBe(`[[["k",[5,0,["${day}"]]]],[[3,[]],[4,["b","c"]]],[1,0],[2,["a"]]]`);
     expect(decode(json)).toStrictEqual(decoded);
   });
 

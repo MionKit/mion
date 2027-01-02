@@ -31,6 +31,19 @@ type NestedDoc =
   | {kind: 'image'; src: string; caption?: {lang: string; text: string} | null}
   | {kind: 'group'; items: ({kind: 'ref'; id: number} | {kind: 'inline'; note: string | null})[]};
 
+it('a compact list holds the required keys by name, then the optional ones, whatever the written order', () => {
+  type Row = {b?: number; é: number; a10: number; z: number; a2?: number; '9': number; Z: number; '10': number};
+  const row: Row = {b: 7, é: 6, a10: 4, z: 5, a2: 8, '9': 2, Z: 3, '10': 1};
+  const wire = '[1,2,3,4,5,6,8,7]';
+  for (const encode of [createJsonEncoderFn<Row>(undefined, compact), createJsonEncoderFn(row, compact)]) {
+    expect(encode(row)).toBe(wire);
+  }
+  for (const decode of [createJsonDecoderFn<Row>(undefined, compact), createJsonDecoderFn(row, compact)]) {
+    expect(decode(wire)).toEqual(row);
+  }
+  expect(getRunTypeId<Row>()).toBe(getRunTypeId(row));
+});
+
 describe('compact wire / unions', () => {
   it('the soak shape writes one positional array per member', () => {
     const enc = createJsonEncoderFn<Tagged>(undefined, compact);
@@ -55,9 +68,9 @@ describe('compact wire / unions', () => {
     ];
     const wire = enc(value)!;
     expect(wire).toBe(
-      '[["credit_card",0,0,0,"4242",12,2025,"visa",0],' +
-        '["bank_account","Chase","1234","021000021",0,null,null,0,0],' +
-        '["paypal",0,0,0,0,null,null,0,"john.paypal@example.com"]]'
+      '[["credit_card",0,0,"visa",0,12,2025,"4242",0],' +
+        '["bank_account","1234","Chase",0,0,null,null,0,"021000021"],' +
+        '["paypal",0,0,0,"john.paypal@example.com",null,null,0,0]]'
     );
     expect(wire.length).toBe(164);
     expect(JSON.stringify(value).length).toBe(246);
@@ -112,9 +125,9 @@ describe('compact wire / unions', () => {
       body: 'hi',
       style: {type: 'rich', marks: [{mark: 'bold'}, {mark: 'link', href: '/b', at: new Date('2024-01-01T00:00:00.000Z')}]},
     };
-    // Outer slots: kind, body, style, items, src, caption; each inner union has its own.
-    expect(enc(rich)).toBe('["text","hi",["rich",[["bold",0,0],["link","/b","2024-01-01T00:00:00.000Z"]]],0,0,0]');
-    expect(enc({kind: 'image', src: 'a.png', caption: null})).toBe('["image",0,0,0,"a.png",null]');
+    // Outer slots: kind, body, caption, items, src, style; each inner union has its own.
+    expect(enc(rich)).toBe('["text","hi",0,0,0,["rich",[["bold",0,0],["link","2024-01-01T00:00:00.000Z","/b"]]]]');
+    expect(enc({kind: 'image', src: 'a.png', caption: null})).toBe('["image",0,null,0,"a.png",0]');
     expect(enc({kind: 'image', src: 'a.png'})).toBe('["image",0,0,0,"a.png",0]');
     // Absent `id` (number) is `null`, absent `note` (string | null) is `0`: `["inline",null,null]` is no id, null note.
     const group: NestedDoc = {

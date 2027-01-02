@@ -64,7 +64,7 @@ func TestCompactWireTypePrinter_Shapes(t *testing.T) {
 	}
 	for rootID, want := range map[string]string{
 		"inner":     "[number, string | 0]",
-		"outer":     "[C_inner, string, null]",
+		"outer":     "[C_inner, null, string]",
 		"inherited": "[number, number]",
 		"merged":    "[number | string, string | 0]",
 		"withAtom":  "[number, string | 0] | string",

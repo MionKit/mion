@@ -173,7 +173,7 @@ describe('a declared `prototype` or `constructor` member is ordinary', () => {
 
   it('both members round-trip through the compact wire', () => {
     const text = createJsonEncoderFn<Settings>(undefined, {strategy: 'compact'})({...settings}) as string;
-    expect(JSON.parse(text)).toEqual([1, 'draft', 'builder']);
+    expect(JSON.parse(text)).toEqual(['builder', 1, 'draft']);
     expect(createJsonDecoderFn<Settings>(undefined, {strategy: 'compact'})(text)).toEqual(settings);
     expect(createJsonParseFn<Settings>(undefined, {strategy: 'compact'})(text)).toEqual(settings);
   });

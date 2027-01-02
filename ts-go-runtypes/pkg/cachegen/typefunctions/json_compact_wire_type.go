@@ -120,7 +120,7 @@ func (printer *CompactWireTypePrinter) printObjectLiteral(w *typeprint.Walk, n *
 // positionalText: an absent optional slot holds its marker.
 func (printer *CompactWireTypePrinter) positionalText(w *typeprint.Walk, n *reflection.RunType) (string, error) {
 	slots := collectCompactDeclaredSlots(n, printer.emit)
-	parts := make([]string, 0, len(slots))
+	parts := make([]string, len(slots))
 	for _, slot := range slots {
 		text, err := wireSlotText(w, slot.childRef, false)
 		if err != nil {
@@ -129,7 +129,7 @@ func (printer *CompactWireTypePrinter) positionalText(w *typeprint.Walk, n *refl
 		if slot.optional {
 			text.bare += " | " + slot.placeholder
 		}
-		parts = append(parts, text.bare)
+		parts[slot.place] = text.bare
 	}
 	return "[" + strings.Join(parts, ", ") + "]", nil
 }
@@ -159,7 +159,7 @@ func (printer *CompactWireTypePrinter) printUnion(w *typeprint.Walk, n *reflecti
 
 // mergedPositionalText: one slot per merged property, its candidates or its placeholder; a missing value is `null`.
 func (printer *CompactWireTypePrinter) mergedPositionalText(w *typeprint.Walk, layout FlatLayout) (string, error) {
-	parts := make([]string, 0, len(layout.MergedProps))
+	parts := make([]string, len(layout.MergedProps))
 	for _, prop := range layout.MergedProps {
 		text, err := wireMergedPropText(w, prop)
 		if err != nil {
@@ -171,7 +171,7 @@ func (printer *CompactWireTypePrinter) mergedPositionalText(w *typeprint.Walk, l
 		case wireMergedKeyMayBeMissing(printer.emit, prop):
 			text += " | null"
 		}
-		parts = append(parts, text)
+		parts[prop.Place] = text
 	}
 	return "[" + strings.Join(parts, ", ") + "]", nil
 }

@@ -664,7 +664,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 		}
 	})
 
-	t.Run("parseCompact does not group nested objects with different property slot order", func(t *testing.T) {
+	t.Run("parseCompact does not group members whose nested objects are two types", func(t *testing.T) {
 		propX18 := makeProp("pX18", "x", "gt18", false)
 		propX21 := makeProp("pX21", "x", "gt21", false)
 		propYStr := makeProp("pYStr", "y", "str", false)
@@ -686,7 +686,7 @@ func TestParseEmitter_SharedShapeGrouping(t *testing.T) {
 			t.Fatal("expected supported")
 		}
 		if strings.Count(code, "try{") < 2 {
-			t.Errorf("compact nested objects with differing slot order must not be grouped:\n%s", code)
+			t.Errorf("a slot holding two types says which one it is, so its members must not be grouped:\n%s", code)
 		}
 	})
 
@@ -929,7 +929,7 @@ func TestBaseShapeKeyAndPostConstraint_EveryKindHasARow(t *testing.T) {
 			t.Errorf("ReflectionKind(%d) missing from TestBaseShapeKeyAndPostConstraint_EveryKindHasARow", kind)
 			continue
 		}
-		_, gotGroupable := baseShapeKey(tc.rt, ctx, false, false)
+		_, gotGroupable := baseShapeKey(tc.rt, ctx, false)
 		if gotGroupable != tc.wantGroupable {
 			t.Errorf("kind %d: baseShapeKey ok=%v, want %v", kind, gotGroupable, tc.wantGroupable)
 		}
@@ -952,11 +952,11 @@ func TestBaseShapeKey_PathGuardKeysByID(t *testing.T) {
 	walker := NewWalker(&reflection.RunType{ID: "str", Kind: reflection.KindString}, "prs_str", ParseEmitter{})
 	ctx := &EmitContext{walker: walker, accessor: codenode.Argument("v")}
 	sameID := &reflection.RunType{ID: "arr", Kind: reflection.KindArray, Child: &reflection.RunType{ID: "arr", Kind: reflection.KindString}}
-	if key, ok := baseShapeKey(sameID, ctx, false, false); ok {
+	if key, ok := baseShapeKey(sameID, ctx, false); ok {
 		t.Errorf("a child sharing its parent's ID keyed as %q, want not groupable", key)
 	}
 	idLess := &reflection.RunType{Kind: reflection.KindArray, Child: &reflection.RunType{Kind: reflection.KindArray, Child: &reflection.RunType{Kind: reflection.KindString}}}
-	if key, ok := baseShapeKey(idLess, ctx, false, false); !ok || key != "arr(arr(string))" {
+	if key, ok := baseShapeKey(idLess, ctx, false); !ok || key != "arr(arr(string))" {
 		t.Errorf("ID-less nesting keyed as %q, %v, want arr(arr(string))", key, ok)
 	}
 }

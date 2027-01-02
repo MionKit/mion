@@ -1063,7 +1063,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, a
 	discAccessor := layout.discAccessor(vObj)
 	only := -1
 	var props []safePropEmit
-	var slots []RTCode
+	slots := make([]RTCode, len(layout.MergedProps))
 	for _, mp := range layout.MergedProps {
 		optional := !mp.Required
 		if arm >= 0 {
@@ -1111,7 +1111,7 @@ func mergedObjectPrepareLiteral(v, vObj *codenode.Accessor, layout FlatLayout, a
 				slot.add("?", propCode.Node, ":", mp.Placeholder)
 				propCode = expr(codenode.Group(slot.nodes.Done()))
 			}
-			slots = append(slots, propCode)
+			slots[mp.Place] = propCode
 			continue
 		}
 		prop := safePropEmit{

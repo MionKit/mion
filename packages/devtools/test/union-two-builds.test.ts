@@ -29,6 +29,8 @@ interface Exchange {
   imports: string;
   /** Type and value of each exchange, as source. */
   rows: [type: string, value: string][];
+  /** The builds met the keys in another order, which the keyed JSON follows: only compact writes the same text. */
+  keysReordered?: true;
 }
 
 const SHARED = `import type {Item as A} from './a.js';
@@ -53,7 +55,85 @@ const sameName = (member: string, value: string): Exchange => ({
   ],
 });
 
+// Each type, and the same type with its keys written in another order, which the second build meets first.
+const REORDERED: Record<string, [body: string, reordered: string, value: string]> = {
+  Plain: ['{a: string; b: string}', '{b: string; a: string}', "{a: '1', b: '2'}"],
+  Optional: [
+    '{z?: string; b: string; a?: string; c: string}',
+    '{c: string; a?: string; b: string; z?: string}',
+    "{b: 'b', c: 'c', a: 'a'}",
+  ],
+  MaybeUndefined: [
+    '{u: undefined; b: string; a: string | undefined; n?: never}',
+    '{n?: never; a: string | undefined; b: string; u: undefined}',
+    "{u: undefined, b: 'b', a: 'a'}",
+  ],
+  NumberLike: [
+    "{'01': string; 2: string; 10: string; 1: string}",
+    "{1: string; 10: string; 2: string; '01': string}",
+    "{'01': 'z', 2: 'two', 10: 'ten', 1: 'one'}",
+  ],
+  OddNames: [
+    "{'a!': string; a: string; 'a b': string; é: string; Z: string; '\"': string}",
+    "{'\"': string; Z: string; é: string; 'a b': string; a: string; 'a!': string}",
+    "{'a!': '1', a: '2', 'a b': '3', é: '4', Z: '5', '\"': '6'}",
+  ],
+  Nested: [
+    '{o: {p: string; q: string}; list: {r: string; s?: string}[]}',
+    '{list: {s?: string; r: string}[]; o: {q: string; p: string}}',
+    "{o: {p: 'p', q: 'q'}, list: [{r: 'r', s: 's'}, {r: 'r'}]}",
+  ],
+  Joined: ['{c: string} & {d: string}', '{d: string} & {c: string}', "{c: 'c', d: 'd'}"],
+  Params: ['[{e: string; f: string}, number]', '[{f: string; e: string}, number]', "[{e: 'e', f: 'f'}, 1]"],
+  Merged: ['{x: string; y: string} | {y: string; w: Date}', '{w: Date; y: string} | {y: string; x: string}', "{x: 'x', y: 'y'}"],
+  Kinds: [
+    "{k: 'p'; t: string; s: string} | {k: 'q'; t: bigint}",
+    "{t: bigint; k: 'q'} | {s: string; t: string; k: 'p'}",
+    "{k: 'p', t: '5', s: 's'}",
+  ],
+  KeepsKeys: [
+    '{b: string; a: string; [key: string]: string}',
+    '{[key: string]: string; a: string; b: string}',
+    "{b: 'b', a: 'a', c: 'c'}",
+  ],
+};
+const REORDERED_NAMES = [...Object.keys(REORDERED), 'Shop'];
+const reordered: Exchange = {
+  files: {
+    'shared.ts':
+      Object.entries(REORDERED)
+        .map(([name, [body]]) => `export type ${name} = ${body};\n`)
+        .join('') + 'export class Shop {b = 0; a = new Date(0); c?: string}\n',
+    'reordered.ts':
+      Object.entries(REORDERED)
+        .map(([name, [, body]]) => `export type ${name} = ${body};\n`)
+        .join('') + 'export class Shop {c?: string; a = new Date(0); b = 0}\n',
+  },
+  first: `import type * as Other from './reordered.js';
+export const early = [${REORDERED_NAMES.map((name) => `createJsonEncoderFn<Other.${name}>()`).join(', ')}];
+import type * as Shared from './shared.js';
+import {getRunTypeId} from '@mionjs/run-types';
+const ids = [${REORDERED_NAMES.map(
+    (name) =>
+      `['${name}', getRunTypeId<Other.${name}>(), getRunTypeId<Shared.${name}>(), getRunTypeId(null as unknown as Shared.${name})]`
+  ).join(', ')}];
+for (const [name, ...same] of ids) if (new Set(same).size > 1) throw new Error(name + ' has the ids ' + same);
+`,
+  imports: `import {Shop, ${Object.keys(REORDERED)
+    .map((name) => `type ${name}`)
+    .join(', ')}} from './shared.js';
+`,
+  rows: [
+    ...Object.entries(REORDERED).map(([name, [, , value]]): [string, string] => [name, value]),
+    ['Merged', "{y: 'y', w: new Date(0)}"],
+    ['Kinds', "{k: 'q', t: 5n}"],
+    ['Shop', 'new Shop()'],
+  ],
+  keysReordered: true,
+};
+
 const exchanges: Record<string, Exchange> = {
+  'types whose keys are written in another order': reordered,
   'two types of one name, told apart by JSON': sameName('qty: bigint', '{qty: 5n}'),
   'two types of one name, one of them read silently as the other': sameName('at: string', "{at: 'hello'}"),
   'a recursive union, one of its members encoded first': {
@@ -155,8 +235,13 @@ describe.skipIf(!hasBinary()).each(Object.entries(exchanges))('two builds of %s'
   afterAll(() => fs.rmSync(base, {recursive: true, force: true}));
 
   it('each writes the same JSON and reads the other’s', () => {
-    const texts = [run(0, 'encode'), run(1, 'encode')];
-    expect(texts[1]).toEqual(texts[0]);
+    const texts = [run(0, 'encode'), run(1, 'encode')] as string[][];
+    const comparable = (side: string[]): unknown[] =>
+      side.map((text, i) => {
+        const isKeyed = STRATEGIES[i % STRATEGIES.length] !== 'compact' || text.startsWith('{');
+        return exchange.keysReordered && isKeyed ? JSON.parse(text) : text;
+      });
+    expect(comparable(texts[1])).toEqual(comparable(texts[0]));
     const expected = run(0, 'expected');
     expect(run(1, 'decode', JSON.stringify(texts[0]))).toEqual(expected);
     expect(run(0, 'decode', JSON.stringify(texts[1]))).toEqual(expected);

@@ -118,9 +118,9 @@ describe('JSON restore arms rebuild only from the wire form', () => {
     type Merged = {k: 'a'; when?: Date} | {k: 'b'; n: number};
     const merged = createJsonDecoderFn<Merged>(undefined, {strategy: 'compact'});
     const validateMerged = createValidateFn<Merged>();
-    expect(merged('["a",0,null]')).toEqual({k: 'a'});
+    expect(merged('["a",null,0]')).toEqual({k: 'a'});
     expect(validateMerged(merged('["a",null,null]'))).toBe(false);
-    expect(validateMerged(merged('["a",1704067200000,null]'))).toBe(false);
+    expect(validateMerged(merged('["a",null,1704067200000]'))).toBe(false);
   });
 
   it('the wire form still restores', () => {

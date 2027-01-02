@@ -94,8 +94,8 @@ func emitUnpackPositionalMerged(ctx *EmitContext, obj *codenode.Accessor, layout
 	}
 	var body codenode.Builder
 	body.Add("const ", src, emptyCopy(ctx), ";")
-	for i, mp := range layout.MergedProps {
-		read, target := obj.At(i), src.Member(mp.Name, mp.IsSafeName)
+	for _, mp := range layout.MergedProps {
+		read, target := obj.At(mp.Place), src.Member(mp.Name, mp.IsSafeName)
 		present := codenode.Code(read, "!==undefined&&", read, "!=="+mp.Placeholder)
 		if slot, hasSub := subByName[mp.Name]; hasSub {
 			body.Add(emitSubWrapUnwrap(ctx, slot, read, target, present))

@@ -56,12 +56,9 @@ func anyNodeOf(rt *reflection.RunType, ctx *EmitContext, test func(node *reflect
 	return found
 }
 
-// Wire-shape key without format, contains, or propNames; compact non-root objects keep positional slot order.
-func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot bool) (string, bool) {
+// Wire-shape key without format, contains, or propNames.
+func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode bool) (string, bool) {
 	walk := &baseShapeWalk{ctx: ctx, compactMode: compactMode, repeats: reflection.NewRepeatTracker(nil)}
-	if isRoot {
-		walk.root = ctx.ResolveRef(rt)
-	}
 	walk.check = reflection.CheckWalk[string]{Resolve: ctx.ResolveRef, Visitor: walk.countedKey, Known: walk.known}
 	key := walk.check.Visit(rt)
 	return key, key != ""
@@ -71,7 +68,6 @@ func baseShapeKey(rt *reflection.RunType, ctx *EmitContext, compactMode, isRoot 
 type baseShapeWalk struct {
 	ctx         *EmitContext
 	compactMode bool
-	root        *reflection.RunType // set only for a root key; no descendant equals it, a cycle being refused
 	check       reflection.CheckWalk[string]
 	repeats     *reflection.RepeatTracker
 }
@@ -256,9 +252,8 @@ func (walk *baseShapeWalk) baseShapeKeyObject(rt *reflection.RunType) string {
 		}
 		parts = append(parts, strconv.Quote(slot.name)+":"+opt+":"+childKey)
 	}
-	if !walk.compactMode || rt == walk.root {
-		sort.Strings(parts)
-	}
+	// Equal keys have equal places too (compactPlaces).
+	sort.Strings(parts)
 	return "obj{" + strings.Join(parts, ",") + "}"
 }
 
@@ -870,7 +865,7 @@ func emitGroupedNonEnvelopedAtomics(ctx *EmitContext, v *codenode.Accessor, memb
 	keys := make([]string, len(members))
 	groupable := make([]bool, len(members))
 	for i, member := range members {
-		keys[i], groupable[i] = baseShapeKey(member.Resolved, ctx, compactMode, false)
+		keys[i], groupable[i] = baseShapeKey(member.Resolved, ctx, compactMode)
 		// A member read from another JSON kind (Date from a string) parses alone, under its wire kind.
 		groupable[i] = groupable[i] && member.Arm.class == decodeRaw
 	}
@@ -1002,7 +997,7 @@ func objectMemberRuns(ctx *EmitContext, members []FlatObject, subChecks [][]stri
 	var runs [][]int
 	last, lastGroupable := "", false
 	for i, member := range members {
-		key, groupable := baseShapeKey(member.Resolved, ctx, compactMode, true)
+		key, groupable := baseShapeKey(member.Resolved, ctx, compactMode)
 		if len(subChecks[i]) > 0 {
 			key = fmt.Sprintf("%s|sub:%s", key, strings.Join(subChecks[i], "&"))
 		}

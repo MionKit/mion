@@ -303,7 +303,7 @@ const arrayRows: WireRow[] = [
 const objectRows: WireRow[] = [
   row<Person>({
     name: 'interface',
-    json: {clone: ['{"name":"a","id":"1"}', '{"name":"b","id":"2","age":3}'], compact: ['["a",null,"1"]', '["b",3,"2"]']},
+    json: {clone: ['{"name":"a","id":"1"}', '{"name":"b","id":"2","age":3}'], compact: ['["1","a",null]', '["2","b",3]']},
     samples: () => [
       {name: 'a', id: 1n},
       {name: 'b', age: 3, id: 2n},
@@ -435,7 +435,7 @@ const objectRows: WireRow[] = [
         '{"tags":["a","b"],"pair":["a",1],"at":"1970-01-01T00:00:00.000Z"}',
         '{"tags":[],"pair":["b",2],"at":"1970-01-01T00:00:01.000Z"}',
       ],
-      compact: ['[["a","b"],["a",1],"1970-01-01T00:00:00.000Z"]', '[[],["b",2],"1970-01-01T00:00:01.000Z"]'],
+      compact: ['["1970-01-01T00:00:00.000Z",["a",1],["a","b"]]', '["1970-01-01T00:00:01.000Z",["b",2],[]]'],
     },
     samples: (): ReadonlyTags[] => [
       {tags: ['a', 'b'], pair: ['a', 1], at: new Date(0)},
@@ -477,7 +477,7 @@ const recursiveRows: WireRow[] = [
     name: 'mutually recursive interfaces',
     json: {
       clone: ['{"name":"p","kids":[{"id":"1","parent":{"name":"q","kids":[]}},{"id":"2"}]}'],
-      compact: ['["p",[["1",["q",[]]],["2",0]]]'],
+      compact: ['[[["1",[[],"q"]],["2",0]],"p"]'],
     },
     samples: () => [{name: 'p', kids: [{id: 1n, parent: {name: 'q', kids: []}}, {id: 2n}]}],
     ids: [getRunTypeId<Parent>(), getRunTypeId({name: 'p', kids: []} as Parent)],

@@ -421,9 +421,9 @@ func (layout FlatLayout) wireDiscAccessor(v *codenode.Accessor) *codenode.Access
 	if !layout.HasDiscriminant || !layout.PositionalMerged {
 		return layout.discAccessor(v)
 	}
-	for i, mp := range layout.MergedProps {
+	for _, mp := range layout.MergedProps {
 		if mp.Name == layout.DiscName {
-			return v.At(i)
+			return v.At(mp.Place)
 		}
 	}
 	return nil

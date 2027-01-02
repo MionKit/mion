@@ -122,11 +122,11 @@ func TestCompact_RequiredInheritedNameIsAPlainSlot(t *testing.T) {
 		}
 		return compileText(walker).inner
 	}
-	if js := compile("cj", CompactForJsonEmitter{}, false).js; !strings.Contains(js, "return [v.toString,v.a]") {
+	if js := compile("cj", CompactForJsonEmitter{}, false).js; !strings.Contains(js, "return [v.a,v.toString]") {
 		t.Errorf("the writer must not test or mark the slot:\n%s", js)
 	}
 	for tag, emitter := range map[string]Emitter{"cjr": CompactFromJsonEmitter{}, "prc": ParseEmitter{strategy: parseStrategyCompact}} {
-		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "):T_req{") || !strings.Contains(ts, "return {toString:v[0],a:v[1]}") || strings.Contains(ts, ":any") {
+		if ts := compile(tag, emitter, true).ts; !strings.Contains(ts, "):T_req{") || !strings.Contains(ts, "return {toString:v[1],a:v[0]}") || strings.Contains(ts, ":any") {
 			t.Errorf("%s: the typed reader must build T_req:\n%s", tag, ts)
 		}
 	}
@@ -188,12 +188,12 @@ func TestRestore_InheritedNameNeverReadsTheInheritedFunction(t *testing.T) {
 		{"clone union", "rjs", "inheritedUnion", "if(" + ownToStringTest + "){r0.toString=v.toString}else if(v.k==='a')r0.toString=undefined;", RestoreFromJsonCloneEmitter{}, false},
 		{"typed clone", "rjs", "inheritedNum", "return {toString:" + ownToStringRead + ",a:v.a} as T_inheritedNum}", RestoreFromJsonCloneEmitter{}, true},
 		{"typed clone with work", "rjs", "inheritedDate", "const el0=" + ownToStringRead + ";return {toString:el0===undefined?undefined:ctxFn0(el0),a:v.a} as T_inheritedDate}", RestoreFromJsonCloneEmitter{}, true},
-		{"compact", "cjr", "inheritedNum", "const r0={toString:v[0]===null?undefined:v[0],a:v[1]};", CompactFromJsonEmitter{}, false},
-		{"compact with work", "cjr", "inheritedDate", "let p0=v[0]===0?undefined:v[0];if(p0!==undefined){p0=typeof p0==='string'?" + dateText("p0") + ":p0}const r0={toString:p0,a:v[1]};", CompactFromJsonEmitter{}, false},
-		{"compact union", "cjr", "inheritedUnion", "{r0.toString=v[1]}else if(v[0]==='a')r0.toString=undefined;", CompactFromJsonEmitter{}, false},
+		{"compact", "cjr", "inheritedNum", "const r0={toString:v[1]===null?undefined:v[1],a:v[0]};", CompactFromJsonEmitter{}, false},
+		{"compact with work", "cjr", "inheritedDate", "let p0=v[1]===0?undefined:v[1];if(p0!==undefined){p0=typeof p0==='string'?" + dateText("p0") + ":p0}const r0={toString:p0,a:v[0]};", CompactFromJsonEmitter{}, false},
+		{"compact union", "cjr", "inheritedUnion", "{r0.toString=v[2]}else if(v[0]==='a')r0.toString=undefined;", CompactFromJsonEmitter{}, false},
 		// The typeof tests come last: TypeScript refuses to compare a slot they narrowed with its marker.
 		{"typed compact untagged union", "cjr", "inheritedSubset", "else if(!(typeof u0[0]==='number'&&!(u0[1]!==undefined&&u0[1]!==null))&&(typeof u0[0]==='number'", CompactFromJsonEmitter{}, true},
-		{"typed compact", "cjr", "inheritedNum", "return {toString:v[0]===null?undefined:v[0],a:v[1]} as T_inheritedNum}", CompactFromJsonEmitter{}, true},
+		{"typed compact", "cjr", "inheritedNum", "return {toString:v[1]===null?undefined:v[1],a:v[0]} as T_inheritedNum}", CompactFromJsonEmitter{}, true},
 		{"parse", "p", "inheritedNum", "let el0=" + ownToStringRead + ";if(el0!==undefined){if(!Number.isFinite(el0))throw utl.invalid('number','$.toString',utl.kindOf(el0))}r0.toString=el0;", ParseEmitter{}, false},
 		{"parse compact", "prc", "inheritedNum", "const r0={toString:el0,a:el1};", parseCompact, false},
 	} {
@@ -212,7 +212,7 @@ func TestRestore_OrdinaryOptionalNameStaysMissing(t *testing.T) {
 	}{
 		{"mutate with work", "rj", "ordinaryDate", "{if(v.held!==undefined){v.held=typeof v.held==='string'?" + dateText("v.held") + ":v.held}return v}", RestoreFromJsonEmitter{}},
 		{"clone", "rjs", "ordinaryNum", "const r0={a:v.a};if(v.held!==undefined){r0.held=v.held}", RestoreFromJsonCloneEmitter{}},
-		{"compact", "cjr", "ordinaryNum", "const r0={a:v[1]};if(v[0]!==undefined&&v[0]!==null){r0.held=v[0]}", CompactFromJsonEmitter{}},
+		{"compact", "cjr", "ordinaryNum", "const r0={a:v[0]};if(v[1]!==undefined&&v[1]!==null){r0.held=v[1]}", CompactFromJsonEmitter{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			js := restoreBody(restoredNamesTypes(), tc.id, tc.tag, tc.emitter, false).inner.js

@@ -43,7 +43,7 @@ type FlatLayout struct {
 	DiscIsSafeName bool
 	// DiscValues holds rendered JS discriminant literals, parallel to ObjectMembers.
 	DiscValues []string
-	// PositionalMerged, set only for the compact form, sends the merged object as ONE array over MergedProps.
+	// PositionalMerged, set only for the compact form, sends the merged object as ONE array, each of MergedProps at its Place.
 	PositionalMerged bool
 }
 
@@ -51,7 +51,7 @@ type FlatLayout struct {
 func (layout FlatLayout) slot(i int, v *codenode.Accessor) (accessor *codenode.Accessor, present *codenode.Node) {
 	mp := layout.MergedProps[i]
 	if layout.PositionalMerged {
-		accessor = v.At(i)
+		accessor = v.At(mp.Place)
 		return accessor, codenode.Code(accessor, "!==undefined&&", accessor, "!=="+mp.Placeholder)
 	}
 	accessor = v.Member(mp.Name, mp.IsSafeName)
@@ -83,7 +83,7 @@ type FlatAtomic struct {
 type FlatObject struct {
 	Ref      *reflection.RunType
 	Resolved *reflection.RunType
-	// WireIndex orders the merged slots and candidates; the merged object itself is sent as -1.
+	// WireIndex orders the merged props and candidates; the merged object itself is sent as -1.
 	WireIndex int
 }
 
@@ -100,6 +100,8 @@ type FlatMergedProp struct {
 	// Always implies !Required (the stripped member never marks the prop present).
 	HasStrippedCandidate bool
 	Candidates           []FlatPropCandidate
+	// Place is its index in the positional array (compactPlaces), 0 when keyed.
+	Place int
 	// Placeholder is the positional slot's absent marker (mergedSlotAbsentMarker), empty when Required or keyed.
 	Placeholder string
 	// EnumGuard: some member guards the key (wireMemberInfo.EnumGuard), so it is written only when own-enumerable.
@@ -232,7 +234,15 @@ func layoutUnion(rt *reflection.RunType, ctx *EmitContext, form wireForm, report
 		for i := 0; layout.PositionalMerged && i < len(layout.MergedProps); i++ {
 			layout.MergedProps[i].Placeholder, layout.PositionalMerged = mergedSlotAbsentMarker(layout.MergedProps[i], ctx)
 		}
-		if !layout.PositionalMerged {
+		if layout.PositionalMerged {
+			keys := make([]compactKey, len(layout.MergedProps))
+			for i, mp := range layout.MergedProps {
+				keys[i] = compactKey{mp.Name, !mp.Required}
+			}
+			for i, place := range compactPlaces(keys) {
+				layout.MergedProps[i].Place = place
+			}
+		} else {
 			for i := range layout.MergedProps {
 				layout.MergedProps[i].Placeholder = ""
 			}
@@ -560,7 +570,7 @@ func buildMergedProps(objectMembers []FlatObject, ctx *EmitContext, discValueByM
 	restoresKeyIn := make(map[string][]int)
 	strippedByName := make(map[string]bool)
 	var merged []FlatMergedProp
-	// WireIndex order numbers the slots and the candidates; the candidates then go back to the order they are tried in.
+	// WireIndex order lists the props and numbers the candidates; the candidates then go back to the order they are tried in.
 	wireOrder := make([]int, len(objectMembers))
 	for i := range wireOrder {
 		wireOrder[i] = i

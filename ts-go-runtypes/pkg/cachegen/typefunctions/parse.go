@@ -482,8 +482,8 @@ func emitCompactObjectParse(rt *reflection.RunType, ctx *EmitContext, v *codenod
 	if singlePass {
 		optDst = &optWrites
 	}
-	for pos, slot := range slots {
-		accessor := v.At(pos)
+	for _, slot := range slots {
+		accessor := v.At(slot.place)
 		target := result.Member(slot.name, slot.isSafeName)
 		item, childRT, ok := compileChild(ctx, slot.childRef, "el", accessor)
 		if !ok {

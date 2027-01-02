@@ -116,7 +116,7 @@ describe('a union with a class picks the same member on every target', () => {
     expect(encode(plain)).toBe(keyed);
     expect(encode(box)).toBe(keyed);
     const compact = createJsonEncoderFn<BoxOrPlain>(undefined, {strategy: 'compact'});
-    expect(compact(plain)).toBe('[0,["1970-01-01T00:00:00.000Z","5",[["a"],["b"]],["s"],[["k",1]]]]');
+    expect(compact(plain)).toBe('[0,["5",[["a"],["b"]],[["k",1]],["s"],"1970-01-01T00:00:00.000Z"]]');
     expect(compact(box)).toBe(compact(plain));
   });
 

@@ -76,7 +76,7 @@ describe('a property named like an Object.prototype member reads only an own key
     expect(createJsonEncoderFn<ProtoNamed>()(absent)).toBe('{"a":1}');
     expect(createJsonEncoderFn<ProtoNamed>(undefined, {strategy: 'mutate'})(JSON.parse('{"a":1}'))).toBe('{"a":1}');
     const compact = createJsonEncoderFn<ProtoNamed>(undefined, {strategy: 'compact'})(absent);
-    expect(compact).toBe('[0,null,1]');
+    expect(compact).toBe('[1,0,null]');
     expect(createJsonDecoderFn<ProtoNamed>(undefined, {strategy: 'compact'})(compact!)).toEqual({a: 1});
   });
 
@@ -136,7 +136,7 @@ describe('a property named like an Object.prototype member reads only an own key
     const validateText = createValidateFn<Text>();
     const dropped: Text = {toString: undefined, a: 1};
     const wire = encodeText(dropped)!;
-    expect(wire).toBe('[null,1]');
+    expect(wire).toBe('[1,null]');
     expect(createJsonEncoderFn(dropped, {strategy: 'compact'})(dropped)).toBe(wire);
     for (const back of [decodeText(wire), parseText(wire)]) {
       expectOwnUndefined(back, 'toString');
@@ -144,7 +144,7 @@ describe('a property named like an Object.prototype member reads only an own key
     }
     expect(decodeText(encodeText({toString: 'x', a: 1})!)).toEqual({toString: 'x', a: 1});
     const moment = createJsonEncoderFn<Moment>(undefined, {strategy: 'compact'})({toString: undefined, a: 1})!;
-    expect(moment).toBe('[null,1]');
+    expect(moment).toBe('[1,null]');
     expectOwnUndefined(createJsonDecoderFn<Moment>(undefined, {strategy: 'compact'})(moment), 'toString');
   });
 
