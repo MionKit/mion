@@ -592,22 +592,17 @@ func emitPropertyValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *c
 func badKeyErrors(sigs []*reflection.RunType, ctx *EmitContext, key *codenode.Accessor) *codenode.Node {
 	never := codenode.Code(callRTErr(ctx, "never", key.Node()), ";")
 	index := checkedKeyFormat(sigs[0], ctx)
+	if index == nil {
+		index = keyWithErrorsOverride(sigs[0], ctx)
+	}
 	if index == nil || len(sigs) > 1 {
 		return never
 	}
-	read, rest := key, never
-	if index.Kind == reflection.KindNumber {
-		read = key.AsNumber()
-	}
-	ctx.SetChildAccessor(read)
-	ctx.SetChildSegment(key.Node())
-	errors := ctx.CompileChild(index, CodeS)
-	ctx.SetChildAccessor(nil)
-	ctx.SetChildSegment(nil)
+	rest := never
+	errors := compileKeyErrors(index, ctx, key)
 	if errors.Type == CodeNS {
 		return never
 	}
-	errors = fullStopCode(errors)
 	transforms := formatTransformExpr(index, key, ctx) != nil
 	if transforms && len(index.Overrides) == 0 {
 		path, _ := ctx.AccessPath(key.Node())
@@ -623,6 +618,27 @@ func badKeyErrors(sigs []*reflection.RunType, ctx *EmitContext, key *codenode.Ac
 		return codenode.Code("if(", isNumberText(key).Ungrouped(), "){", errors.Node, "}else ", never)
 	}
 	return codenode.Code("{", errors.Node, "}")
+}
+
+// keyWithErrorsOverride is a signature's key type when the user lists its errors, else nil.
+func keyWithErrorsOverride(sig *reflection.RunType, ctx *EmitContext) *reflection.RunType {
+	if index := ctx.ResolveRef(sig.Index); overrideHashForTag(index, "verr") != "" {
+		return index
+	}
+	return nil
+}
+
+func compileKeyErrors(index *reflection.RunType, ctx *EmitContext, key *codenode.Accessor) RTCode {
+	read := key
+	if index.Kind == reflection.KindNumber {
+		read = key.AsNumber()
+	}
+	ctx.SetChildAccessor(read)
+	ctx.SetChildSegment(key.Node())
+	errors := ctx.CompileChild(index, CodeS)
+	ctx.SetChildAccessor(nil)
+	ctx.SetChildSegment(nil)
+	return fullStopCode(errors)
 }
 
 func emitIndexSignatureValidationErrors(rt *reflection.RunType, ctx *EmitContext, v *codenode.Accessor) RTCode {
@@ -661,6 +677,9 @@ func emitIndexSignaturesValidationErrors(parent *reflection.RunType, sigs []*ref
 		ctx.SetChildSegment(nil)
 		if childRT.Type == CodeNS {
 			return RTCode{Type: CodeNS}
+		}
+		if index := keyWithErrorsOverride(sig, ctx); index != nil {
+			childRT = joinStatementCodes(compileKeyErrors(index, ctx, key), childRT)
 		}
 		arms = append(arms, errorArm{guard: guard, code: childRT})
 	}

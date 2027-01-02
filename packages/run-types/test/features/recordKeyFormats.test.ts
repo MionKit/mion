@@ -22,6 +22,8 @@ import {rewriteFn} from '../util/rewriteFn.ts';
 const uuid = '2f3e61d9-6e1d-4124-8e25-d3c2944275bd';
 const day = new Date('2026-01-02T00:00:00.000Z');
 
+type LongKey = string & {readonly __brand: 'recordKeyLong'};
+type SingleKey = string & {readonly __brand: 'recordKeySingle'};
 type ByEmail = Record<TF.Email, number>;
 type Member = Record<TF.Email, Date> | Record<TF.UUIDv4, Date> | Record<string, string>;
 type Lower = Record<TF.Lowercase, TF.Lowercase>;
@@ -180,6 +182,23 @@ describe('a check of your own on the key type', () => {
 });
 
 describe('mocks', () => {
+  it('draw only keys an override of a brand takes, and throw when a needed key is never drawn', () => {
+    overrideValidate<LongKey>((v): v is LongKey => typeof v === 'string' && v.length > 3);
+    overrideValidate<SingleKey>((v): v is SingleKey => v === 'ok');
+    const [mockLong, validateLong] = [createMockDataFn<Record<LongKey, number>>(), createValidateFn<Record<LongKey, number>>()];
+    let drawn = 0;
+    for (let i = 0; i < 20; i++) {
+      const mocked = mockLong();
+      drawn += Object.keys(mocked).length;
+      expect(validateLong(mocked)).toBe(true);
+    }
+    expect(drawn).toBeGreaterThan(0);
+    expect(createMockDataFn<Record<SingleKey, number>>()()).toEqual({});
+    expect(() => createMockDataFn<TF.FormattedObject<Record<SingleKey, number>, {minProperties: 1}>>()()).toThrow(
+      'Cannot mock a structural format: 32 candidates all failed the formattedObject constraints'
+    );
+  });
+
   it('draw keys the format takes', () => {
     const rows: [() => unknown, (value: unknown) => boolean][] = [
       [createMockDataFn<ByEmail>(), createValidateFn<ByEmail>()],

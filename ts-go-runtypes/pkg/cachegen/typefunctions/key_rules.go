@@ -69,6 +69,9 @@ func keyCheckName(index *reflection.RunType) string {
 	if !asksKeyFormat(index) {
 		return name
 	}
+	if index.FormatAnnotation == nil {
+		return name + fmt.Sprintf("%#v", index.Overrides)
+	}
 	return name + fmt.Sprintf("%q%#v%#v", index.FormatAnnotation.Name, checkedParams(index.FormatAnnotation.Params), index.Overrides)
 }
 
@@ -88,6 +91,8 @@ func checkedParams(params map[string]any) map[string]any {
 
 func keyReadAs(index *reflection.RunType) string {
 	switch {
+	case asksKeyFormat(index) && index.FormatAnnotation == nil:
+		return "the same override"
 	case asksKeyFormat(index):
 		return "the same format"
 	case index.Kind == reflection.KindTemplateLiteral:
@@ -98,13 +103,13 @@ func keyReadAs(index *reflection.RunType) string {
 	return "any text"
 }
 
-// asksKeyFormat: the format checks the key or would rewrite it.
+// asksKeyFormat: the format or an override checks the key or would rewrite it.
 func asksKeyFormat(index *reflection.RunType) bool {
-	if index.FormatAnnotation == nil {
-		return false
-	}
 	if overrideHashForTag(index, "val") != "" || overrideHashForTag(index, "fmt") != "" {
 		return true
+	}
+	if index.FormatAnnotation == nil {
+		return false
 	}
 	emitter, known := formats.LookupForRunType(index)
 	scratch, key := formats.NewScratchEmitContext(), codenode.Argument("k")

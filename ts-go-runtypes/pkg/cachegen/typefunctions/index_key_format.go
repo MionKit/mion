@@ -7,13 +7,13 @@ import (
 	"github.com/mionkit/mion/ts-go-runtypes/pkg/reflection"
 )
 
-// keyFormatOf is a signature's key type when its format is known to mion or overridden, else nil.
+// keyFormatOf is a signature's key type when mion knows its format or the user overrides it, else nil.
 func keyFormatOf(sig *reflection.RunType, ctx *EmitContext) *reflection.RunType {
 	if sig == nil || sig.Index == nil {
 		return nil
 	}
 	index := ctx.ResolveRef(sig.Index)
-	if index == nil || index.FormatAnnotation == nil {
+	if index == nil || index.FormatAnnotation == nil && len(index.Overrides) == 0 {
 		return nil
 	}
 	if _, known := formats.LookupForRunType(index); !known && len(index.Overrides) == 0 {
@@ -22,7 +22,7 @@ func keyFormatOf(sig *reflection.RunType, ctx *EmitContext) *reflection.RunType 
 	return index
 }
 
-// checkedKeyFormat is keyFormatOf for a format that asks something of a key (`Record<TF.Email, number>`), else nil.
+// checkedKeyFormat is keyFormatOf for a type that asks something of a key (`Record<TF.Email, number>`), else nil.
 func checkedKeyFormat(sig *reflection.RunType, ctx *EmitContext) *reflection.RunType {
 	index := keyFormatOf(sig, ctx)
 	if index == nil {
